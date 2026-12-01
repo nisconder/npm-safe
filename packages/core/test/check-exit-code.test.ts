@@ -1,25 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { BatchPackageResult, CheckResult } from '../src/index.js';
-
-const PACKAGE_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const CLI_TS = path.join(PACKAGE_DIR, 'src', 'cli', 'cli.ts');
+import { registryMetadata, runOfflineCli } from './helpers/run-cli.js';
 
 function metadata(name: string, manifest: Record<string, unknown> = {}) {
-  return {
-    name, modified: '2025-01-01T00:00:00.000Z', readme: '',
-    'dist-tags': { latest: '1.0.0' },
-    versions: { '1.0.0': {
-      name, version: '1.0.0',
-      dist: { tarball: `https://registry.npmjs.org/${name}/-/${name}-1.0.0.tgz` },
-      ...manifest,
-    } },
-  };
+  return registryMetadata(name, ['1.0.0'], { manifest });
 }
 
 type CliRun = (args: string[]) => { stdout: string; stderr: string; status: number | null };
@@ -43,37 +31,7 @@ function withRegistry(test: (run: CliRun) => void): void {
       }),
       'broken-fixture': { ...metadata('broken-fixture'), 'dist-tags': { latest: '2.0.0' } },
     };
-    const fixtureFile = path.join(home, 'registry.json');
-    const preload = path.join(home, 'registry.mjs');
-    writeFileSync(fixtureFile, JSON.stringify(fixtures));
-    writeFileSync(preload, `
-      import { readFileSync } from 'node:fs';
-      const fixtures = JSON.parse(readFileSync(process.env.NPM_SAFE_CHECK_FIXTURES, 'utf8'));
-      globalThis.fetch = async (input) => {
-        const url = new URL(typeof input === 'string' ? input : input.url ?? String(input));
-        if (url.origin !== 'https://registry.npmjs.org') throw new Error('Unexpected offline request: ' + url);
-        const name = decodeURIComponent(url.pathname.slice(1));
-        return new Response(JSON.stringify(fixtures[name] ?? {}), {
-          status: Object.hasOwn(fixtures, name) ? 200 : 404,
-          headers: { 'content-type': 'application/json' },
-        });
-      };
-    `);
-    test((args) => {
-      const result = spawnSync(process.execPath, [
-        '--import', pathToFileURL(preload).href, '--import', 'tsx', CLI_TS,
-        '--db', path.join(home, 'cache.db'), ...args,
-      ], {
-        encoding: 'utf8', cwd: PACKAGE_DIR, timeout: 30_000,
-        env: {
-          ...process.env, HOME: home, USERPROFILE: home,
-          OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '',
-          NPM_SAFE_CHECK_FIXTURES: fixtureFile,
-        },
-      });
-      if (result.error) throw result.error;
-      return { stdout: result.stdout, stderr: result.stderr, status: result.status };
-    });
+    test((args) => runOfflineCli(['--db', path.join(home, 'cache.db'), ...args], home, fixtures));
   } finally { rmSync(home, { recursive: true, force: true }); }
 }
 

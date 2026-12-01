@@ -9,10 +9,10 @@
   "scripts": {
     "build": "pnpm --filter @npm-safe/core run build",
     "typecheck": "pnpm --filter @npm-safe/core exec tsc --noEmit",
-    "test": "pnpm --filter @npm-safe/core test && node --test scripts/evaluate-scanner.test.mjs scripts/partition-evaluation.test.mjs scripts/evaluate-integrated-source.test.mjs",
-    "verify": "pnpm typecheck && pnpm test && pnpm build",
+    "test": "pnpm --filter @npm-safe/core test && pnpm evaluate:test",
+    "verify": "pnpm typecheck && pnpm build && pnpm test",
     "pack:check": "pnpm --filter @npm-safe/core exec npm pack --dry-run",
     "evaluate": "node scripts/evaluate-scanner.mjs",
-    "evaluate:test": "node --test scripts/evaluate-scanner.test.mjs scripts/partition-evaluation.test.mjs"
+    "evaluate:test": "cd scripts && node --test"
   }
 }

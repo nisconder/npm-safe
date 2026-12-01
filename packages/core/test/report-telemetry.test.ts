@@ -1,26 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const CLI_TS = path.resolve("src/cli/cli.ts");
-const PACKAGE_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-function runCli(args: string[], homeDir?: string): { stdout: string; stderr: string; status: number | null } {
-  const result = spawnSync(
-    "node",
-    ["--import", "tsx", CLI_TS, ...args],
-    {
-      encoding: "utf8",
-      cwd: PACKAGE_DIR,
-      env: homeDir ? { ...process.env, HOME: homeDir, USERPROFILE: homeDir } : undefined,
-    },
-  );
-  return { stdout: result.stdout, stderr: result.stderr, status: result.status };
-}
+import { runOfflineCli as runCli } from "./helpers/run-cli.js";
 
 describe("CLI report", () => {
   it("exports JSON to stdout by default", () => {

@@ -50,9 +50,10 @@ node scripts/evaluate-scanner.mjs .\local-corpus\dataset.json --output .\evaluat
 node --test scripts/evaluate-scanner.test.mjs
 ```
 
-The `evaluate` and `evaluate:test` package scripts provide equivalent pnpm
-aliases. Direct Node commands avoid package-manager startup behavior such as
-automatic dependency synchronization in some pnpm environments.
+The `pnpm evaluate` command runs the scanner evaluation. Run `pnpm evaluate:test`
+from the repository root for all evaluation tests. Direct Node commands avoid
+package-manager startup behavior such as automatic dependency synchronization
+in some pnpm environments.
 
 The output directory must exist and the result file must be new. Exit code 0
 means all requested scans completed, 2 means at least one scan was partial or

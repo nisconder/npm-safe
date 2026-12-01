@@ -118,7 +118,7 @@ historical replay rather than asking the changed code to validate a v1 run.
 ## Verification
 
 ```sh
-node --test scripts/evaluate-source-llm.test.mjs scripts/llm-source/*.test.mjs scripts/evaluate-scanner.test.mjs scripts/partition-evaluation.test.mjs
+pnpm evaluate:test
 ```
 
 Tests use generated, inert fixtures. They check archive bounds, entry

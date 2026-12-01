@@ -1,30 +1,13 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { runOfflineCli } from "./helpers/run-cli.js";
 
 import { NpmSafeEngine } from "../src/index.js";
 import { DatabaseManager } from "../src/store/database.js";
 import { CacheManager, MAX_CHECK_HISTORY } from "../src/store/cache-manager.js";
-
-const CLI_TS = path.resolve("src/cli/cli.ts");
-const PACKAGE_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-function runCliSandboxed(args: string[], homeDir: string): { stdout: string; stderr: string; status: number | null } {
-  const result = spawnSync(
-    "node",
-    ["--import", "tsx", CLI_TS, ...args],
-    {
-      encoding: "utf8",
-      cwd: PACKAGE_DIR,
-      env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir },
-    },
-  );
-  return { stdout: result.stdout, stderr: result.stderr, status: result.status };
-}
 
 describe("check history", () => {
   let tmpDir: string;
@@ -132,7 +115,7 @@ describe("CLI check persists history to the shared database", () => {
     const home = mkdtempSync(path.join(os.tmpdir(), "npm-safe-cli-history-"));
     const db = path.join(home, "shared.db");
     try {
-      const { status } = runCliSandboxed(["--db", db, "check", "lodash", "express"], home);
+      const { status } = runOfflineCli(["--db", db, "check", "lodash", "express"], home);
       assert.strictEqual(status, 0);
 
       const engine = new NpmSafeEngine({ dbPath: db });
@@ -160,7 +143,7 @@ describe("CLI check persists history to the shared database", () => {
         version: "0.0.0",
         dependencies: { lodash: "^4.17.21" },
       }));
-      const { status } = runCliSandboxed(["--db", db, "ci", "--dir", home, "--rate-limit", "100"], home);
+      const { status } = runOfflineCli(["--db", db, "ci", "--dir", home, "--rate-limit", "100"], home);
       assert.strictEqual(status, 0);
       assert.strictEqual(status, 0);
 

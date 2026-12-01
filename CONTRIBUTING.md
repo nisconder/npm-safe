@@ -47,8 +47,8 @@ To run the complete local quality gate from the repository root:
 pnpm verify
 ```
 
-This runs the type check, the full test suite, and the production build in the
-same order expected by CI.
+This runs the type check, the production build, and the full test suite in the
+same order as CI.
 
 ### Link the CLI locally
 
@@ -99,11 +99,14 @@ design decisions).
 
 ## Testing
 
-Run the core test suite:
+Run the core and evaluation tests together from the repository root.
 
 ```bash
-pnpm -F @npm-safe/core test
+pnpm test
 ```
+
+Use `pnpm -F @npm-safe/core test` for the core suite alone or
+`pnpm evaluate:test` for the evaluation tests under `scripts/`.
 
 The test suite covers every module: validators, published package metadata, the
 static rules, the rate limiter, the store layer, the registry client (with

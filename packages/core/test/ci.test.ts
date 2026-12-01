@@ -1,30 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registryMetadata as metadata, runOfflineCli } from './helpers/run-cli.js';
 
-const PACKAGE_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const CLI_TS = path.join(PACKAGE_DIR, 'src', 'cli', 'cli.ts');
 type Fixture = Record<string, unknown>;
 interface CiReport {
   dependencyCount: number;
   failed: boolean;
   summary: Record<string, number>;
   packages: Array<{ name: string; version: string; level: string; score: number; findingCount: number; error?: string }>;
-}
-
-function metadata(name: string, versions = ['1.0.0'], extra: Fixture = {}): Fixture {
-  return {
-    name, modified: '2025-01-01T00:00:00.000Z', 'dist-tags': { latest: versions.at(-1) },
-    versions: Object.fromEntries(versions.map((version) => [version, {
-      name, version, dist: { tarball: `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz` },
-      ...(extra.manifest as Fixture | undefined),
-    }])),
-    readme: '', ...extra,
-  };
 }
 
 const DEFAULT_PACKAGES = {
@@ -35,32 +21,9 @@ const DEFAULT_PACKAGES = {
 /** Run the actual CLI, engine, scanner and SQLite cache with only HTTP replaced. */
 function runCli(args: string[], packages: Record<string, Fixture> = {}) {
   const home = mkdtempSync(path.join(os.tmpdir(), 'npm-safe-ci-home-'));
-  const fixtureFile = path.join(home, 'registry.json');
   const requestFile = path.join(home, 'requests.jsonl');
-  const preload = path.join(home, 'fixture.mjs');
-  writeFileSync(fixtureFile, JSON.stringify({ ...DEFAULT_PACKAGES, ...packages }));
-  writeFileSync(preload, `
-    import { readFileSync, appendFileSync } from 'node:fs';
-    const fixtures = JSON.parse(readFileSync(process.env.NPM_SAFE_FIXTURE_FILE, 'utf8'));
-    globalThis.fetch = async (input) => {
-      const url = new URL(typeof input === 'string' ? input : input.url ?? String(input));
-      if (url.origin !== 'https://registry.npmjs.org') throw new Error('Unexpected offline test request: ' + url);
-      const name = decodeURIComponent(url.pathname.slice(1));
-      appendFileSync(process.env.NPM_SAFE_REQUEST_FILE, JSON.stringify({ name, at: Date.now() }) + '\\n');
-      if (!Object.hasOwn(fixtures, name)) return new Response('{}', { status: 404 });
-      return new Response(JSON.stringify(fixtures[name]), { status: 200, headers: { 'content-type': 'application/json' } });
-    };
-  `);
   try {
-    const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, '--import', 'tsx', CLI_TS, ...args], {
-      encoding: 'utf8', cwd: PACKAGE_DIR, timeout: 30_000,
-      env: {
-        ...process.env, HOME: home, USERPROFILE: home,
-        OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '',
-        NPM_SAFE_FIXTURE_FILE: fixtureFile, NPM_SAFE_REQUEST_FILE: requestFile,
-      },
-    });
-    if (result.error) throw result.error;
+    const result = runOfflineCli(args, home, { ...DEFAULT_PACKAGES, ...packages }, requestFile);
     const requestLog: Array<{ name: string; at: number }> = existsSync(requestFile)
       ? readFileSync(requestFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { name: string; at: number }) : [];
     return { stdout: result.stdout, stderr: result.stderr, status: result.status, requests: requestLog.map(({ name }) => name), requestLog };
