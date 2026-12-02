@@ -29,7 +29,7 @@
       <rect width="200" height="120" rx="14" fill="#13233f" stroke="#1d4ed8"/>
       <text x="20" y="42" font-weight="700" fill="#60a5fa">深度扫描</text>
       <text x="20" y="70" font-size="14" fill="#3b82f6">可选 · --deep</text>
-      <text x="20" y="92" font-size="14" fill="#94a3b8">17 条内存规则</text>
+      <text x="20" y="92" font-size="14" fill="#94a3b8">19 条内存规则</text>
     </g>
     <line x1="780" y1="200" x2="828" y2="200" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
     <g transform="translate(832,140)">

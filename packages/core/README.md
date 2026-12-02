@@ -29,7 +29,7 @@ before relying on numeric scores or security levels in automation.
   obfuscation, base64 shells, binary links, typosquatting, secret exposure,
   child_process in browser targets, suspicious build metadata, homograph
   attacks, registry mismatch) with severity-weighted scoring (0–100).
-- **Deep package-content scan** — 17 configurable rules, npm integrity
+- **Deep package-content scan** — 19 configurable rules, npm integrity
   verification, safe in-memory TAR parsing, and strict resource/origin limits.
 - **Visual DSH installation preflight** — resolve an npm package or public
   GitHub repository to an immutable source, check lifecycle scripts, DSH core

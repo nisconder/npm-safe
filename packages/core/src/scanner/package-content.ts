@@ -16,6 +16,9 @@ import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN
 import { hasSecretFlowCandidate, findSecretExfiltration } from './content-secret-flow.js';
 import { hasDownloadExecutionCandidate, scanDownloadExecution } from './content-download-exec.js';
 import { hasConcealedCodeCandidate, scanConcealedContent } from './content-concealed-code.js';
+import { findInstallWorker, hasInstallWorkerCandidate, INSTALL_WORKER_RULE } from './content-install-worker.js';
+import { archivePath, InstallHookEntries } from './install-hook-entries.js';
+import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
 import { tokenizeSourceDetailed, type SourceToken } from './source-tokens.js';
 
 import {
@@ -50,6 +53,7 @@ export interface PackageContentScanResult {
 
 /** Public metadata for the rules that only run during an opt-in content scan. */
 export const CONTENT_SCAN_RULES = [
+  INSTALL_WORKER_RULE,
   { id: 'content-integrity-mismatch', name: 'Tarball integrity mismatch', description: 'Published integrity metadata does not match the downloaded tarball.', severity: Severity.Critical, category: FindingCategory.KnownMalicious },
   { id: 'content-archive-invalid', name: 'Invalid package archive', description: 'The package tarball cannot be safely decompressed or parsed.', severity: Severity.High, category: FindingCategory.Informational },
   { id: 'content-archive-path', name: 'Unsafe archive path', description: 'An archive entry attempts to escape the package root.', severity: Severity.Critical, category: FindingCategory.KnownMalicious },
@@ -62,6 +66,7 @@ export const CONTENT_SCAN_RULES = [
   { id: 'content-download-exec', name: 'Downloaded content launched silently', description: 'A connected local flow downloads a file, optionally extracts it, and launches it as a detached process with ignored stdio.', severity: Severity.High, category: FindingCategory.BinaryDownload },
   { id: 'content-concealed-capabilities', name: 'Concealed process, file and network capabilities', description: 'Bounded static string-table recovery exposes process execution combined with file access and networking.', severity: Severity.High, category: FindingCategory.CodeObfuscation },
   { id: 'content-process-exec', name: 'Process execution capability', description: 'Published runtime source imports or invokes child-process functionality.', severity: Severity.Medium, category: FindingCategory.SuspiciousDep },
+  { id: 'content-install-user-service', name: 'Install hook enables an embedded program as a user service', description: 'A direct Node install hook writes decoded data, references its path in a service unit and requests enablement of that unit.', severity: Severity.High, category: FindingCategory.InstallScript },
   { id: 'content-sensitive-network', name: 'Sensitive environment access with networking', description: 'Published source reads sensitive environment data and performs network access.', severity: Severity.High, category: FindingCategory.SensitiveExposure },
   { id: 'content-concealed-native-exec', name: 'Concealed native-loader execution', description: 'Constant string fragments conceal a child-process call that launches a native loader with a DLL entry point.', severity: Severity.High, category: FindingCategory.CodeObfuscation },
   { id: 'content-browser-interception', name: 'Browser response interception with payment-address matching', description: 'Source reconstructs fetch responses, replaces XMLHttpRequest methods, and matches multiple cryptocurrency address formats.', severity: Severity.Critical, category: FindingCategory.SuspiciousDep },
@@ -273,6 +278,7 @@ export function analyzePackageTarball(
   let nextPath: string | undefined;
   let nextLinkPath: string | undefined;
   const filePaths: string[] = [];
+  const installHooks = new InstallHookEntries();
 
   const emit = (finding: ScanFinding): void => {
     if (emitted.has(finding.ruleId)) return;
@@ -344,6 +350,7 @@ export function analyzePackageTarball(
         });
         continue;
       }
+      installHooks.observeEntry(entry.path, entry.type);
       if (entry.type === '1' || entry.type === '2') {
         if (entry.linkPath && isUnsafeArchivePath(entry.linkPath)) {
           emit({
@@ -401,6 +408,7 @@ export function analyzePackageTarball(
       filesScanned++;
       scannedBytes += entry.data.length;
       const content = entry.data.toString('utf8');
+      if (extension === '.json') installHooks.readManifest(entry.path, content);
       const javascript = JAVASCRIPT_EXTENSIONS.has(extension);
       const processCandidate = content.includes('require') && (content.includes('+') || content.includes('\\'));
       const browserCandidate = content.includes('fetch') && content.includes('XMLHttpRequest') && content.includes('Response');
@@ -410,11 +418,24 @@ export function analyzePackageTarball(
       const secretCandidate = hasSecretFlowCandidate(content);
       const downloadCandidate = hasDownloadExecutionCandidate(content);
       const concealedCandidate = hasConcealedCodeCandidate(content);
+      const installWorkerCandidate = javascript && hasInstallWorkerCandidate(content);
+      const serviceCandidate = javascript && hasServicePersistenceCandidate(content);
       let sourceTokens: readonly SourceToken[] | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || networkCandidate || remoteShellCandidate || secretCandidate || downloadCandidate || concealedCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || networkCandidate || remoteShellCandidate || secretCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || serviceCandidate)) {
         const lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
+        if (!lexical.truncated && (installWorkerCandidate || serviceCandidate)) {
+          const path = archivePath(entry.path);
+          if (installWorkerCandidate) {
+            const worker = findInstallWorker(content, path, sourceTokens);
+            if (worker) installHooks.add(path, worker.finding, worker.target);
+          }
+          if (serviceCandidate) {
+            const service = findServicePersistence(content, path, sourceTokens);
+            if (service) installHooks.add(path, service);
+          }
+        }
         if (lexical.truncated) {
           truncated = true;
           partialReason ??= 'Source token inspection reached its configured budget.';
@@ -553,6 +574,9 @@ export function analyzePackageTarball(
     };
   }
 
+  if (!truncated) {
+    for (const finding of installHooks.findings()) emit(finding);
+  }
   if (truncated) {
     emit({
       ruleId: 'content-scan-incomplete',

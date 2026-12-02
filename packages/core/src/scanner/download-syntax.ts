@@ -113,9 +113,10 @@ export function downloadSyntax(content: string, tokens: readonly SourceToken[]):
       const open = reverse.get(index - 2);
       if (open === undefined) continue;
       for (const member of topLevelRanges(tokens, pairs, open + 1, index - 2)) {
-        if (tokens[member.start]?.value !== 'spawn') continue;
+        const method = tokens[member.start]?.value;
+        if (!['spawn', 'execSync', 'exec'].includes(method)) continue;
         const local = tokens[member.start + 1]?.value === ':' ? tokens[member.start + 2] : tokens[member.start];
-        if (local?.kind === 'identifier') modules.set(local.value, 'spawn');
+        if (local?.kind === 'identifier') modules.set(local.value, method);
       }
     }
   }

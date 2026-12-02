@@ -361,6 +361,17 @@ describe("typosquatting rule", () => {
     assert.strictEqual(finding, undefined);
   });
 
+  it("requires a single typo when either name has fewer than five characters", () => {
+    const match = (name: string) =>
+      analyzer.analyze("", { name }).findings.find(f => f.ruleId === "typosquatting");
+    for (const name of ["jose", "vm2", "@electron/get", "vuetx"]) {
+      assert.equal(match(name), undefined, name);
+    }
+    for (const name of ["jext", "@scope/jset", "veu", "expraxs"]) {
+      assert.equal(match(name)?.severity, Severity.High, name);
+    }
+  });
+
   it("does not flag package without name field", () => {
     const report = analyzer.analyze("");
     const finding = report.findings.find(

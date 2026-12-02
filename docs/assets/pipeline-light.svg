@@ -29,7 +29,7 @@
       <rect width="200" height="120" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
       <text x="20" y="42" font-weight="700" fill="#1d4ed8">Deep scan</text>
       <text x="20" y="70" font-size="14" fill="#3b82f6">opt-in · --deep</text>
-      <text x="20" y="92" font-size="14" fill="#64748b">17 in-memory rules</text>
+      <text x="20" y="92" font-size="14" fill="#64748b">19 in-memory rules</text>
     </g>
     <line x1="780" y1="200" x2="828" y2="200" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
     <g transform="translate(832,140)">

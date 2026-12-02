@@ -22,7 +22,7 @@ import { findEncodedShell } from './readme-shell-signals.js';
 import { findExecutableLinks } from './readme-url-signals.js';
 
 // Bump whenever scanner/content semantics change, including policy and limits.
-export const SCANNER_CACHE_VERSION = '7';
+export const SCANNER_CACHE_VERSION = '8';
 
 /** Severity weights subtracted from the base score (100) per finding. */
 const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = {
@@ -387,15 +387,23 @@ const binaryLinksRule: ScanRule = {
 /**
  * Rule: typosquatting
  *
- * Detects package names within Levenshtein distance <= 2 of a popular package
- * name, while not being an exact match (scoped variants are compared on the
- * unscoped portion).
+ * Two unrelated edits in a three- or four-letter name are weak evidence.
+ * An adjacent transposition still represents a single typing mistake.
  */
+function isAdjacentSwap(name: string, reference: string): boolean {
+  if (name.length !== reference.length) return false;
+  let index = 0;
+  while (index < name.length && name[index] === reference[index]) index++;
+  return index + 1 < name.length &&
+    name[index] === reference[index + 1] && name[index + 1] === reference[index] &&
+    name.slice(index + 2) === reference.slice(index + 2);
+}
+
 const typosquattingRule: ScanRule = {
   id: 'typosquatting',
   name: 'Typosquatting candidate',
   description:
-    'Package name within edit distance 2 of a popular package name.',
+    'Flags close spellings of popular package names, requiring a single typo for short names.',
   severity: Severity.High,
   category: FindingCategory.Typosquatting,
   enabled: true,
@@ -403,14 +411,16 @@ const typosquattingRule: ScanRule = {
     const findings: ScanFinding[] = [];
     const rawName = readStringField(packageJson, 'name');
     if (!rawName) return findings;
-    const name = rawName.startsWith('@')
+    const unscoped = rawName.startsWith('@')
       ? rawName.split('/').pop() ?? rawName
       : rawName;
-    if (name.length < 3) return findings;
+    const name = unscoped.toLowerCase();
+    if (name.length < 3 || POPULAR_PACKAGES.includes(name)) return findings;
     for (const popular of POPULAR_PACKAGES) {
-      if (name === popular) return findings; // exact match — not typosquatting
-      const distance = levenshtein(name.toLowerCase(), popular.toLowerCase());
-      if (distance > 0 && distance <= 2) {
+      const maxDistance = Math.min(name.length, popular.length) < 5 ? 1 : 2;
+      if (Math.abs(name.length - popular.length) > maxDistance) continue;
+      const distance = levenshtein(name, popular);
+      if (distance <= maxDistance || (distance === 2 && isAdjacentSwap(name, popular))) {
         findings.push({
           ruleId: 'typosquatting',
           ruleName: 'Typosquatting candidate',

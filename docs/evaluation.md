@@ -41,6 +41,39 @@ described below; new runs must retain their own version and source identity.
 The [post-merge core 1.1.2 check](evaluation/integration-2026-10-31.md) records
 the current policy on the same frozen inputs without replacing old measurements.
 
+## Static rules derived from source reviews (2026-12-02)
+
+We used the [frozen LLM source reviews](evaluation/source-integration-2026-11-12.md)
+to identify missed behaviors and normal controls to recheck. We replayed the
+same published versions with the offline static scanner before and after the
+rule changes. The baseline was `40b3e9c`. No model was called during either run.
+An alert here means the deep scan classified the package as `suspicious` or
+`dangerous`. All scans completed.
+
+| Previously observed package versions | Malicious versions alerted, before → after | Normal versions alerted, before → after |
+| --- | ---: | ---: |
+| 28 versions with frozen source reviews | 1/9 → 4/9 | 2/19 → 0/19 |
+| All 58 regression versions, including those 28 | 6/22 → 9/22 | 4/36 → 1/36 |
+
+The new alerts were a detached install worker in `bip40@1.0.6`, a user
+service enabled by the install hook in `@teale.io/eslint-config@1.8.10`, and
+invisible Unicode data in a dynamic code argument in `@aifabrix/miso-client@4.7.2`.
+Tightening short-name typo matching cleared the alerts on `jose@6.0.11` and
+`vm2@3.9.19`. Five of the nine malicious versions in the source-review group
+still received no static alert. These development results measure changes on
+known inputs. Accuracy on unseen packages remains unmeasured.
+
+The 28-version group uses manifests `source-llm-v2-development-regression-20261112`
+and `fresh-source-llm-v2-20261112`. The wider regression group also includes
+`fresh-fixed-scanner-20261112`, `five-new-malicious-versions-20261112`, and
+`matched-benign-controls-20261112`. Each exact package version is counted once.
+The harness recorded scanner source fingerprints
+`60e9ff6be206157329e0c1b4a8bde0eea749545ee576138230958a939c71f8a3`
+before tuning and `db0c20afe8e041083becebfdc76a853a551f53f21b8556b56943f268c5aa1322`
+after tuning.
+
+## Run the evaluation
+
 Run with the existing development dependencies; the command does not install
 anything, contact the network, extract an archive, import a package artifact,
 or execute package/lifecycle code:

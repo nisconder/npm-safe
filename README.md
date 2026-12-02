@@ -42,7 +42,7 @@ attack signals** before or during installation:
 - **Local-first.** No account, no hosted backend; analysis and caching stay on your machine.
 - **Bounded and inert.** Deep scans parse tarballs in memory within strict byte budgets — never extracted, never executed.
 - **Opt-in intelligence.** LLM analysis is off by default; source review has its own switch. Model results can never clear static alerts or raise the static score.
-- **Explainable.** 10 metadata rules + 17 deep-scan rules, all documented, configurable, and extensible with local plugins.
+- **Explainable.** 10 metadata rules + 19 deep-scan rules, all documented, configurable, and extensible with local plugins.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
@@ -216,7 +216,7 @@ A ready-to-use workflow lives at
 
 ### Rules and plugins
 
-Ten metadata rules and seventeen opt-in content rules detect install scripts,
+Ten metadata rules and nineteen opt-in content rules detect install scripts,
 obfuscation, typosquatting, secret exposure, unsafe archives, executable
 content, process/network combinations, and more. Configuration persists in
 `~/.npm-safe/rules.json`:

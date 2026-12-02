@@ -4,9 +4,12 @@ import type { SourceToken } from './source-tokens.js';
 
 interface Scope { start: number; end: number; parent: number; isFunction: boolean }
 interface Interval { start: number; end: number }
+// Each tracked global occupies one bit of the per-token mask.
 const GLOBAL_NAMES = ['fetch', 'window', 'globalThis', 'XMLHttpRequest', 'Response', 'require'] as const;
 
-export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: ReadonlyMap<number, number>): (index: number, name: string) => boolean {
+/** Track up to eight selected names in the per-token scope mask. */
+export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: ReadonlyMap<number, number>, globals: readonly string[] = GLOBAL_NAMES): (index: number, name: string) => boolean {
+  if (globals.length > 8) throw new RangeError('Too many names for the lexical scope mask.');
   const scopes: Scope[] = [{ start: 0, end: tokens.length, parent: -1, isFunction: true }];
   const scopeAt = new Uint32Array(tokens.length);
   const bodyScopes = new Map<number, number>();
@@ -20,7 +23,7 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
     }
     scopeAt[index] = stack[stack.length - 1];
   }
-  const intervals = new Map<string, Interval[]>(GLOBAL_NAMES.map(name => [name, []]));
+  const intervals = new Map<string, Interval[]>(globals.map(name => [name, []]));
   const bind = (names: readonly string[], scope: Interval) => {
     for (const name of names) intervals.get(name)?.push(scope);
   };
@@ -30,7 +33,13 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
   for (let index = tokens.length - 1; index >= 0; index--) {
     const delimiter = tokens[index].kind === 'punctuation' && [',', ';', ')', ']', '}'].includes(tokens[index].value);
     const close = pairs.get(index);
-    expressionEnds[index] = delimiter ? index : expressionEnds[close === undefined ? index + 1 : close + 1];
+    const declaration = tokens[index].kind === 'identifier' && ['const', 'let', 'var'].includes(tokens[index].value) && tokens[index - 1]?.value !== '.';
+    const next = (close ?? index) + 1;
+    // A completed call followed by a fresh identifier cannot continue that
+    // expression (apart from word operators and TypeScript assertions).
+    const nextStatement = close !== undefined && tokens[close].value === ')' && tokens[next]?.kind === 'identifier' &&
+      !['in', 'instanceof', 'as', 'satisfies'].includes(tokens[next].value);
+    expressionEnds[index] = delimiter || declaration ? index : nextStatement ? next : expressionEnds[next];
   }
   const bodyRange = (start: number): Interval => {
     const closing = pairs.get(start);
@@ -39,7 +48,7 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
       if (scope !== undefined) scopes[scope].isFunction = true;
       return { start, end: closing };
     }
-    return { start, end: expressionEnds[start] ?? tokens.length };
+    return { start, end: (expressionEnds[start] ?? tokens.length) - 1 };
   };
   // Function/catch parameters are confined to their body, including arrow expressions.
   for (let index = 0; index < tokens.length; index++) {
@@ -84,16 +93,41 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
     let scope = scopeAt[index];
     if (['const', 'let', 'var'].includes(token.value)) {
       if (token.value === 'var') while (!scopes[scope].isFunction && scopes[scope].parent >= 0) scope = scopes[scope].parent;
-      let end = index + 1;
-      while (end < tokens.length) {
-        if ([';', 'in', 'of', ')'].includes(tokens[end].value)) break;
-        const close = pairs.get(end);
-        end = close === undefined ? end + 1 : close + 1;
+      let interval: Interval = scopes[scope];
+      const loop = tokens[index - 2]?.value === 'for' || (tokens[index - 2]?.value === 'await' && tokens[index - 3]?.value === 'for');
+      if (loop && tokens[index - 1]?.value === '(' && token.value !== 'var') {
+        const head = pairs.get(index - 1);
+        if (head !== undefined) {
+          const body = head + 1;
+          interval = { start: index, end: tokens[body]?.value === '{' ? pairs.get(body) ?? head : expressionEnds[body] - 1 };
+        }
       }
-      for (const range of topLevelRanges(tokens, pairs, index + 1, end)) bind(bindingNames(tokens, pairs, range.start, range.end), scopes[scope]);
+      // Inspect the binding pattern and jump over its initializer. Repeated ASI
+      // declarations must not each traverse the remaining file looking for ';'.
+      let first = index + 1;
+      while (first < tokens.length) {
+        const after = (pairs.get(first) ?? first) + 1;
+        bind(bindingNames(tokens, pairs, first, after), interval);
+        const end = tokens[after]?.value === '=' ? expressionEnds[after + 1] : after;
+        if (tokens[end]?.value !== ',') break;
+        first = end + 1;
+      }
     } else if (token.value === 'class' && tokens[index + 1]?.kind === 'identifier') {
-      bind([tokens[index + 1].value], scopes[scope]);
-    } else if (token.value === 'import' && tokens[index + 1]?.value !== '(') {
+      const name = tokens[index + 1].value;
+      if (!intervals.has(name)) continue;
+      if (['=', ':', '(', ',', '[', '?', '>', '<', '!', '~', '+', '-', '*', '/', '%', '&', '|', '^',
+        'return', 'throw', 'void', 'typeof', 'delete', 'await', 'yield', 'new', 'in', 'instanceof', 'case'].includes(tokens[index - 1]?.value)) {
+        // A named class expression binds its name inside its own class only.
+        let body = index + 2;
+        if (tokens[body]?.value === 'extends') {
+          for (let steps = 0; steps < 256 && body < tokens.length && !['{', '}', ';'].includes(tokens[body].value); steps++) {
+            body = (pairs.get(body) ?? body) + 1;
+          }
+        }
+        const end = pairs.get(body);
+        if (tokens[body]?.value === '{' && end !== undefined) bind([name], { start: index + 1, end });
+      } else bind([name], scopes[scope]);
+    } else if (token.value === 'import' && !['(', '.'].includes(tokens[index + 1]?.value)) {
       for (let cursor = index + 1; cursor < tokens.length; cursor++) {
         const imported = tokens[cursor];
         if (imported.kind === 'string' || imported.value === ';' || imported.value === 'from') break;
@@ -102,7 +136,8 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
     }
   }
   const masks = new Uint8Array(tokens.length);
-  GLOBAL_NAMES.forEach((name, bit) => {
+  globals.forEach((name, bit) => {
+    if (!intervals.get(name)!.length) return;
     const differences = new Int32Array(tokens.length + 1);
     for (const interval of intervals.get(name)!) {
       differences[interval.start]++;
@@ -115,7 +150,7 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
     }
   });
   return (index, name) => {
-    const bit = GLOBAL_NAMES.findIndex(candidate => candidate === name);
+    const bit = globals.indexOf(name);
     return bit < 0 || !(masks[index] & (1 << bit));
   };
 }

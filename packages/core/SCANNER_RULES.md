@@ -7,7 +7,7 @@ that report with bounded inspection of the published package tarball. Neither
 mode uses LLM inference or executes package code.
 
 The 10 metadata rules are defined in `src/scanner/static-rules.ts` and exported
-via `BUILTIN_RULES`. Seventeen content rule descriptors are exported from
+via `BUILTIN_RULES`. Nineteen content rule descriptors are exported from
 `src/scanner/package-content.ts` via `CONTENT_SCAN_RULES`.
 
 ---
@@ -37,6 +37,7 @@ package.
 |-------------------------------|-------|
 | Any Critical finding, or score below 50 | Dangerous |
 | Otherwise, incomplete content inspection or a non-finite score | Unknown |
+| Otherwise, any High finding | Suspicious |
 | Otherwise, score 80 or above | Safe |
 | Otherwise, score 50–79 | Suspicious |
 
@@ -56,7 +57,7 @@ the policy and scanner identity recorded when they were produced.
 | 2 | `eval-obfuscation` | `code-obfuscation` | High | README content | `EVAL_FUNCTION_PATTERN` (eval/Function) and `ENCODED_STRING_PATTERN` (hex/unicode escapes) both present |
 | 3 | `base64-shell` | `code-obfuscation` | High | README content | A bounded literal base64 decode-to-interpreter command or encoded PowerShell command; unrelated URL/data text does not supply execution evidence |
 | 4 | `binary-links` | `binary-download` | Medium | README content | Parsed HTTP(S) pathname ends in `.exe`, `.sh`, `.bat`, `.ps1`, `.cmd`, `.scr`, or `.msi`; domains, queries and fragments do not supply the suffix |
-| 5 | `typosquatting` | `typosquatting` | High | `packageJson.name` | Levenshtein edit distance <= 2 between the unscoped package name and any of 20 `POPULAR_PACKAGES`; exact match excluded; name must be at least 3 characters |
+| 5 | `typosquatting` | `typosquatting` | High | `packageJson.name` | Compares the unscoped name with 20 popular names. Short names require one edit or one adjacent swap. Two edits qualify when both names have at least five characters. |
 | 6 | `secret-exposure` | `sensitive-exposure` | Critical | README and package.json string values | Any of `NPM_TOKEN_PATTERN` (npm_ + 20+ alphanumeric), `AWS_KEY_PATTERN` (AKIA + 16 uppercase alphanumeric), `SSH_KEY_PATTERN` (-----BEGIN...PRIVATE KEY-----) |
 | 7 | `child-process-browser` | `suspicious-dependency` | High | package.json and README | `browser` field present in package.json OR name hints at frontend (react/vue/angular/svelte/solid/frontend/client/browser/dom/ui) AND `CHILD_PROCESS_PATTERN` found in README or scripts |
 | 8 | `suspicious-build-metadata` | `informational` | Low | `packageJson` keys | Underscore-prefixed keys not in the known set of npm metadata fields |
@@ -77,6 +78,8 @@ or `engine.checkPackage(name, { deep: true })`.
 | `content-archive-path` | Critical | An absolute, drive-qualified, or `..` archive path can escape the package root. |
 | `content-archive-link` | High | A symbolic or hard link, including PAX/GNU long links, targets an escaping path. |
 | `content-native-binary` | Low | The archive contains `.node`, `.dll`, `.so`, `.dylib`, `.exe`, `.wasm`, or `.bin` content. |
+| `content-install-background-worker` | High | A direct Node install hook starts a bundled Node script detached, ignores its standard streams and releases the same child process handle. |
+| `content-install-user-service` | High | A direct Node install hook writes an embedded, base64-decoded program and a user service unit that references its path, then requests enablement of that unit. |
 | `content-remote-shell` | Critical | Remote content is piped or passed directly to a shell/interpreter. |
 | `content-obfuscated-exec` | High | For JavaScript, encoded quoted literals or recognized decoder calls occur in `eval`'s first argument or `Function`'s body argument (up to 256 call tokens). Unrelated same-file encoding, comments and quoted call examples do not establish this signal; arbitrary variable/data flow is not followed. Other text formats retain the broader same-file check. |
 | `content-network-exec` | High | A bounded local flow connects fetch response text to a child-process command or explicit shell `-c` input. |
@@ -114,6 +117,18 @@ Files whose necessary lexical signals are absent retain the other rules but
 avoid token allocation. These prefilters do not use package names or lower
 resource budgets. Tokenization uses character-code classification and folds
 strings during the scan, preserving raw-token accounting and source positions.
+
+The two install-hook rules require a complete scan of an archive with a single
+top-level directory. The root manifest must name the CommonJS entry directly
+in `preinstall`, `install`, or `postinstall`. The detached-worker rule also
+requires the launched script to exist as a regular file in that archive.
+The findings identify source patterns. Runtime success is unverified.
+
+`content-obfuscated-exec` also recognizes runs of at least 32 consecutive
+Unicode variation selectors inside a quoted string in a dynamic code argument.
+Backtick literals qualify when their contents consist entirely of such a run.
+Ordinary emoji and ideographs can use individual selectors. The detector
+checks the argument and the binding of `eval` or `Function` before reporting it.
 
 `content-network-exec` requires a recognized child-process binding and local
 response-text flow into `exec`/`execSync`, or an explicit shell `-c` argument.
@@ -347,8 +362,7 @@ inspect.
 
 **Description**
 
-Detects package names that closely resemble a popular npm package, differing
-by a single-character edit (insertion, deletion, or substitution). Attackers
+Detects package names that closely resemble a popular npm package. Attackers
 publish typosquatted packages to trick users who mistype a package name.
 
 **Detection Logic**
@@ -362,15 +376,10 @@ computes the Levenshtein edit distance between the unscoped name
 `request`, `moment`, `vue`, `angular`, `webpack`, `typescript`, `jest`,
 `eslint`, `fs-extra`, `dotenv`, `yargs`, `ramda`, `underscore`
 
-A finding is emitted when:
-
-- The edit distance is between 1 and 2 (inclusive).
-- The name is at least 3 characters long.
-- Exact matches are excluded (exact match of a popular name is not
-  typosquatting).
-
-Only one finding is produced per package, against the closest matching popular
-name.
+Names shorter than three characters and exact matches are excluded. If either
+name has fewer than five characters, the rule accepts one insertion, deletion,
+substitution or adjacent transposition. For longer pairs it accepts up to two
+Levenshtein edits. The first qualifying reference produces one finding.
 
 **Example Scenario**
 
