@@ -106,6 +106,10 @@ describe('desktop source-review backend', () => {
     const test = engineFixture();
     const status = desktopLlmStatus(test.engine);
     assert.equal(status.timeoutMs, 240000);
+    const flashStatus = desktopLlmStatus({ ...test.engine, getLlmStatus: () => ({
+      sourceReviewLimits: { maxTokens: 65536, timeoutMs: 300000 },
+    }) });
+    assert.equal(desktopSourceReviewBudgetMs(flashStatus.timeoutMs), 720000);
     assert.doesNotMatch(JSON.stringify(status), /SECRET_MUST_NOT_ESCAPE|apiKey/);
     for (const timeoutMs of [undefined, null, -1, 0, NaN, Infinity, '30000', 2 ** 31]) {
       assert.equal(desktopLlmStatus({ ...test.engine, getLlmConfig: () => ({ timeoutMs }) }).timeoutMs, 30000);

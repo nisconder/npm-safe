@@ -24,6 +24,7 @@ import {
 import { GeminiLlmProvider } from "./gemini.js";
 import { AnthropicLlmProvider } from "./anthropic.js";
 import { readSourceResponse, assertSourcePrompt, assertSourceResponse } from "./source-transport.js";
+import { DEFAULT_LLM_LIMITS, resolveSourceReviewLimits, type LlmRequestLimits } from "./limits.js";
 
 // Re-export LlmProviderError for backward compatibility: index.ts and the
 // existing test suite import it from this module.
@@ -55,6 +56,7 @@ export interface LlmScanInput {
  * Contract every LLM scan provider implements.
  */
 export interface LlmScanProvider {
+  readonly sourceReviewLimits?: LlmRequestLimits;
   scan(input: LlmScanInput): Promise<LlmScanReport>;
   testConnection(): Promise<boolean>;
   /** Optional bounded source-review transport; legacy custom providers may omit it. */
@@ -97,11 +99,11 @@ export interface LlmProviderOptions {
   readonly baseUrl?: string;
   /** Model identifier to use for completions. */
   readonly model?: string;
-  /** Request timeout in milliseconds. @default 30000 */
+  /** Request timeout in milliseconds. Omit to use the operation's default. */
   readonly timeoutMs?: number;
   /** Maximum README characters to send to the model. @default 12000 */
   readonly maxInputChars?: number;
-  /** Maximum response tokens. @default 4096 */
+  /** Maximum response tokens. Omit to use the operation's default. */
   readonly maxTokens?: number;
   /** OpenAI-compatible reasoning effort. Omit to keep the service's default. */
   readonly reasoningEffort?: LlmReasoningEffort;
@@ -115,9 +117,7 @@ export type OpenAICompatibleLlmOptions = LlmProviderOptions;
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_MODEL = "gpt-4o-mini";
-const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_INPUT_CHARS = 12_000;
-const DEFAULT_MAX_TOKENS = 4096;
 
 /**
  * Construct an {@link LlmScanProvider} for the backend selected via
@@ -146,6 +146,7 @@ export function createLlmProvider(options?: LlmProviderOptions): LlmScanProvider
  * (OpenAI, Azure OpenAI, local LM Studio / Ollama OpenAI shims, etc.).
  */
 export class OpenAICompatibleLlmProvider implements LlmScanProvider {
+  readonly sourceReviewLimits: LlmRequestLimits;
   private readonly apiKey?: string;
   private readonly baseUrl: string;
   private readonly model: string;
@@ -162,9 +163,10 @@ export class OpenAICompatibleLlmProvider implements LlmScanProvider {
     this.apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.model = options.model ?? DEFAULT_MODEL;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LLM_LIMITS.timeoutMs;
     this.maxInputChars = options.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS;
-    this.maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
+    this.maxTokens = options.maxTokens ?? DEFAULT_LLM_LIMITS.maxTokens;
+    this.sourceReviewLimits = resolveSourceReviewLimits(options);
     if (options.reasoningEffort !== undefined && !isLlmReasoningEffort(options.reasoningEffort)) {
       throw new LlmProviderError('Invalid reasoning effort. Expected none, low, high or max, or omit it for the service default.');
     }
@@ -224,7 +226,7 @@ export class OpenAICompatibleLlmProvider implements LlmScanProvider {
     return this.request({
       model: this.model,
       temperature: 0,
-      max_tokens: this.maxTokens,
+      max_tokens: this.sourceReviewLimits.maxTokens,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: input.systemPrompt },
@@ -256,7 +258,7 @@ export class OpenAICompatibleLlmProvider implements LlmScanProvider {
       throw new LlmProviderError("LLM provider is not configured.");
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), sourceReview ? this.sourceReviewLimits.timeoutMs : this.timeoutMs);
     // Combine the owned timeout controller with the external abort signal
     // so either one aborts the fetch. When no external signal is supplied
     // the owned controller is used directly.
@@ -281,7 +283,7 @@ export class OpenAICompatibleLlmProvider implements LlmScanProvider {
       }
       const json = sourceReview ? await readSourceResponse(response) : await response.json() as unknown;
       const jsonMode = (body.response_format as { type?: unknown } | null | undefined)?.type === "json_object";
-      const content = readResponseContent(json, this.maxTokens, jsonMode);
+      const content = readResponseContent(json, sourceReview ? this.sourceReviewLimits.maxTokens : this.maxTokens, jsonMode);
       if (!content) throw new LlmProviderError("LLM response contained no content.");
       if (sourceReview) assertSourceResponse(content);
       return content;

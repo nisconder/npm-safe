@@ -419,13 +419,26 @@ describe("secret-exposure rule", () => {
 
   it("detects SSH private key block in README", () => {
     const readme = `-----BEGIN RSA PRIVATE KEY-----
-MIIEpAIBAAKCAQEA...
+ZmFrZWtleW1hdGVyaWFsZm9ydGVzdHM=
 -----END RSA PRIVATE KEY-----`;
     const report = analyzer.analyze(readme);
     const finding = report.findings.find(
       (f) => f.ruleId === "secret-exposure",
     );
     assert.ok(finding);
+  });
+
+  it("distinguishes abbreviated PEM examples from other key blocks", () => {
+    const header = "-----BEGIN RSA PRIVATE KEY-----";
+    const footer = "-----END RSA PRIVATE KEY-----";
+    const example = [header, "...", "Abcd...", "…", footer].join("\n");
+    const alert = (text: string) => analyzer.analyze(text).findings.some(f => f.ruleId === "secret-exposure");
+    assert.equal(alert(example), false);
+    assert.equal(alert(example.replaceAll("\n", "\\n")), false);
+    assert.equal(alert(example + "\n" + header), true);
+    assert.equal(alert(example.replace("Abcd...", "Abcd")), true);
+    assert.equal(alert(example.replace("Abcd", "A".repeat(64))), true);
+    assert.equal(alert(example.replace(footer, "-----END EC PRIVATE KEY-----")), true);
   });
 
   it("detects secret in package.json fields", () => {
@@ -715,7 +728,7 @@ describe("StaticAnalyzer scoring", () => {
       npm_zxcvbnmasdfghjklqwertyuiopasd
       AKIA1234567890ABCDEF
       -----BEGIN RSA PRIVATE KEY-----
-      MIIEpA...
+      ZmFrZWtleW1hdGVyaWFsZm9ydGVzdHM=
       -----END RSA PRIVATE KEY-----
     `;
     const report = analyzer.analyze(readme, pkg);

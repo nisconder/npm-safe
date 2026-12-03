@@ -3,6 +3,17 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## 2.0.4 - 2026-12-04
+
+- DeepSeek Flash source reviews default to 65,536 output tokens and five
+  minutes per request. The desktop review deadline covers both possible
+  requests. Saved numeric limits take precedence. Use `npm-safe llm reset-limits`
+  to adopt the defaults on an existing configuration.
+- Deep scans now detect concealed process imports, percent-encoded dynamic
+  code and environment data sent to recognized network clients. The private
+  key rule recognizes abbreviated documentation examples. See the [paired
+  static evaluation](docs/evaluation/static-blind-2026-12-03.md).
+
 ## 2.0.3 - 2026-12-03
 
 ### Fixed

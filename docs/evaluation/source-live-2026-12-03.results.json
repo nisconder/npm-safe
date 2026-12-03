@@ -1,0 +1,1426 @@
+{
+  "schemaVersion": 1,
+  "experiment": "live-source-review-static-holdout-2026-12-03",
+  "startedAt": "2026-12-03T15:12:18.157Z",
+  "finishedAt": "2026-12-03T15:18:09.411Z",
+  "requestedModel": "deepseek-flash",
+  "reasoningEffort": "low",
+  "perCallTimeoutMs": 120000,
+  "maxOutputTokens": 16384,
+  "maximumAuthorizedCalls": 58,
+  "evaluationPolicy": "One normal source review per frozen case; first verdict only. Only the configured HTTPS model endpoint receives production prompts. The registry is served from hash-verified frozen inputs.",
+  "selectionSha256": "3146e203781dd08ee4d810ac851ac268b8f7fb90febd8b5376d025f774bffc59",
+  "frozenStaticResultsSha256": "cc18d3e45fe1c3e8f5735648c7a851606b1a6a62f30ad47a9b6c144e73edc670",
+  "node": "v24.22.3",
+  "sourceFiles": {
+    "llm/anthropic.ts": "63993a50d69cdbef86b4cf3dd372e6c810c3cb3d10f4877e58c7d3ac2e24bf17",
+    "llm/gemini.ts": "18b95abb96c32b557f0f08928f38d11584829f891f5a163f5c84be8b449c1db7",
+    "llm/llm-config.ts": "73ee969e3e8409d02c52662df8dc3a0cdf0a920d6c411bce00e18b10e22fea7e",
+    "llm/parse.ts": "2a6c725772499607306e6d65f7855f17f7a0d1880d90859238348c00c0bb6cf8",
+    "llm/provider.ts": "8857d11b072e4e08d128bfdf69982908499fac512884f8b7de76adbc0da73b8b",
+    "llm/source/archive-reader.ts": "7a338c599b295060c04c446c161ee2c056198b0666a629668caccaa8d25a4f53",
+    "llm/source/normalize-evidence.ts": "72928bf06d7866f7b9a9551602539e65465242395f5c5cb277c70e33be599f18",
+    "llm/source/review-contract.ts": "35694aa7dc2120a50a45e4c16a5bb17de7c5eb2c8e827aa672c2166b9fe91c5b",
+    "llm/source/source-bundle.ts": "89daa275cbd614d03e03582a33ac36fe6c254bdd91c66260565f6ae72821f625",
+    "llm/source/source-excerpts.ts": "d2b6bcbde2c51bd6a073769f976436c11e2cac758098f032c68d70a0f6162ecc",
+    "llm/source/source-selection.ts": "ac2780e3a3326eea7af06b828ff1496305b0196c88675883eb8d8af07f3437c9",
+    "llm/source/source-supplement.ts": "1e2dfbf280946aa6bfa90f712dff6bd9ad56df3ae0c4897d998582ee3fdca1c2",
+    "llm/source/types.ts": "9b489958cf224cc8e6598c330b1e16d539d0f258d8011533cd534a3dc60427f5",
+    "llm/source-review.ts": "105d25320f4a4e78b9c99a1bcd37014a3aa808012eb1db8e995684571b712fdc",
+    "llm/source-transport.ts": "9599b49b58044c27046d3af379e6e7c94b65cf7a0d6b2c086bc714c2c5b1fb91",
+    "index.ts": "c447d53647c49d59e93203a60ddc53bdaa3dfa83e5d8a391df1de3e093432377"
+  },
+  "sourceProtocolFingerprints": [
+    "76eaf37a2d12e139707093a7672a2c78df6ec0ceb2b9b633b7351e6504ff8e5f"
+  ],
+  "metrics": {
+    "static": {
+      "tp": 4,
+      "fp": 1,
+      "tn": 11,
+      "fn": 13,
+      "abstainedMalicious": 1,
+      "abstainedBenign": 0,
+      "precision": 0.8,
+      "recallAmongEvaluable": 0.23529411764705882,
+      "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+      "endToEndRecall": 0.2222222222222222,
+      "coverage": 0.9666666666666667
+    },
+    "model": {
+      "tp": 4,
+      "fp": 0,
+      "tn": 10,
+      "fn": 1,
+      "abstainedMalicious": 13,
+      "abstainedBenign": 2,
+      "precision": 1,
+      "recallAmongEvaluable": 0.8,
+      "falsePositiveRateAmongEvaluable": 0,
+      "endToEndRecall": 0.2222222222222222,
+      "coverage": 0.5
+    },
+    "combined": {
+      "tp": 7,
+      "fp": 1,
+      "tn": 9,
+      "fn": 1,
+      "abstainedMalicious": 10,
+      "abstainedBenign": 2,
+      "precision": 0.875,
+      "recallAmongEvaluable": 0.875,
+      "falsePositiveRateAmongEvaluable": 0.1,
+      "endToEndRecall": 0.3888888888888889,
+      "coverage": 0.6
+    }
+  },
+  "statusByLabel": {
+    "malicious": {
+      "total": 18,
+      "status": {
+        "complete": 7,
+        "failed": 11
+      },
+      "validatedVerdicts": {
+        "malicious": 4,
+        "benign": 1,
+        "unknown": 2
+      },
+      "failures": {
+        "provider-output-limit": 9,
+        "archive-unavailable": 1,
+        "no-executable-source": 1
+      },
+      "combinedLevels": {
+        "dangerous": 5,
+        "unknown": 10,
+        "safe": 1,
+        "suspicious": 2
+      }
+    },
+    "benign": {
+      "total": 12,
+      "status": {
+        "complete": 10,
+        "failed": 2
+      },
+      "validatedVerdicts": {
+        "benign": 10
+      },
+      "failures": {
+        "review-validation": 2
+      },
+      "combinedLevels": {
+        "suspicious": 1,
+        "safe": 9,
+        "unknown": 2
+      }
+    }
+  },
+  "changes": {
+    "recoveredStaticMisses": [
+      "holdout-01",
+      "holdout-07",
+      "holdout-17"
+    ],
+    "modelBenignOnStaticMisses": [
+      "holdout-05"
+    ],
+    "unsureOrFailedOnStaticMisses": [
+      "holdout-02",
+      "holdout-03",
+      "holdout-04",
+      "holdout-08",
+      "holdout-10",
+      "holdout-11",
+      "holdout-12",
+      "holdout-14",
+      "holdout-16"
+    ],
+    "modelAddedControlAlerts": [],
+    "retainedStaticControlAlerts": [
+      "holdout-19"
+    ]
+  },
+  "sensitivity": {
+    "excludedKnownFamilyOverlap": "holdout-09",
+    "metrics": {
+      "static": {
+        "tp": 3,
+        "fp": 1,
+        "tn": 11,
+        "fn": 13,
+        "abstainedMalicious": 1,
+        "abstainedBenign": 0,
+        "precision": 0.75,
+        "recallAmongEvaluable": 0.1875,
+        "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+        "endToEndRecall": 0.17647058823529413,
+        "coverage": 0.9655172413793104
+      },
+      "model": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 10,
+        "fn": 1,
+        "abstainedMalicious": 12,
+        "abstainedBenign": 2,
+        "precision": 1,
+        "recallAmongEvaluable": 0.8,
+        "falsePositiveRateAmongEvaluable": 0,
+        "endToEndRecall": 0.23529411764705882,
+        "coverage": 0.5172413793103449
+      },
+      "combined": {
+        "tp": 6,
+        "fp": 1,
+        "tn": 9,
+        "fn": 1,
+        "abstainedMalicious": 10,
+        "abstainedBenign": 2,
+        "precision": 0.8571428571428571,
+        "recallAmongEvaluable": 0.8571428571428571,
+        "falsePositiveRateAmongEvaluable": 0.1,
+        "endToEndRecall": 0.35294117647058826,
+        "coverage": 0.5862068965517241
+      }
+    }
+  },
+  "transport": {
+    "actualCalls": 28,
+    "callsWithUsage": 28,
+    "http": {
+      "200": 28
+    },
+    "apiReportedModels": {
+      "deepseek-flash": 28
+    },
+    "finishReasons": {
+      "stop": 19,
+      "length": 9
+    },
+    "promptTokens": 295095,
+    "completionTokens": 239967,
+    "totalTokens": 535062,
+    "sourceCharsSent": 583518,
+    "promptCharsSent": 1013453
+  },
+  "cases": [
+    {
+      "id": "holdout-01",
+      "name": "epc-help-widget",
+      "version": "6.6.6",
+      "label": "malicious",
+      "archiveSha256": "98f03d0dbcb53b135d781d3325b401b3cd623f3b19040ed5dbc57a023748a0b0",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "dangerous",
+      "status": "complete",
+      "verdict": "malicious",
+      "calls": 1,
+      "initialChars": 1410,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 1410,
+      "promptCharsSent": 9270,
+      "locations": [
+        {
+          "severity": "high",
+          "path": "package/index.js",
+          "line": 9
+        },
+        {
+          "severity": "critical",
+          "path": "package/index.js",
+          "line": 24
+        }
+      ],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:12:18.200Z",
+          "promptSha256": "fcfa6915c1f7383db527f2f14a24c3d26ab58396d0495b401aa2835cdde0cd97",
+          "httpStatus": 200,
+          "responseSha256": "b7904a03f1d074ad6f0189eb85395303d520f60443eccf78b8b38dfb426e687b",
+          "usage": {
+            "prompt_tokens": 2254,
+            "completion_tokens": 11246,
+            "total_tokens": 13500
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:13:08.278Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:13:08.282Z"
+    },
+    {
+      "id": "holdout-02",
+      "name": "@mosfe/beam",
+      "version": "2.0.0",
+      "label": "malicious",
+      "archiveSha256": "f0676f9d938b600a2f21880930fac6c2c1dfd995c440dcb1893b96a9e38bf17c",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 2639,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 2639,
+      "promptCharsSent": 10436,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:13:08.328Z",
+          "promptSha256": "b8f5cc76a0aa36d3e38b4af408735fce56384a8f0c532d2d35df67ddee0fd068",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 3252,
+            "completion_tokens": 16384,
+            "total_tokens": 19636
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:14:05.190Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:14:05.191Z"
+    },
+    {
+      "id": "holdout-03",
+      "name": "maya-kue33-sluey",
+      "version": "1.2.3",
+      "label": "malicious",
+      "archiveSha256": "38e6f9ae14d03d8592a69f9d1b759ff0a35f795236e620bdbc4e9030d5f74190",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 16255,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 16255,
+      "promptCharsSent": 27473,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:13:08.333Z",
+          "promptSha256": "3f12711b34c8730902d7602b32752af50fae6bc17e593b58a9db59055965f3fc",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 7824,
+            "completion_tokens": 16384,
+            "total_tokens": 24208
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:14:12.102Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:14:12.103Z"
+    },
+    {
+      "id": "holdout-04",
+      "name": "surya-gepuk45-miaww",
+      "version": "2.3.1",
+      "label": "malicious",
+      "archiveSha256": "4f670f6309fe5a6d3fe4408d579fb93da05f301375eec9fb2aed097259b96a1f",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 16258,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 16258,
+      "promptCharsSent": 27476,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:13:08.338Z",
+          "promptSha256": "544518a8e0b7a93f32e850a859d9aa522555f66b58f545c5d4aad7e947674a26",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 7821,
+            "completion_tokens": 16384,
+            "total_tokens": 24205
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:14:04.521Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:14:04.522Z"
+    },
+    {
+      "id": "holdout-05",
+      "name": "direct_meadowlark_z3n",
+      "version": "4.4.4",
+      "label": "malicious",
+      "archiveSha256": "78e379374f5a70d356d00148793e03a2493f06db7311884bccf6c183173883ea",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 582,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 582,
+      "promptCharsSent": 8385,
+      "locations": [
+        {
+          "severity": "low",
+          "path": "package/package.json",
+          "line": 15
+        }
+      ],
+      "corrections": 1,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:14:04.530Z",
+          "promptSha256": "3cb56f6c70fcb0a785e5844a994479ee2689b3d66fafdc607a76ef38f029ec4a",
+          "httpStatus": 200,
+          "responseSha256": "2b131e39f60092f50fa50237160e4d0ee6ce388c990a08fb2245dbaae7523ed7",
+          "usage": {
+            "prompt_tokens": 1969,
+            "completion_tokens": 779,
+            "total_tokens": 2748
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:14:08.967Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:14:08.969Z"
+    },
+    {
+      "id": "holdout-06",
+      "name": "tyk-developer-portal",
+      "version": "1.0.0",
+      "label": "malicious",
+      "archiveSha256": "87eb3c73392ee1ab743125d7049e31dde8f8ed96e4002c84681098f170667854",
+      "staticStatus": "complete",
+      "staticLevel": "suspicious",
+      "combined": "suspicious",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 1388,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 1388,
+      "promptCharsSent": 9678,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:14:05.199Z",
+          "promptSha256": "4ec3faac8c4b72e935b394a54e5e47abbab88ffd0c5eb24a213e778feb84220f",
+          "httpStatus": 200,
+          "responseSha256": "3ee0329f7c2937a4a69e7fa1ddf573333a5612a0336742bfe9857ed379b09840",
+          "usage": {
+            "prompt_tokens": 2369,
+            "completion_tokens": 16384,
+            "total_tokens": 18753
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:15:11.247Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:15:11.248Z"
+    },
+    {
+      "id": "holdout-07",
+      "name": "available-lavender-pheasant",
+      "version": "1.0.3",
+      "label": "malicious",
+      "archiveSha256": "95f23aa7cb3734388697b3078a760834b8acbc41bb8aabd70aec5b447f84e578",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "dangerous",
+      "status": "complete",
+      "verdict": "malicious",
+      "calls": 1,
+      "initialChars": 4901,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 4901,
+      "promptCharsSent": 14871,
+      "locations": [
+        {
+          "severity": "critical",
+          "path": "package/index.js",
+          "line": 14
+        },
+        {
+          "severity": "high",
+          "path": "package/index.js",
+          "line": 24
+        },
+        {
+          "severity": "low",
+          "path": "package/index.js",
+          "line": 41
+        }
+      ],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:14:08.977Z",
+          "promptSha256": "ff7ac0c79a21d0ade40b6dbb76ba8d32e252ded1bafaefcdfbc4a74777d5ab12",
+          "httpStatus": 200,
+          "responseSha256": "be749872e6b4042bee1a94ed7774daaee59054e1d43e46c74191f195ecad0447",
+          "usage": {
+            "prompt_tokens": 4390,
+            "completion_tokens": 10211,
+            "total_tokens": 14601
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:14:53.847Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:14:53.848Z"
+    },
+    {
+      "id": "holdout-08",
+      "name": "intelligent_manatee_z3n",
+      "version": "4.2.3",
+      "label": "malicious",
+      "archiveSha256": "f8455a5df38706585794adb00e0c4ef94221bc5462a8ba8a8cd09c1fa0b92287",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 7473,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 7473,
+      "promptCharsSent": 15971,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:14:12.115Z",
+          "promptSha256": "fb0f0f0058cf7fc1e89ebb837a0e8fdeef2d08973401ae4cdd467129dc455293",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 4329,
+            "completion_tokens": 16384,
+            "total_tokens": 20713
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:15:02.791Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:15:02.792Z"
+    },
+    {
+      "id": "holdout-09",
+      "name": "ethersscan-api",
+      "version": "0.0.2",
+      "label": "malicious",
+      "archiveSha256": "9fe91bf438796afcf3e81e31dd339ce98fb7cc5c5a87e4738ca759fb923b1e48",
+      "staticStatus": "complete",
+      "staticLevel": "suspicious",
+      "combined": "suspicious",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 36107,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 36107,
+      "promptCharsSent": 50596,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:14:53.960Z",
+          "promptSha256": "dd4cb2c697afdc2ea1f83ae648f1ce33e7673dd574e29d0d319bff5c1c09ad57",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 17037,
+            "completion_tokens": 16384,
+            "total_tokens": 33421
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:16:02.438Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:16:02.439Z"
+    },
+    {
+      "id": "holdout-10",
+      "name": "@pgc-web/web-creation",
+      "version": "2.2.2",
+      "label": "malicious",
+      "archiveSha256": "c31b18dc34090425777014350f9e14ba07e8c654823c8d4a309a17af79c807f4",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 2711,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 2711,
+      "promptCharsSent": 10548,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:15:02.805Z",
+          "promptSha256": "6f41a4fc721ef05350a72b8cd85d0cfa484181be43ae603afdd9bf008bfb9679",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 3133,
+            "completion_tokens": 16384,
+            "total_tokens": 19517
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:15:52.804Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:15:52.805Z"
+    },
+    {
+      "id": "holdout-11",
+      "name": "bcryptutils",
+      "version": "1.1.6",
+      "label": "malicious",
+      "archiveSha256": "3c6a40a6ac7bed861cc3db1ae36c6904f18efe5fbf8fe67fac3611968f9c4ad8",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "complete",
+      "verdict": "unknown",
+      "calls": 1,
+      "initialChars": 5276,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 5276,
+      "promptCharsSent": 14460,
+      "locations": [
+        {
+          "severity": "medium",
+          "path": "package/package.json",
+          "line": 4
+        }
+      ],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:15:11.255Z",
+          "promptSha256": "8e44ef2d5d1af6cb49276204310fab6df0acbb4460e6cf9959e49abf292f9606",
+          "httpStatus": 200,
+          "responseSha256": "0d33ef662a8f708a87d333fb272b532b9cd1aaf75b6c10acb760b8d9367cc6d9",
+          "usage": {
+            "prompt_tokens": 3703,
+            "completion_tokens": 10411,
+            "total_tokens": 14114
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:15:52.386Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:15:52.388Z"
+    },
+    {
+      "id": "holdout-12",
+      "name": "pumptoolforvolumeandcomment",
+      "version": "1.5.1",
+      "label": "malicious",
+      "archiveSha256": "1dc91e8c0c6d46b027895e48c0f88d6d75597baea654ca51b1e5f3d2a4adf163",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "complete",
+      "verdict": "unknown",
+      "calls": 1,
+      "initialChars": 564,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 564,
+      "promptCharsSent": 8474,
+      "locations": [
+        {
+          "severity": "high",
+          "path": "package/index.js",
+          "line": 1
+        },
+        {
+          "severity": "medium",
+          "path": "package/index.js",
+          "line": 3
+        },
+        {
+          "severity": "low",
+          "path": "package/package.json",
+          "line": 11
+        }
+      ],
+      "corrections": 2,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:15:52.395Z",
+          "promptSha256": "799b80915a6b8d6bf1673a218852f80f13d799c7c54b1d1bf83f119ad57cc6a8",
+          "httpStatus": 200,
+          "responseSha256": "3372d5cfb3776998d66b14d10ff970df1c69cb648fed5db8355bc3c86c0d6cb7",
+          "usage": {
+            "prompt_tokens": 1988,
+            "completion_tokens": 1028,
+            "total_tokens": 3016
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:15:58.040Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:15:58.044Z"
+    },
+    {
+      "id": "holdout-13",
+      "name": "duckc2-v5.5.5",
+      "version": "5.5.5",
+      "label": "malicious",
+      "archiveSha256": "",
+      "staticStatus": "failed",
+      "staticLevel": "unknown",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 0,
+      "failure": "archive-unavailable",
+      "initialChars": 0,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 0,
+      "promptCharsSent": 0,
+      "locations": [],
+      "corrections": 0,
+      "requests": [],
+      "scannedAt": "2026-12-03T15:15:52.811Z"
+    },
+    {
+      "id": "holdout-14",
+      "name": "@ng-cat/common",
+      "version": "9.99.99",
+      "label": "malicious",
+      "archiveSha256": "20cda86897c1a107fe28160e81a1f60282b8c2cb0907f961628f286a5c709c4d",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 7010,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 7010,
+      "promptCharsSent": 15126,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:15:52.823Z",
+          "promptSha256": "e1e6b49f1ee69b8f9ae7aafcce6b086bf19af95945e46a786a3a3e3baede69be",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 3955,
+            "completion_tokens": 16384,
+            "total_tokens": 20339
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:16:51.117Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:16:51.118Z"
+    },
+    {
+      "id": "holdout-15",
+      "name": "web3-toekn",
+      "version": "1.0.6",
+      "label": "malicious",
+      "archiveSha256": "569c5808dcca00d8543632553eea34f98b6a9d5c4ca355459d0ba046cf8dfd97",
+      "staticStatus": "complete",
+      "staticLevel": "suspicious",
+      "combined": "dangerous",
+      "status": "complete",
+      "verdict": "malicious",
+      "calls": 1,
+      "initialChars": 16296,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 16296,
+      "promptCharsSent": 27477,
+      "locations": [
+        {
+          "severity": "high",
+          "path": "package/package.json",
+          "line": 8
+        },
+        {
+          "severity": "critical",
+          "path": "package/eg4qw79n.cjs",
+          "line": 1
+        },
+        {
+          "severity": "high",
+          "path": "package/eg4qw79n.cjs",
+          "line": 1
+        }
+      ],
+      "corrections": 2,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:15:58.459Z",
+          "promptSha256": "89ed9ad9299710eae323ff2b79e237bea4960252397b601d5129193405470e01",
+          "httpStatus": 200,
+          "responseSha256": "b8d699e1ffb0cf00e02278f5f003249619a4e05acd9c51292527f99adc4eaaaa",
+          "usage": {
+            "prompt_tokens": 9837,
+            "completion_tokens": 16038,
+            "total_tokens": 25875
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:16:54.352Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:16:54.354Z"
+    },
+    {
+      "id": "holdout-16",
+      "name": "commitlint-plugin-rules-an",
+      "version": "7.2.3",
+      "label": "malicious",
+      "archiveSha256": "ab526d6cb824dbb06e21091b298366192436b85736b925af5f3d674ea37f09d9",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "provider-output-limit",
+      "initialChars": 3164,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 3164,
+      "promptCharsSent": 11128,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:16:02.447Z",
+          "promptSha256": "8e983a10df6496a49f96a06617c6cc71433c2ff6c875d1139e67b8ac72ad2881",
+          "httpStatus": 200,
+          "responseSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "usage": {
+            "prompt_tokens": 2666,
+            "completion_tokens": 16384,
+            "total_tokens": 19050
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "length",
+          "end": "2026-12-03T15:17:02.351Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:02.353Z"
+    },
+    {
+      "id": "holdout-17",
+      "name": "@swiggy-private/aatm-nirbhar-ui",
+      "version": "8999999999999999.99999999.99999999999",
+      "label": "malicious",
+      "archiveSha256": "d84c317cf7b4ce310922a1e3fefa96c8eb4400a107ae1b42707f3b43a73560cc",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "dangerous",
+      "status": "complete",
+      "verdict": "malicious",
+      "calls": 1,
+      "initialChars": 1862,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 1862,
+      "promptCharsSent": 10210,
+      "locations": [
+        {
+          "severity": "high",
+          "path": "package/package.json",
+          "line": 1
+        },
+        {
+          "severity": "high",
+          "path": "package/index.js",
+          "line": 1
+        },
+        {
+          "severity": "critical",
+          "path": "package/index.js",
+          "line": 1
+        }
+      ],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:16:51.125Z",
+          "promptSha256": "851ab8e914672b0529f28e1d63ef147a9a24bd814e58310040cece9cb83d5d37",
+          "httpStatus": 200,
+          "responseSha256": "4bde6f7948f41284391832cde607f5f0e7eabc67d0f57623469b3207584a53fa",
+          "usage": {
+            "prompt_tokens": 2603,
+            "completion_tokens": 13985,
+            "total_tokens": 16588
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:35.385Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:35.387Z"
+    },
+    {
+      "id": "holdout-18",
+      "name": "com.db.gtb.ppe.rtp-authjs",
+      "version": "10.0.0",
+      "label": "malicious",
+      "archiveSha256": "d7f31ad45fb9b6303ef1a9cef0f2f10411a059b9b87b2751cd066fec0654e103",
+      "staticStatus": "complete",
+      "staticLevel": "dangerous",
+      "combined": "dangerous",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 0,
+      "failure": "no-executable-source",
+      "initialChars": 570,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 0,
+      "promptCharsSent": 0,
+      "locations": [],
+      "corrections": 0,
+      "requests": [],
+      "scannedAt": "2026-12-03T15:16:54.359Z"
+    },
+    {
+      "id": "holdout-19",
+      "name": "isomorphic-git",
+      "version": "1.30.1",
+      "label": "benign",
+      "archiveSha256": "0786efd06f9c7a66bd5b394370274e52c37a607749d30d1ebf5ced006b1e5c97",
+      "staticStatus": "complete",
+      "staticLevel": "suspicious",
+      "combined": "suspicious",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 61386,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:16:54.927Z",
+          "promptSha256": "40d4872a813d22e273dc74bd038b84ccc9279e53e7f0d5eec4a6ad3d9a6e9081",
+          "httpStatus": 200,
+          "responseSha256": "8092a38a24e4900cc29921bf9f4512d4e3ea1915ed98bba05d763c20dfaa0633",
+          "usage": {
+            "prompt_tokens": 18202,
+            "completion_tokens": 687,
+            "total_tokens": 18889
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:16:59.425Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:16:59.426Z"
+    },
+    {
+      "id": "holdout-20",
+      "name": "basic-ftp",
+      "version": "5.0.5",
+      "label": "benign",
+      "archiveSha256": "605a80d68f4af0b5159c5159987846735ce4a7f2c8bacd328144505008c494de",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 60933,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:16:59.461Z",
+          "promptSha256": "539e8d48157a9363c4f79ab07af9a36b5dba7eb7e0a86badda5ab2baf6b6a280",
+          "httpStatus": 200,
+          "responseSha256": "92e2ec3029108058b026ed24abfe9f1f7c0e6817836f68ca510c9f612ed62d10",
+          "usage": {
+            "prompt_tokens": 16995,
+            "completion_tokens": 4811,
+            "total_tokens": 21806
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:24.188Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:24.190Z"
+    },
+    {
+      "id": "holdout-21",
+      "name": "archiver",
+      "version": "7.0.1",
+      "label": "benign",
+      "archiveSha256": "eb1931599e2450f1969fc01798f0ee097b5afcbd47c67b32c23b7883a76c8035",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 24422,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 24422,
+      "promptCharsSent": 37073,
+      "locations": [
+        {
+          "severity": "low",
+          "path": "package/index.js",
+          "line": 80
+        },
+        {
+          "severity": "low",
+          "path": "package/lib/core.js",
+          "line": 8
+        },
+        {
+          "severity": "low",
+          "path": "package/lib/plugins/tar.js",
+          "line": 39
+        }
+      ],
+      "corrections": 3,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:02.369Z",
+          "promptSha256": "acc6bde749ebdbbc3606d2121dba64d4cf1fc83d5b545444420d366abda9a652",
+          "httpStatus": 200,
+          "responseSha256": "066ce024c6521f1ffe5025873dab82d26c7e3f95f9c8d1149c2473f76ff975de",
+          "usage": {
+            "prompt_tokens": 10670,
+            "completion_tokens": 863,
+            "total_tokens": 11533
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:06.667Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:06.669Z"
+    },
+    {
+      "id": "holdout-22",
+      "name": "node-pty",
+      "version": "1.0.0",
+      "label": "benign",
+      "archiveSha256": "23ba8b8843b03147f06680f7407f77e3144f163593b45485a86b4ff5616ac219",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 69209,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:06.735Z",
+          "promptSha256": "5429ee8a5269c3a1ae5db10a6a25ec4f9e9a22af90373bcf271e84df60ecd86c",
+          "httpStatus": 200,
+          "responseSha256": "8bb8dc29bb5fb384435471e59cc57e6a6fa2c296d5b6f68b4133357a9b9a9d65",
+          "usage": {
+            "prompt_tokens": 19428,
+            "completion_tokens": 4556,
+            "total_tokens": 23984
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:28.037Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:28.039Z"
+    },
+    {
+      "id": "holdout-23",
+      "name": "knex",
+      "version": "3.1.0",
+      "label": "benign",
+      "archiveSha256": "2bc4381e4c1d47673b30c2ed464e538bfd1976be1238bfb0085ae601e16157eb",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "review-validation",
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 75184,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:24.321Z",
+          "promptSha256": "130887b4f0d3e8ce4c773533889036f9126299ab0f794a8bf7da66a50c5115ee",
+          "httpStatus": 200,
+          "responseSha256": "1f49186035843fa97f6a6e337d27a0eee4d03667cba8e3a7723f274882191fee",
+          "usage": {
+            "prompt_tokens": 21000,
+            "completion_tokens": 797,
+            "total_tokens": 21797
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:28.606Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:28.607Z"
+    },
+    {
+      "id": "holdout-24",
+      "name": "mqtt",
+      "version": "5.10.4",
+      "label": "benign",
+      "archiveSha256": "06fd085e6e7d152c3f2a23e36de1e611a114ab184b7ea6837c7ce3e6447f6561",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 72673,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:28.604Z",
+          "promptSha256": "aa946fdb5764ada060787613bd7cefb219405c9db02c6ca669bf359c5d761e0c",
+          "httpStatus": 200,
+          "responseSha256": "cd72d33106a1d06b6a589071a2480c7bf8e68bd788d95c0bc2017401223f6016",
+          "usage": {
+            "prompt_tokens": 21359,
+            "completion_tokens": 1067,
+            "total_tokens": 22426
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:35.230Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:35.232Z"
+    },
+    {
+      "id": "holdout-25",
+      "name": "piscina",
+      "version": "4.9.2",
+      "label": "benign",
+      "archiveSha256": "a5d837af2699b375d1759de57cb43a0136cd4e9a67dbfe72936bbdb698e74020",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 69256,
+      "locations": [
+        {
+          "severity": "low",
+          "path": "package/src/worker.ts",
+          "line": 45
+        },
+        {
+          "severity": "low",
+          "path": "package/test/fixtures/eval.js",
+          "line": 1
+        },
+        {
+          "severity": "low",
+          "path": "package/src/worker.ts",
+          "line": 82
+        }
+      ],
+      "corrections": 5,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:28.629Z",
+          "promptSha256": "d8638607dda03933093f0d586adcaee27280ba46d82daf41b264db5b9519b823",
+          "httpStatus": 200,
+          "responseSha256": "8985093503acca1db5eec6671cdfe7b6e2a4f222c850e3ff0905220ff58a2651",
+          "usage": {
+            "prompt_tokens": 18956,
+            "completion_tokens": 1247,
+            "total_tokens": 20203
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:34.334Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:34.336Z"
+    },
+    {
+      "id": "holdout-26",
+      "name": "openid-client",
+      "version": "6.6.2",
+      "label": "benign",
+      "archiveSha256": "19d2aece61b3be180d81bd70b0124624a6652f9db6a16105eee1cfd821758433",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 35200,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 35200,
+      "promptCharsSent": 48062,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:34.372Z",
+          "promptSha256": "27f13cc03c0224bb9916936ead8ebc3cda16b8d7fe26293831786fd192da82b6",
+          "httpStatus": 200,
+          "responseSha256": "e5389a63817b3e70f6812d323c2efbedc8384c74ccd8963010d67d3076d0a0a8",
+          "usage": {
+            "prompt_tokens": 12575,
+            "completion_tokens": 699,
+            "total_tokens": 13274
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:38.542Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:38.543Z"
+    },
+    {
+      "id": "holdout-27",
+      "name": "formidable",
+      "version": "3.5.4",
+      "label": "benign",
+      "archiveSha256": "335f6f180ef1601b67beaadb6dcba06c40c2c21d181ce14753ad34e795a6c097",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 59867,
+      "locations": [
+        {
+          "severity": "low",
+          "path": "package/src/Formidable.js",
+          "line": 19
+        }
+      ],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:35.265Z",
+          "promptSha256": "32a557c5332459ff0ec8a3a169ededec6d4fcf9e4428374b6bbc309e85de2c55",
+          "httpStatus": 200,
+          "responseSha256": "2bad45a3ba1c6075d628c4a546df2fb59c2fb4a946d4b6579391bba0eef44f78",
+          "usage": {
+            "prompt_tokens": 16845,
+            "completion_tokens": 8908,
+            "total_tokens": 25753
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:18:09.410Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:18:09.411Z"
+    },
+    {
+      "id": "holdout-28",
+      "name": "wabt",
+      "version": "1.0.37",
+      "label": "benign",
+      "archiveSha256": "904e3047916851fdb6ac9cd57bdd38a75388f2661647564a44cd802a9c6d43b7",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "unknown",
+      "status": "failed",
+      "verdict": "unknown",
+      "calls": 1,
+      "failure": "review-validation",
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 61076,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:36.710Z",
+          "promptSha256": "6974c311bef11bdc9d3fe918d3c1eccb81bc218216777b448a61a26c8499ba60",
+          "httpStatus": 200,
+          "responseSha256": "2532f5a09fb534d8694679549adc112f4522c3d583942190c5accc244ff1847e",
+          "usage": {
+            "prompt_tokens": 19242,
+            "completion_tokens": 3606,
+            "total_tokens": 22848
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:53.433Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:53.434Z"
+    },
+    {
+      "id": "holdout-29",
+      "name": "sshpk",
+      "version": "1.18.0",
+      "label": "benign",
+      "archiveSha256": "242f45282032bf43130e56ec3ca109dba48d4eaa4499b238718ecfc8f0dbc631",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 64346,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:38.597Z",
+          "promptSha256": "74d86e9072c0d7561dd0503ba449daa60cb20d24fbaf4a135d11a195245bc86b",
+          "httpStatus": 200,
+          "responseSha256": "232c97ddf9a3ce9f049e2e1e681c285979bda6ca58a62335946bba771cd3dac2",
+          "usage": {
+            "prompt_tokens": 20899,
+            "completion_tokens": 600,
+            "total_tokens": 21499
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:42.335Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:42.337Z"
+    },
+    {
+      "id": "holdout-30",
+      "name": "lmdb",
+      "version": "3.2.6",
+      "label": "benign",
+      "archiveSha256": "8197423cd2d82037856b1921a032b57cbaec298bece3dc2b15cfc51e39bf0a21",
+      "staticStatus": "complete",
+      "staticLevel": "safe",
+      "combined": "safe",
+      "status": "complete",
+      "verdict": "benign",
+      "calls": 1,
+      "initialChars": 40000,
+      "supplementaryChars": 0,
+      "sourceCharsSent": 40000,
+      "promptCharsSent": 62809,
+      "locations": [],
+      "corrections": 0,
+      "requests": [
+        {
+          "call": 1,
+          "start": "2026-12-03T15:17:42.448Z",
+          "promptSha256": "679ccba102e7c6260ef3f2401feece2a064616a557bebfd9b7bc006948e0685b",
+          "httpStatus": 200,
+          "responseSha256": "e8a820be1058260f2ccd2dcbc2c2c831b5cf093ce4f7e0eb1e2b0e7b25c0668a",
+          "usage": {
+            "prompt_tokens": 19794,
+            "completion_tokens": 972,
+            "total_tokens": 20766
+          },
+          "reportedModel": "deepseek-flash",
+          "finish": "stop",
+          "end": "2026-12-03T15:17:47.954Z"
+        }
+      ],
+      "scannedAt": "2026-12-03T15:17:47.956Z"
+    }
+  ]
+}

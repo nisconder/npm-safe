@@ -10,7 +10,7 @@ export function desktopSourceReviewBudgetMs(timeoutMs) {
 /** Extend the public masked status with the request budget, never raw config. */
 export function desktopLlmStatus(engine) {
   const status = engine.getLlmStatus();
-  const configuredTimeout = engine.getLlmConfig().timeoutMs;
+  const configuredTimeout = status.sourceReviewLimits?.timeoutMs ?? engine.getLlmConfig().timeoutMs;
   const timeoutMs = Number.isSafeInteger(configuredTimeout) && configuredTimeout > 0 && configuredTimeout <= 2_147_483_647
     ? configuredTimeout : 30_000;
   return { ...status, timeoutMs };

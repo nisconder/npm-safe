@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "id": "static-blind-20261203",
+  "frozenAt": "2026-12-03T14:24:51.723336+00:00",
+  "seed": "npm-safe-holdout-2026-12-03-v1",
+  "catalogCommit": "72c723be547033c558244520524b117c8d71663b",
+  "catalogSha256": "1d5675da493498efe25a73c84d42ba888a56704bc721fbabf090e9c249626a04",
+  "observedNames": 268,
+  "selection": "Two distinct archive dates per month (April through December 2024) in Datadog malicious_intent, stable x.y.z, distinct projects absent from observed evaluation and local metadata-scan records, ranked by SHA256(seed + NUL + archive path). Controls are fixed versions from a prespecified list of networking, storage, crypto and developer tools absent by name from those records and the Datadog index. Retain all attempts; no replacement. Dates and project names proxy for diversity; campaign independence is unverified.",
+  "primaryPolicy": "Complete deep scan with product level suspicious or dangerous. Also report highCritical, metadata, coverage, and end-to-end recall. No scanner changes after opening holdout inputs.",
+  "inventorySources": [
+    {
+      "path": "docs/evaluation/fresh-2026-11-12.results.json",
+      "sha256": "9ddf33e95897e73b9dd183140425ebe27eaed0b7cf852f31beffe4f0ef9fbb8e"
+    },
+    {
+      "path": "docs/evaluation/pilot-2026-10-31.dataset.json",
+      "sha256": "232e8bf5ba1e61425366331c164535840d3a1e3ab37e41f2ebe355dae1bf2122"
+    },
+    {
+      "path": "docs/evaluation/pilot-2026-10-31.results.json",
+      "sha256": "b03aa914fda934b6a03918f31e8e764d5645265a420bfe471fdd8123b35e9f78"
+    },
+    {
+      "path": "docs/evaluation/postmerge-2026-10-31.controls.json",
+      "sha256": "36a2ccf81ee6331f1d01152c1ffea09caba14f15a4c3cd0307d07f3e30c6e3d4"
+    },
+    {
+      "path": "docs/evaluation/postmerge-2026-10-31.regression.json",
+      "sha256": "e7ebc39f9bd9af7cf7b65535160f93d35090acb1c22ae4a5bf3afe7c70699955"
+    },
+    {
+      "path": "docs/evaluation/repairs-2026-11-12.results.json",
+      "sha256": "6c8794d05729fbb349850e61afab0989dd83326c01155702f531395b7c15ac31"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.benchmark.json",
+      "sha256": "1ffb598f6fe47c78dc86dc13af28157fa2f3dad58b311a46d0857fbf68f6a25a"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.controls.after.json",
+      "sha256": "7244cb550d6b1e40964068e8e1da1ce87d3cfddc7980d09575bbab8d1451d489"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.controls.before.json",
+      "sha256": "1487b4bfcc7f26fd92fc5b3fa19dc05769edd63680b1d6f9625a36db16f4bcdf"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.controls.dataset.json",
+      "sha256": "96c9453c38682b29c81306ccd3baa82c8559b68465316307a47a48c2616c6e5d"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.regression.after.json",
+      "sha256": "2148ab719214c7750ee5da1894ff951087e4108ee7d5c774030cd960c07e4039"
+    },
+    {
+      "path": "docs/evaluation/round2-2026-10-31.regression.before.json",
+      "sha256": "615d877c3993986184be3a96167427eabb6fe93cd35840e41a81aa3682cc39e9"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.benchmark.json",
+      "sha256": "60f452033ab4dfb249c2940cd2686026b5ead4e77b9527063ee5ed2b5ceca351"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.controls.after.json",
+      "sha256": "25e6530cf7ad4d23f264fb052e7c8060247523d647348062334878c59c3ea0c3"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.controls.before.json",
+      "sha256": "1195323f541988c3851989cc61e0207cc65849aa28ec397b8619124889bea9a0"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.lexer-checks.json",
+      "sha256": "e3c4cf4cf1c22e2e78bc2c4f80dbed88167f4deb8b93f44c87aa1ace9a212beb"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.regression.after.json",
+      "sha256": "1a376e9a75c54c7070e62428baa2c5675314c90971c157002305c600c4d32d0e"
+    },
+    {
+      "path": "docs/evaluation/round3-2026-10-31.regression.before.json",
+      "sha256": "6cfce343c51508780ee798952d18f08a20dfeeb6fb509f56b06bf00560c79b6c"
+    },
+    {
+      "path": "docs/evaluation/source-corpus-inventory-2026-11-12.json",
+      "sha256": "0ea1e1d29d1bfa765efc531f5adc0586a447e484166b917356e6731bb3a5e3e5"
+    },
+    {
+      "path": "docs/evaluation/source-integration-new-review-2026-11-12.results.json",
+      "sha256": "9c260c297b8e8f12ec00d670a7986b8ae40e70d4e6ce77a0ac08a94dc6523a33"
+    },
+    {
+      "path": "docs/evaluation/source-integration-replay-2026-11-12.results.json",
+      "sha256": "5b3ff0d10b3c2dee5d622f1c31a3aea5e92dd2a980bc2cd31e77825b8577c22f"
+    },
+    {
+      "path": "docs/evaluation/source-llm-2026-11-12.results.json",
+      "sha256": "a120909f19f054d218a35767c108677397e2e95f5d330ddba8570e2fcefcd63f"
+    },
+    {
+      "path": "docs/evaluation/source-llm-v2-2026-11-12.results.json",
+      "sha256": "a7dc04248f72960096a45b1171095d5240591a2b8df2e2dbc15a09ff1e9928d5"
+    },
+    {
+      "path": "docs/evaluation/static-prepush-2026-11-12.results.json",
+      "sha256": "5d978f0a3d02752c31d8b44e712b6554ab08cc47cc4ab85a204b30dd89ea8d26"
+    },
+    {
+      "path": ".npm-safe/llm-source-v2-20261112/additional-observed.json",
+      "sha256": "adcaf773a174a8dccc28c3ad86b53ae4be9e20f6a6336b98596ba479b57a659a"
+    },
+    {
+      "path": ".npm-safe/regression-58-20261203.dataset.json",
+      "sha256": "6223b8f65fda52fb6b48f1f525c2f2c828333e4cae9c8c598c2bc5f536b0bac6"
+    }
+  ],
+  "samples": [
+    {
+      "label": "malicious",
+      "name": "epc-help-widget",
+      "version": "6.6.6",
+      "family": "epc-help-widget",
+      "path": "samples/npm/malicious_intent/epc-help-widget/6.6.6/2024-04-23-epc-help-widget-v6.6.6.zip",
+      "blob": "d3202b9a443937571bd2e9cf6c28dbe626af1cca",
+      "stratum": "2024-04"
+    },
+    {
+      "label": "malicious",
+      "name": "@mosfe/beam",
+      "version": "2.0.0",
+      "family": "@mosfe/beam",
+      "path": "samples/npm/malicious_intent/@mosfe@beam/2.0.0/2024-04-17-@mosfe_beam-v2.0.0.zip",
+      "blob": "6b8f8cd2e809582b7bb5cbe81671efb8d4fe960b",
+      "stratum": "2024-04"
+    },
+    {
+      "label": "malicious",
+      "name": "maya-kue33-sluey",
+      "version": "1.2.3",
+      "family": "maya-kue33-sluey",
+      "path": "samples/npm/malicious_intent/maya-kue33-sluey/1.2.3/2024-05-21-maya-kue33-sluey-v1.2.3.zip",
+      "blob": "92ecdcc8e397e3f530d51412d27bf17245d01182",
+      "stratum": "2024-05"
+    },
+    {
+      "label": "malicious",
+      "name": "surya-gepuk45-miaww",
+      "version": "2.3.1",
+      "family": "surya-gepuk45-miaww",
+      "path": "samples/npm/malicious_intent/surya-gepuk45-miaww/2.3.1/2024-05-17-surya-gepuk45-miaww-v2.3.1.zip",
+      "blob": "a15b267812595c0949aef81f385ff79c422e64c9",
+      "stratum": "2024-05"
+    },
+    {
+      "label": "malicious",
+      "name": "direct_meadowlark_z3n",
+      "version": "4.4.4",
+      "family": "direct_meadowlark_z3n",
+      "path": "samples/npm/malicious_intent/direct_meadowlark_z3n/4.4.4/2024-06-09-direct_meadowlark_z3n-v4.4.4.zip",
+      "blob": "7c32c2378762366b25e474cc774f0c11a63f2782",
+      "stratum": "2024-06"
+    },
+    {
+      "label": "malicious",
+      "name": "tyk-developer-portal",
+      "version": "1.0.0",
+      "family": "tyk-developer-portal",
+      "path": "samples/npm/malicious_intent/tyk-developer-portal/1.0.0/2024-06-20-tyk-developer-portal-v1.0.0.zip",
+      "blob": "86a402cf2b566fd1f0b6cbec2aa8807fe459af8b",
+      "stratum": "2024-06"
+    },
+    {
+      "label": "malicious",
+      "name": "available-lavender-pheasant",
+      "version": "1.0.3",
+      "family": "available-lavender-pheasant",
+      "path": "samples/npm/malicious_intent/available-lavender-pheasant/1.0.3/2024-07-11-available-lavender-pheasant-v1.0.3.zip",
+      "blob": "bcd4c4b002cc5228b6b05b1391321f4a00a7a6f8",
+      "stratum": "2024-07"
+    },
+    {
+      "label": "malicious",
+      "name": "intelligent_manatee_z3n",
+      "version": "4.2.3",
+      "family": "intelligent_manatee_z3n",
+      "path": "samples/npm/malicious_intent/intelligent_manatee_z3n/4.2.3/2024-07-06-intelligent_manatee_z3n-v4.2.3.zip",
+      "blob": "3a02ddf0c01092f16e44868f25e42a8489130579",
+      "stratum": "2024-07"
+    },
+    {
+      "label": "malicious",
+      "name": "ethersscan-api",
+      "version": "0.0.2",
+      "family": "ethersscan-api",
+      "path": "samples/npm/malicious_intent/ethersscan-api/0.0.2/2024-08-12-ethersscan-api-v0.0.2.zip",
+      "blob": "93eb8db11c7a52aeef7a18a1e07edfb1214ae67c",
+      "stratum": "2024-08"
+    },
+    {
+      "label": "malicious",
+      "name": "@pgc-web/web-creation",
+      "version": "2.2.2",
+      "family": "@pgc-web/web-creation",
+      "path": "samples/npm/malicious_intent/@pgc-web@web-creation/2.2.2/2024-08-11-@pgc-web_web-creation-v2.2.2.zip",
+      "blob": "43c4a71220ee19eac59a84702967a095c8df7204",
+      "stratum": "2024-08"
+    },
+    {
+      "label": "malicious",
+      "name": "bcryptutils",
+      "version": "1.1.6",
+      "family": "bcryptutils",
+      "path": "samples/npm/malicious_intent/bcryptutils/1.1.6/2024-09-15-bcryptutils-v1.1.6.zip",
+      "blob": "2a1e9d3f03f9c4bd19f39b168069dcb0e8092271",
+      "stratum": "2024-09"
+    },
+    {
+      "label": "malicious",
+      "name": "pumptoolforvolumeandcomment",
+      "version": "1.5.1",
+      "family": "pumptoolforvolumeandcomment",
+      "path": "samples/npm/malicious_intent/pumptoolforvolumeandcomment/1.5.1/2024-09-28-pumptoolforvolumeandcomment-v1.5.1.zip",
+      "blob": "ebdcfd66276e5f30676fc7e19d2d534f69ef89d1",
+      "stratum": "2024-09"
+    },
+    {
+      "label": "malicious",
+      "name": "duckc2-v5.5.5",
+      "version": "5.5.5",
+      "family": "duckc2-v5.5.5",
+      "path": "samples/npm/malicious_intent/duckc2-v5.5.5/5.5.5/2024-10-29-duckc2-v5.5.5-v5.5.5.zip",
+      "blob": "1a9966f89d0420fc73ad8fafd350a7fafdb0a85e",
+      "stratum": "2024-10"
+    },
+    {
+      "label": "malicious",
+      "name": "@ng-cat/common",
+      "version": "9.99.99",
+      "family": "@ng-cat/common",
+      "path": "samples/npm/malicious_intent/@ng-cat@common/9.99.99/2024-10-21-@ng-cat_common-v9.99.99.zip",
+      "blob": "63770f4e64817499c9c1deaa6832630c28f5d54c",
+      "stratum": "2024-10"
+    },
+    {
+      "label": "malicious",
+      "name": "web3-toekn",
+      "version": "1.0.6",
+      "family": "web3-toekn",
+      "path": "samples/npm/malicious_intent/web3-toekn/1.0.6/2024-11-01-web3-toekn-v1.0.6.zip",
+      "blob": "d0d00645dc0e98814c9052d156224f61e4b70c4f",
+      "stratum": "2024-11"
+    },
+    {
+      "label": "malicious",
+      "name": "commitlint-plugin-rules-an",
+      "version": "7.2.3",
+      "family": "commitlint-plugin-rules-an",
+      "path": "samples/npm/malicious_intent/commitlint-plugin-rules-an/7.2.3/2024-11-06-commitlint-plugin-rules-an-v7.2.3.zip",
+      "blob": "f57b256182961bf33447ae0ffb1cf2e3719d9fe8",
+      "stratum": "2024-11"
+    },
+    {
+      "label": "malicious",
+      "name": "@swiggy-private/aatm-nirbhar-ui",
+      "version": "8999999999999999.99999999.99999999999",
+      "family": "@swiggy-private/aatm-nirbhar-ui",
+      "path": "samples/npm/malicious_intent/@swiggy-private@aatm-nirbhar-ui/8999999999999999.99999999.99999999999/2024-12-16-@swiggy-private_aatm-nirbhar-ui-v8999999999999999.99999999.99999999999.zip",
+      "blob": "0df3118efef08daf6650a30d6848e12f81267c37",
+      "stratum": "2024-12"
+    },
+    {
+      "label": "malicious",
+      "name": "com.db.gtb.ppe.rtp-authjs",
+      "version": "10.0.0",
+      "family": "com.db.gtb.ppe.rtp-authjs",
+      "path": "samples/npm/malicious_intent/com.db.gtb.ppe.rtp-authjs/10.0.0/2024-12-26-com.db.gtb.ppe.rtp-authjs-v10.0.0.zip",
+      "blob": "5f208c58a5452a1cab7cba96537e6635617a06ad",
+      "stratum": "2024-12"
+    },
+    {
+      "label": "benign",
+      "name": "isomorphic-git",
+      "version": "1.30.1",
+      "family": "isomorphic-git",
+      "repository": "https://github.com/isomorphic-git/isomorphic-git"
+    },
+    {
+      "label": "benign",
+      "name": "basic-ftp",
+      "version": "5.0.5",
+      "family": "basic-ftp",
+      "repository": "https://github.com/patrickjuchli/basic-ftp"
+    },
+    {
+      "label": "benign",
+      "name": "archiver",
+      "version": "7.0.1",
+      "family": "archiver",
+      "repository": "https://github.com/archiverjs/node-archiver"
+    },
+    {
+      "label": "benign",
+      "name": "node-pty",
+      "version": "1.0.0",
+      "family": "node-pty",
+      "repository": "https://github.com/microsoft/node-pty"
+    },
+    {
+      "label": "benign",
+      "name": "knex",
+      "version": "3.1.0",
+      "family": "knex",
+      "repository": "https://github.com/knex/knex"
+    },
+    {
+      "label": "benign",
+      "name": "mqtt",
+      "version": "5.10.4",
+      "family": "mqtt",
+      "repository": "https://github.com/mqttjs/MQTT.js"
+    },
+    {
+      "label": "benign",
+      "name": "piscina",
+      "version": "4.9.2",
+      "family": "piscina",
+      "repository": "https://github.com/piscinajs/piscina"
+    },
+    {
+      "label": "benign",
+      "name": "openid-client",
+      "version": "6.6.2",
+      "family": "openid-client",
+      "repository": "https://github.com/panva/openid-client"
+    },
+    {
+      "label": "benign",
+      "name": "formidable",
+      "version": "3.5.4",
+      "family": "formidable",
+      "repository": "https://github.com/node-formidable/formidable"
+    },
+    {
+      "label": "benign",
+      "name": "wabt",
+      "version": "1.0.37",
+      "family": "wabt",
+      "repository": "https://github.com/AssemblyScript/wabt.js"
+    },
+    {
+      "label": "benign",
+      "name": "sshpk",
+      "version": "1.18.0",
+      "family": "sshpk",
+      "repository": "https://github.com/TritonDataCenter/node-sshpk"
+    },
+    {
+      "label": "benign",
+      "name": "lmdb",
+      "version": "3.2.6",
+      "family": "lmdb",
+      "repository": "https://github.com/kriszyp/lmdb-js"
+    }
+  ]
+}

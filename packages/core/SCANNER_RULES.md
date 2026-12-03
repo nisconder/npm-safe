@@ -7,7 +7,7 @@ that report with bounded inspection of the published package tarball. Neither
 mode uses LLM inference or executes package code.
 
 The 10 metadata rules are defined in `src/scanner/static-rules.ts` and exported
-via `BUILTIN_RULES`. Nineteen content rule descriptors are exported from
+via `BUILTIN_RULES`. Twenty content rule descriptors are exported from
 `src/scanner/package-content.ts` via `CONTENT_SCAN_RULES`.
 
 ---
@@ -58,7 +58,7 @@ the policy and scanner identity recorded when they were produced.
 | 3 | `base64-shell` | `code-obfuscation` | High | README content | A bounded literal base64 decode-to-interpreter command or encoded PowerShell command; unrelated URL/data text does not supply execution evidence |
 | 4 | `binary-links` | `binary-download` | Medium | README content | Parsed HTTP(S) pathname ends in `.exe`, `.sh`, `.bat`, `.ps1`, `.cmd`, `.scr`, or `.msi`; domains, queries and fragments do not supply the suffix |
 | 5 | `typosquatting` | `typosquatting` | High | `packageJson.name` | Compares the unscoped name with 20 popular names. Short names require one edit or one adjacent swap. Two edits qualify when both names have at least five characters. |
-| 6 | `secret-exposure` | `sensitive-exposure` | Critical | README and package.json string values | Any of `NPM_TOKEN_PATTERN` (npm_ + 20+ alphanumeric), `AWS_KEY_PATTERN` (AKIA + 16 uppercase alphanumeric), `SSH_KEY_PATTERN` (-----BEGIN...PRIVATE KEY-----) |
+| 6 | `secret-exposure` | `sensitive-exposure` | Critical | README and package.json string values | Recognizes npm tokens, AWS key IDs and private key headers. Short, explicitly abbreviated examples with matching PEM footers are ignored. |
 | 7 | `child-process-browser` | `suspicious-dependency` | High | package.json and README | `browser` field present in package.json OR name hints at frontend (react/vue/angular/svelte/solid/frontend/client/browser/dom/ui) AND `CHILD_PROCESS_PATTERN` found in README or scripts |
 | 8 | `suspicious-build-metadata` | `informational` | Low | `packageJson` keys | Underscore-prefixed keys not in the known set of npm metadata fields |
 | 9 | `homograph-attack` | `homograph-attack` | Critical | `packageJson.name` | Non-ASCII characters in the unscoped portion of the package name; allowed character set is `[a-z0-9._-]` |
@@ -86,8 +86,9 @@ or `engine.checkPackage(name, { deep: true })`.
 | `content-secret-exfiltration` | Critical | Bounded local flows connect private keys, wallet seeds or mnemonics to fetch headers/body sent to a literal HTTP(S) endpoint, including recognized reversible encodings and named helper calls. |
 | `content-download-exec` | High | Local helpers connect an HTTP response to a written file, optional archive extraction, and a detached child process with ignored stdio. |
 | `content-concealed-capabilities` | High | Bounded constant string-table recovery reveals actual process, file and network calls together. Obfuscation alone is insufficient. |
+| `content-concealed-process-import` | High | A checksum-verified string table decodes the module name in a destructured import of a Node process launcher. The finding identifies the import site. |
 | `content-process-exec` | Medium | Non-test runtime source imports or invokes Node child-process functionality. |
-| `content-sensitive-network` | High | One file reads sensitive environment values and performs network access. |
+| `content-sensitive-network` | High | One file reads a recognized environment variable alongside network access. Deep inspection also traces a whole environment object or a concealed credential field into a fetch or Axios request body or a Logtail logging context. |
 | `content-concealed-native-exec` | High | Quoted string concatenation or escapes conceal a child-process native-loader call with a DLL entry point. |
 | `content-browser-interception` | Critical | Source replaces global fetch with response reconstruction, replaces XHR methods, and contains executable Ethereum and Bitcoin address-matching regexes. |
 | `content-scan-incomplete` | Medium | A resource limit prevents complete content inspection. |
@@ -129,6 +130,8 @@ Unicode variation selectors inside a quoted string in a dynamic code argument.
 Backtick literals qualify when their contents consist entirely of such a run.
 Ordinary emoji and ideographs can use individual selectors. The detector
 checks the argument and the binding of `eval` or `Function` before reporting it.
+The same global-binding check applies to a direct quoted program of at least
+256 characters when percent-encoded octets occupy at least half the literal.
 
 `content-network-exec` requires a recognized child-process binding and local
 response-text flow into `exec`/`execSync`, or an explicit shell `-c` argument.
@@ -408,9 +411,8 @@ incident.
 
 **Detection Logic**
 
-The rule builds a search corpus from the README content and the
-JSON-stringified `package.json` object. It tests each corpus against three
-patterns:
+The rule checks the README and the JSON-stringified `package.json` for three
+types of credentials.
 
 - `NPM_TOKEN_PATTERN` = `/npm_[A-Za-z0-9]{20,}/`
   Matches `npm_` followed by 20 or more alphanumeric characters (standard npm
@@ -420,11 +422,12 @@ patterns:
   Matches an AWS access key ID starting with `AKIA` followed by 16 uppercase
   alphanumeric characters.
 
-- `SSH_KEY_PATTERN` =
-  `/-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----/`
-  Matches the PEM header of an SSH private key block.
+- `hasPrivateKey` recognizes generic, RSA, OpenSSH, EC and DSA private key
+  headers. It skips a short documentation example when the footer matches and
+  every fragment of the body ends in an ellipsis. A header with a substantial
+  body or a missing or mismatched footer still triggers a finding.
 
-Each pattern match produces a separate finding annotated with the data source
+Each credential type found produces a separate finding annotated with the data source
 ("README" or "package.json").
 
 **Example Scenario**

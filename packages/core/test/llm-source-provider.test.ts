@@ -24,6 +24,26 @@ function providerWith(reviewSource: NonNullable<LlmScanProvider['reviewSource']>
 }
 
 describe('bounded source-review provider transports', () => {
+  it('uses DeepSeek Flash review budgets on the wire and keeps ordinary checks on the ordinary budget', async (t) => {
+    const timers = t.mock.method(globalThis, 'setTimeout');
+    const sent: number[] = [];
+    globalThis.fetch = async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)).max_tokens);
+      return Response.json({ choices: [{ message: { content: '{}' } }] });
+    };
+    const flash = new OpenAICompatibleLlmProvider({ apiKey: 'fixture', model: 'deepseek-flash' });
+    const prompt = { systemPrompt: 'Review the fixture', prompt: '{}' };
+    await flash.testConnection();
+    await flash.reviewSource(prompt);
+    await new OpenAICompatibleLlmProvider({ apiKey: 'fixture', model: 'other-model' }).reviewSource(prompt);
+    await new OpenAICompatibleLlmProvider({ apiKey: 'fixture', model: 'deepseek-flash', maxTokens: 2048, timeoutMs: 7890 }).reviewSource(prompt);
+    assert.deepEqual(sent, [4096, 65536, 4096, 2048]);
+    const delays = timers.mock.calls.map(call => call.arguments[1]);
+    assert.deepEqual(delays.filter(ms => [30000, 300000, 7890].includes(Number(ms))), [30000, 300000, 30000, 7890]);
+    globalThis.fetch = async () => Response.json({ choices: [{ finish_reason: 'length', message: { content: '' } }] });
+    await assert.rejects(flash.reviewSource(prompt), /max_tokens=65536/);
+  });
+
   const providers = [
     { name: 'OpenAI', create: () => new OpenAICompatibleLlmProvider({ apiKey: 'fixture-key', maxTokens: 1234 }),
       body: (text: string) => ({ choices: [{ message: { content: text } }] }) },

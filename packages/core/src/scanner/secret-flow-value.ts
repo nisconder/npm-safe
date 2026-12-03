@@ -2,6 +2,8 @@ import { topLevelRanges, type BindingRange } from './source-binding-patterns.js'
 import type { SecretSyntax } from './secret-flow-syntax.js';
 
 export const PRIVATE_MATERIAL = 1 << 16;
+export const ENVIRONMENT_DATA = 1 << 17;
+const CREDENTIAL_NAME = /(?:^|_)(?:TOKEN|PASSWORD|SECRET|SECRET_KEY|PRIVATE_KEY|ACCESS_KEY_ID)$/i;
 const KEY_NAME = /^_?(?:privateKey|secretKey|mnemonic)$/i;
 const COPIES = new Set(['slice', 'substring', 'substr', 'subarray', 'split', 'reverse', 'join', 'toString']);
 
@@ -33,7 +35,7 @@ interface ObjectFields {
 }
 
 /** Resolve final data properties in source order without evaluating object code. */
-function objectFields(syntax: SecretSyntax, range: BindingRange | undefined, depth = 0): ObjectFields | undefined {
+export function objectFields(syntax: SecretSyntax, range: BindingRange | undefined, depth = 0): ObjectFields | undefined {
   if (!range || depth > 8 || range.end - range.start > 512) return;
   const { tokens, pairs } = syntax;
   if (range.end === range.start + 1 && tokens[range.start]?.kind === 'identifier') {
@@ -94,10 +96,23 @@ export function secretValue(syntax: SecretSyntax, start: number, end: number, ow
   let shape: BindingRange | undefined;
   let mutatedObject = false;
   const first = tokens[start];
+  if (first.kind === 'identifier' && first.value === 'process' && tokens[start + 1]?.value === '.' && tokens[start + 2]?.value === 'env' &&
+    !syntax.binding('process', start)) {
+    if (end === start + 3) return ENVIRONMENT_DATA;
+    const key = tokens[start + 4];
+    if (end === start + 6 && tokens[start + 3].value === '[' && tokens[start + 5].value === ']' &&
+      key.kind === 'string' && key.concealed && CREDENTIAL_NAME.test(key.value)) return ENVIRONMENT_DATA;
+  }
   if (first.value === '{' || first.value === '[') {
     const close = pairs.get(start);
     if (close !== end - 1) return 0;
     if (first.value === '{') {
+      // A lone object spread copies all enumerable environment entries.
+      if (tokens[start + 1]?.value === '.' && tokens[start + 2]?.value === '.' && tokens[start + 3]?.value === '.' &&
+        topLevelRanges(tokens, pairs, start + 1, close).length === 1) {
+        const spread = secretValue(syntax, start + 4, close, owner, depth + 1);
+        if (spread & ENVIRONMENT_DATA) return spread;
+      }
       const fields = objectFields(syntax, { start, end }, depth);
       return fields ? [...fields.fields.values()].reduce((result, range) => result |
         (range ? secretValue(syntax, range.start, range.end, owner, depth + 1) : 0), 0) : 0;

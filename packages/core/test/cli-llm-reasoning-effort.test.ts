@@ -27,6 +27,18 @@ describe('CLI reasoning effort configuration', () => {
     fs.rmSync(resolved, { recursive: true, force: true });
   });
 
+  it('restores source-review defaults for existing profiles through the CLI', () => {
+    fs.writeFileSync(configFile, JSON.stringify({ model: 'deepseek-flash', maxTokens: 16384, timeoutMs: 120000 }));
+    const reset = run(['reset-limits']);
+    assert.equal(reset.status, 0, reset.stderr);
+    const status = run(['status','--json']);
+    assert.equal(status.status, 0, status.stderr);
+    assert.deepEqual(JSON.parse(status.stdout).sourceReviewLimits, { maxTokens: 65536, timeoutMs: 300000 });
+    const saved = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    assert.equal(saved.model, 'deepseek-flash');
+    assert.ok(!Object.hasOwn(saved, 'maxTokens') && !Object.hasOwn(saved, 'timeoutMs'));
+  });
+
   function run(args: string[]) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', cli, '--db', path.join(root, 'cache.db'), 'llm', ...args], {
       cwd: packageRoot, encoding: 'utf8', timeout: 15000,

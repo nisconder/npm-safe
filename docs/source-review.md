@@ -8,7 +8,7 @@ It runs on explicit deep checks (`check --deep`, `ci --deep`, or
 refresh retain the existing metadata-only behavior.
 
 To upgrade the global CLI to this release, run
-`npm install -g @npm-safe/core@2.0.3`. Confirm `npm-safe --version` and
+`npm install -g @npm-safe/core`. Confirm `npm-safe --version` and
 `npm-safe llm status` before opting in. Upgrading alone does not enable source
 review or send source to a model. The [2.0.0 upgrade notes](../CHANGELOG.md#200---2026-11-12)
 also describe the new High-finding severity floor and CI implications.
@@ -50,6 +50,15 @@ API use and can send secrets embedded in a package to that service; there is
 no automatic source redaction. Configured response-token and timeout limits
 apply per call. `maxInputChars` controls the legacy metadata review; source
 evidence uses the fixed bounds above.
+
+Starting in 2.0.4, a source-review request for the OpenAI-compatible
+`deepseek-flash` model or its `deepseek-v4-flash` aliases defaults to 65,536
+output tokens and a five-minute timeout. Other models and metadata checks
+default to 4,096 output tokens and 30 seconds. Each explicitly configured
+limit takes precedence independently. Older profiles may contain numeric
+limits written by an earlier release. Run `npm-safe llm reset-limits` to
+restore automatic limits, then `npm-safe llm status` to inspect the effective
+source-review budget.
 
 Source review replaces the metadata model call for that deep check. Reviews
 are not cached: each enabled deep check performs a new review, even when

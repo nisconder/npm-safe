@@ -5,6 +5,20 @@ families before tuning, exclude previously observed inputs from the test split,
 and run `--split dev` without opening test artifacts. A runnable harmless
 synthetic corpus exercises the workflow without claiming real-world accuracy.
 
+The [2026-12-03 static repair and blind evaluation](evaluation/static-blind-2026-12-03.md)
+compares the same two scanners on known inputs and 30 prespecified new package
+names. Deep alerts increased from 9/22 to 14/22 known malicious versions and
+from 3/18 to 4/18 new ones. False positives fell from 1/36 to 0/36 on the known
+controls and stayed at 1/12 on the new controls. One new malicious archive
+exceeded the preparation size limit and remains in the denominator. The report
+also measures the effect of a documented campaign overlap.
+
+The [live LLM source review of the same 30 versions](evaluation/source-live-2026-12-03.md)
+tested the configured `deepseek-flash` service. It recovered 3 of 13 completed
+static misses, bringing combined alerts to 7/18 malicious versions. The model
+raised no alerts on the 12 normal controls and returned valid benign judgments
+for 10 of them. The combined result retained one static false positive.
+
 This repository has an evaluation harness, a
 [six-version real-source pilot](evaluation/pilot-2026-10-31.md), a
 [second-round repair and challenge report](evaluation/round2-2026-10-31.md), and a
@@ -61,7 +75,7 @@ invisible Unicode data in a dynamic code argument in `@aifabrix/miso-client@4.7.
 Tightening short-name typo matching cleared the alerts on `jose@6.0.11` and
 `vm2@3.9.19`. Five of the nine malicious versions in the source-review group
 still received no static alert. These development results measure changes on
-known inputs. Accuracy on unseen packages remains unmeasured.
+known inputs. That replay did not measure accuracy on unseen packages.
 
 The 28-version group uses manifests `source-llm-v2-development-regression-20261112`
 and `fresh-source-llm-v2-20261112`. The wider regression group also includes

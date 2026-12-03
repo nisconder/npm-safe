@@ -13,9 +13,10 @@ import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
 import { findNetworkExecution } from './content-network-signals.js';
 import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN } from './content-remote-shell.js';
-import { hasSecretFlowCandidate, findSecretExfiltration } from './content-secret-flow.js';
+import { findSecretExfiltration, hasSecretFlowCandidate } from './content-secret-flow.js';
+import { findEnvironmentRequest, hasEnvironmentRequestCandidate } from './content-environment-request.js';
 import { hasDownloadExecutionCandidate, scanDownloadExecution } from './content-download-exec.js';
-import { hasConcealedCodeCandidate, scanConcealedContent } from './content-concealed-code.js';
+import { CONCEALED_LAUNCHER_RULE, hasConcealedCodeCandidate, scanConcealedContent } from './content-concealed-code.js';
 import { findInstallWorker, hasInstallWorkerCandidate, INSTALL_WORKER_RULE } from './content-install-worker.js';
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
 import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
@@ -54,6 +55,7 @@ export interface PackageContentScanResult {
 /** Public metadata for the rules that only run during an opt-in content scan. */
 export const CONTENT_SCAN_RULES = [
   INSTALL_WORKER_RULE,
+  CONCEALED_LAUNCHER_RULE,
   { id: 'content-integrity-mismatch', name: 'Tarball integrity mismatch', description: 'Published integrity metadata does not match the downloaded tarball.', severity: Severity.Critical, category: FindingCategory.KnownMalicious },
   { id: 'content-archive-invalid', name: 'Invalid package archive', description: 'The package tarball cannot be safely decompressed or parsed.', severity: Severity.High, category: FindingCategory.Informational },
   { id: 'content-archive-path', name: 'Unsafe archive path', description: 'An archive entry attempts to escape the package root.', severity: Severity.Critical, category: FindingCategory.KnownMalicious },
@@ -416,13 +418,14 @@ export function analyzePackageTarball(
       const networkCandidate = content.includes('fetch') && (content.includes('require') || content.includes('import'));
       const remoteShellCandidate = hasRemoteShellCandidate(content);
       const secretCandidate = hasSecretFlowCandidate(content);
+      const environmentCandidate = javascript && hasEnvironmentRequestCandidate(content);
       const downloadCandidate = hasDownloadExecutionCandidate(content);
       const concealedCandidate = hasConcealedCodeCandidate(content);
       const installWorkerCandidate = javascript && hasInstallWorkerCandidate(content);
       const serviceCandidate = javascript && hasServicePersistenceCandidate(content);
       let sourceTokens: readonly SourceToken[] | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || networkCandidate || remoteShellCandidate || secretCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || serviceCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || networkCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || serviceCandidate)) {
         const lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
         if (!lexical.truncated && (installWorkerCandidate || serviceCandidate)) {
@@ -531,15 +534,20 @@ export function analyzePackageTarball(
       }
 
       const sensitive = lineForMatch(content, SENSITIVE_ENV_PATTERN);
-      if (sensitive && NETWORK_PATTERN.test(content)) {
+      const knownEnvironment = sensitive && NETWORK_PATTERN.test(content) ? sensitive : undefined;
+      const transmitted = !knownEnvironment && environmentCandidate && sourceTokens
+        ? findEnvironmentRequest(content, sourceTokens) : undefined;
+      if (transmitted || knownEnvironment) {
         emit({
           ruleId: 'content-sensitive-network',
           ruleName: 'Sensitive environment access with networking',
           severity: Severity.High,
-          message: `Published source reads sensitive environment data and performs network access in ${entry.path}.`,
+          message: transmitted
+            ? `Environment data is passed to an HTTP request body or a remote logging client in ${entry.path}.`
+            : `Published source reads sensitive environment data and performs network access in ${entry.path}.`,
           filePath: entry.path,
-          lineNumber: sensitive.line,
-          codeSnippet: sensitive.snippet,
+          lineNumber: transmitted ? content.slice(0, transmitted.start).split(/\r?\n/).length : knownEnvironment?.line,
+          codeSnippet: knownEnvironment?.snippet,
           recommendation: 'Verify no credentials or host information can be transmitted unexpectedly.',
           category: FindingCategory.SensitiveExposure,
         });

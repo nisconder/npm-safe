@@ -57,6 +57,8 @@ npm-safe llm set-provider <openai|gemini|anthropic>
 npm-safe llm set-key <api-key>      # set the LLM API key
 npm-safe llm set-model <model>      # set the LLM model identifier
 npm-safe llm set-base-url <url>     # set a custom LLM API base URL
+npm-safe llm set-max-tokens <n>     # set an explicit output token limit
+npm-safe llm reset-limits           # restore automatic output and timeout limits
 npm-safe llm test-connection        # test the LLM connection
 ```
 

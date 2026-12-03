@@ -874,7 +874,12 @@ export class NpmSafeEngine {
    * @returns Status object safe to render in a UI.
    */
   getLlmStatus(): LlmStatus {
-    return { ...this.llmConfig.getStatus(), sourceReview: this.sourceReviewEnabled };
+    const status = this.llmConfig.getStatus();
+    return {
+      ...status,
+      sourceReview: this.sourceReviewEnabled,
+      sourceReviewLimits: this.llmProvider?.sourceReviewLimits ?? status.sourceReviewLimits,
+    };
   }
 
   /**

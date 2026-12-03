@@ -16,10 +16,9 @@ import path from 'node:path';
 
 import { createLlmProvider, isLlmReasoningEffort, LlmProviderType } from './provider.js';
 import type { LlmProviderOptions, LlmReasoningEffort, LlmScanProvider } from './provider.js';
+import { DEFAULT_LLM_LIMITS, resolveSourceReviewLimits, type LlmRequestLimits } from './limits.js';
 
-const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_INPUT_CHARS = 12_000;
-const DEFAULT_MAX_TOKENS = 4096;
 
 const ENV_KEY_MAP: Readonly<Record<LlmProviderType, string>> = {
   [LlmProviderType.OpenAi]: 'OPENAI_API_KEY',
@@ -57,19 +56,25 @@ export interface LlmConfig {
   readonly timeoutMs?: number;
   /** Maximum README characters to send to the model. */
   readonly maxInputChars?: number;
-  /** Anthropic maximum response tokens. */
+  /** Maximum response tokens when explicitly configured. */
   readonly maxTokens?: number;
   /** Optional OpenAI-compatible effort; omission keeps the service default. */
   readonly reasoningEffort?: LlmReasoningEffort;
 }
 
-/** Null explicitly clears the reasoning override in JSON-based clients. */
-export type LlmConfigUpdate = Omit<Partial<LlmConfig>, 'reasoningEffort'> & {
+/** Omission preserves an override. JSON null restores the default. */
+export type LlmConfigUpdate = Omit<Partial<LlmConfig>, 'reasoningEffort' | 'maxTokens' | 'timeoutMs'> & {
   readonly reasoningEffort?: LlmReasoningEffort | null;
+  readonly maxTokens?: number | null;
+  readonly timeoutMs?: number | null;
 };
 
 /** Runtime status of the LLM integration, safe to display. */
 export interface LlmStatus {
+  /** Effective per-call limits of a deep source review. */
+  readonly sourceReviewLimits?: LlmRequestLimits;
+  /** Whether a saved output limit overrides the model defaults. */
+  readonly maxTokensConfigured?: boolean;
   /** Whether LLM scanning is enabled. */
   readonly enabled: boolean;
   readonly sourceReview: boolean;
@@ -157,30 +162,38 @@ export class LlmConfigManager {
       apiKey: input.apiKey,
       baseUrl: input.baseUrl,
       model: input.model,
-      timeoutMs: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: input.timeoutMs ?? undefined,
       maxInputChars: input.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS,
-      maxTokens: input.maxTokens ?? DEFAULT_MAX_TOKENS,
+      maxTokens: input.maxTokens ?? undefined,
       reasoningEffort: isLlmReasoningEffort(input.reasoningEffort) ? input.reasoningEffort : undefined,
     };
   }
 
-  /** Returns the current persisted config, including the raw API key. */
+  /** Returns the current config with ordinary request defaults and the raw API key. */
   getConfig(): LlmConfig {
-    return this.config;
+    return {
+      ...this.config,
+      timeoutMs: this.config.timeoutMs ?? DEFAULT_LLM_LIMITS.timeoutMs,
+      maxTokens: this.config.maxTokens ?? DEFAULT_LLM_LIMITS.maxTokens,
+    };
   }
 
   /** Returns a masked status view suitable for display. */
   getStatus(): LlmStatus {
     const resolved = this.resolveApiKey();
+    const model = this.resolveModel();
+    const { provider, maxTokens, timeoutMs } = this.config;
     return {
       enabled: this.config.enabled,
       sourceReview: this.config.sourceReview === true,
       provider: this.config.provider,
       configured: !!resolved,
-      model: this.resolveModel(),
+      model,
       baseUrl: this.resolveBaseUrl(),
       apiKey: maskApiKey(resolved),
-      maxTokens: this.config.maxTokens,
+      maxTokens: this.config.maxTokens ?? DEFAULT_LLM_LIMITS.maxTokens,
+      maxTokensConfigured: this.config.maxTokens !== undefined,
+      sourceReviewLimits: resolveSourceReviewLimits({ provider, model, maxTokens, timeoutMs }),
       maxInputChars: this.config.maxInputChars,
       reasoningEffort: this.config.reasoningEffort,
     };
@@ -201,9 +214,9 @@ export class LlmConfigManager {
       apiKey: nextApiKey,
       baseUrl: update.baseUrl !== undefined ? update.baseUrl : this.config.baseUrl,
       model: update.model !== undefined ? update.model : this.config.model,
-      timeoutMs: update.timeoutMs ?? this.config.timeoutMs,
+      timeoutMs: update.timeoutMs === undefined ? this.config.timeoutMs : update.timeoutMs ?? undefined,
       maxInputChars: update.maxInputChars ?? this.config.maxInputChars,
-      maxTokens: update.maxTokens ?? this.config.maxTokens,
+      maxTokens: update.maxTokens === undefined ? this.config.maxTokens : update.maxTokens ?? undefined,
       reasoningEffort: update.reasoningEffort === undefined ? this.config.reasoningEffort : update.reasoningEffort ?? undefined,
     };
     this.config = next;

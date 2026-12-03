@@ -32,6 +32,23 @@ const calls = `
 const scan = (source: string) => scanConcealedContent(source, 'index.js');
 
 describe('concealed capability combinations', () => {
+  it('resolves scoped checksum aliases before reporting a concealed launcher import', () => {
+    const setup = tableSource()
+      .replace('const array=factory()', 'const read=lookup,array=factory()')
+      .replace('parseInt(lookup(0x100))', 'parseInt(read(0x100))');
+    const pick = 'const decode = lookup;';
+    const binding = 'const {exec: launch} = require(decode(0x101) + decode(0x102));';
+    const rule = (source: string) => scan(source).some(f => f.ruleId === 'content-concealed-process-import');
+    assert.equal(rule(setup + pick + binding), true);
+    assert.equal(rule(setup + pick + binding.replace('exec:', 'version:')), false);
+    assert.equal(rule(setup + pick + binding.replace('0x101', '0x104')), false);
+    assert.equal(rule(setup + '{' + pick + '}' + binding), false);
+    assert.equal(rule(setup + pick + 'function local(decode){' + binding + '}'), false);
+    assert.equal(rule(setup + pick + 'decode = other;' + binding), false);
+    assert.equal(rule(setup + pick + 'function local(require){' + binding + '}'), false);
+    assert.equal(rule(setup.replace('table,70+7', 'table,999') + pick + binding), false);
+  });
+
   it('retains supported folded rotation names through the archive prefilter', () => {
     const source = (tableSource() + calls).replaceAll("['push']", "['pu'+'sh']");
     const result = analyzePackageTarball(makeTarball([{ path: 'package/index.js', content: source }]));

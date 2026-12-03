@@ -6,7 +6,7 @@ export type Constant = string | number;
 export interface ConstantContext {
   readonly tokens: readonly SourceToken[];
   readonly pairs: ReadonlyMap<number, number>;
-  readonly call: (name: string, args: readonly Constant[], depth: number) => Constant | undefined;
+  readonly call: (name: string, args: readonly Constant[], depth: number, at: number) => Constant | undefined;
   remaining: number;
 }
 
@@ -20,7 +20,8 @@ export function constantExpression(
   const precedence: Readonly<Record<string, number>> = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2 };
   const atom = (): Constant | undefined => {
     if (cursor >= end || context.remaining-- <= 0) return;
-    const token = tokens[cursor++];
+    const at = cursor++;
+    const token = tokens[at];
     if (token.kind === 'punctuation' && ['+', '-'].includes(token.value)) {
       const value = atom();
       return value === undefined ? undefined : token.value === '+' ? Number(value) : -Number(value);
@@ -46,7 +47,8 @@ export function constantExpression(
     if (args.some(value => value === undefined)) return;
     cursor = close + 1;
     if (token.value === 'parseInt' && args.length === 1) return Number.parseInt(String(args[0]));
-    return context.call(token.value, args as Constant[], depth + 1);
+    if (bindings.has(token.value)) return;
+    return context.call(token.value, args as Constant[], depth + 1, at);
   };
   const binary = (minimum: number): Constant | undefined => {
     let left = atom();

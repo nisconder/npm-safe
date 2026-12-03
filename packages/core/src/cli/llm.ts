@@ -39,6 +39,10 @@ export function registerLlmCommand(program: Command): void {
         if (status.maxTokens) {
           lines.push(`${t("llm.status.maxTokens")}: ${status.maxTokens}`);
         }
+        if (status.sourceReviewLimits) {
+          const { maxTokens, timeoutMs } = status.sourceReviewLimits;
+          lines.push(t("llm.status.sourceLimits", { tokens: String(maxTokens), seconds: String(timeoutMs / 1000) }));
+        }
         lines.push(`${t("llm.status.reasoningEffort")}: ${status.reasoningEffort ?? t("llm.reasoningEffortDefault")}`);
         if (status.maxInputChars) {
           lines.push(`${t("llm.status.maxInputChars")}: ${status.maxInputChars}`);
@@ -172,8 +176,22 @@ export function registerLlmCommand(program: Command): void {
     });
 
   llm
+    .command("reset-limits")
+    .description("Use model defaults for output tokens and request timeout")
+    .action(async () => {
+      const opts = program.opts<{ db?: string; proxy?: string }>();
+      const engine = await createEngine(opts.db, opts.proxy);
+      try {
+        engine.setLlmConfig({ maxTokens: null, timeoutMs: null });
+        console.log(t("llm.limitsReset"));
+      } finally {
+        engine.close();
+      }
+    });
+
+  llm
     .command("set-max-tokens <n>")
-    .description("Set the maximum response tokens (default 4096)")
+    .description("Override maximum response tokens for metadata checks and source reviews")
     .action(async (n: string) => {
       const value = Number(n);
       if (!Number.isFinite(value) || value < 1) {

@@ -22,7 +22,7 @@ import { findEncodedShell } from './readme-shell-signals.js';
 import { findExecutableLinks } from './readme-url-signals.js';
 
 // Bump whenever scanner/content semantics change, including policy and limits.
-export const SCANNER_CACHE_VERSION = '8';
+export const SCANNER_CACHE_VERSION = '9';
 
 /** Severity weights subtracted from the base score (100) per finding. */
 const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = {
@@ -194,8 +194,20 @@ const NPM_TOKEN_PATTERN = /npm_[A-Za-z0-9]{20,}/;
 /** Matches AWS access key ids. */
 const AWS_KEY_PATTERN = /AKIA[0-9A-Z]{16}/;
 
-/** Matches SSH private key headers. */
-const SSH_KEY_PATTERN = /-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----/;
+/** A closed, explicitly abbreviated documentation example contains no usable key. */
+function hasPrivateKey(text: string): boolean {
+  for (const header of text.matchAll(/-----BEGIN ((?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY)-----/g)) {
+    const start = header.index + header[0].length;
+    const excerpt = text.slice(start, start + 512).replace(/\\r\\n|\\[nr]/g, '\n');
+    const end = excerpt.indexOf('-----END ' + header[1] + '-----');
+    if (end < 0) return true;
+    const body = excerpt.slice(0, end).trim();
+    const lines = body.split(/\s+/);
+    if (!lines.every(line => /^[A-Za-z0-9+/=]*(?:\.{3}|…)$/.test(line)) ||
+      body.replace(/[\s.…]/g, '').length > 32) return true;
+  }
+  return false;
+}
 
 /** Matches require/import of the child_process module. */
 const CHILD_PROCESS_PATTERN =
@@ -482,7 +494,7 @@ const secretExposureRule: ScanRule = {
           category: FindingCategory.SensitiveExposure,
         });
       }
-      if (SSH_KEY_PATTERN.test(text)) {
+      if (hasPrivateKey(text)) {
         findings.push({
           ruleId: 'secret-exposure',
           ruleName: 'Exposed secret',

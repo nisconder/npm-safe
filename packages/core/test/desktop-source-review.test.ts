@@ -64,6 +64,7 @@ function page(options: { status?: Record<string, unknown>; review?: (data: any) 
     elements[id] = { value: '', textContent: '', innerHTML: '', dataset: {}, checked: false, disabled: false };
   }
   elements['check-name'].value = 'example';
+  elements['llm-max-tokens'].validity = { badInput: false };
   elements['check-target-kind'].value = 'auto';
   const context = vm.createContext({
     document: { getElementById: (id: string) => elements[id],
@@ -245,6 +246,33 @@ describe('desktop explicit LLM source review', () => {
 });
 
 describe('desktop optional reasoning effort', () => {
+  it('leaves automatic output budgets unpinned when saving or testing the form', async () => {
+    const view = page({ status: { maxTokens: 4096, maxTokensConfigured: false } });
+    await view.run('renderLlmConfig()');
+    assert.equal(view.elements['llm-max-tokens'].value, '');
+    await view.run('handleLlmSave()');
+    await view.run('handleLlmTest()');
+    const updates = view.calls.filter(call => call.method === 'setLlmConfig');
+    assert.deepEqual(updates.map(call => call.data.maxTokens), [null, null]);
+  });
+
+  it('keeps the saved limit when a new value is invalid and accepts a positive integer', async () => {
+    const view = page({ status: { maxTokens: 8192, maxTokensConfigured: true } });
+    await view.run('renderLlmConfig()');
+    const input = view.elements['llm-max-tokens'];
+    for (const value of ['0', '-1', '2.5', '']) {
+      input.value = value;
+      input.validity.badInput = value === '';
+      await view.run('handleLlmSave()');
+      await view.run('handleLlmTest()');
+    }
+    assert.deepEqual(view.calls.map(call => call.method), ['getLlmStatus']);
+    input.value = '16384';
+    input.validity.badInput = false;
+    await view.run('handleLlmSave()');
+    assert.equal(view.calls.find(call => call.method === 'setLlmConfig')?.data.maxTokens, 16384);
+  });
+
   it('loads each explicit effort and leaves the service default unset', async () => {
     for (const effort of [undefined, 'none', 'low', 'high', 'max']) {
       const view = page({ status: { reasoningEffort: effort } });

@@ -149,6 +149,18 @@ export function secretSyntax(content: string, tokens: readonly SourceToken[]): S
     if (tokens[index].value === 'var') while (scopes[scope].owner === undefined && scopes[scope].parent >= 0) scope = scopes[scope].parent;
     if (!['const', 'let', 'var'].includes(tokens[index].value)) {
       if (next.kind === 'identifier') bindings[scope].set(next.value, { scope, values: [] });
+      if (tokens[index].value === 'import') {
+        const open = next.kind === 'identifier' && tokens[index + 2]?.value === ',' ? index + 3 : index + 1;
+        const close = pairs.get(open);
+        if (tokens[open]?.value === '{' && close !== undefined && tokens[close + 1]?.value === 'from') {
+          for (const { start, end } of topLevelRanges(tokens, pairs, open + 1, close)) {
+            const local = tokens[start + 1]?.value === 'as' ? start + 2 : start;
+            if (local + 1 === end && tokens[local]?.kind === 'identifier') {
+              bindings[scope].set(tokens[local].value, { scope, values: [] });
+            }
+          }
+        }
+      }
       continue;
     }
     for (let cursor = index + 1, count = 0; count < 32; count++) {

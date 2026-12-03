@@ -25,7 +25,17 @@ function singleQuotedLiteral(raw: string): boolean {
 /** Cheap necessary-condition gate; only argument-local evidence can emit a finding. */
 export function hasDynamicExecutionCandidate(content: string): boolean {
   return (content.includes('eval') || content.includes('Function')) &&
-    (ENCODED_VALUE.test(content) || SELECTOR_RUN.test(content) || ['atob', 'fromCharCode', 'Buffer', '+', '\\'].some(part => content.includes(part)));
+    (ENCODED_VALUE.test(content) || SELECTOR_RUN.test(content) || ['atob', 'fromCharCode', 'Buffer', '+', '\\', '%'].some(part => content.includes(part)));
+}
+
+function percentPackedProgram(value: string): boolean {
+  if (value.length < 256) return false;
+  let encodedChars = 0;
+  for (const _ of value.matchAll(/%[0-9a-f]{2}/gi)) {
+    encodedChars += 3;
+    if (encodedChars * 2 >= value.length) return true;
+  }
+  return false;
 }
 
 function encodedArgument(
@@ -34,7 +44,7 @@ function encodedArgument(
   pairs: ReadonlyMap<number, number>,
   start: number,
   end: number,
-): 'encoded' | 'selectors' | undefined {
+): 'encoded' | 'selectors' | 'percent-packed' | undefined {
   let selectors = false;
   for (let index = start; index < end; index++) {
     const token = tokens[index];
@@ -45,6 +55,7 @@ function encodedArgument(
       const quoted = singleQuotedLiteral(raw);
       if ((token.kind === 'string' && ENCODED_VALUE.test(token.value)) ||
         (quoted && (ENCODED_VALUE.test(raw) || ENCODED_ESCAPES.test(raw)))) return 'encoded';
+      if (end === start + 1 && quoted && percentPackedProgram(raw.slice(1, -1))) return 'percent-packed';
       selectors ||= (token.kind === 'string' && SELECTOR_RUN.test(token.value)) ||
         (quoted && SELECTOR_RUN.test(raw)) || (token.kind === 'opaque' && SELECTOR_TEMPLATE.test(raw));
     }
@@ -87,7 +98,7 @@ export function findDynamicExecution(
     const body = token.value === 'eval' ? args[0] : args.at(-1);
     const evidence = body && encodedArgument(content, tokens, pairs, body.start, body.end);
     if (!evidence) continue;
-    if (evidence === 'selectors') {
+    if (evidence === 'selectors' || evidence === 'percent-packed') {
       isGlobal ??= globalReferenceCheck(tokens, pairs, ['eval', 'Function']);
       if (!isGlobal(index, token.value)) continue;
     }

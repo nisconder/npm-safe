@@ -979,7 +979,7 @@ async function renderLlmConfig() {
     baseUrlInput.value = status.baseUrl ?? "";
     reasoningEffortInput.value = ["none", "low", "high", "max"].includes(status.reasoningEffort) ? status.reasoningEffort : "";
     updateLlmReasoningAvailability();
-    maxTokensInput.value = status.maxTokens ?? 4096;
+    maxTokensInput.value = status.maxTokensConfigured === false ? "" : (status.maxTokens ?? "");
     maxInputCharsInput.value = status.maxInputChars ?? 12000;
 
     const configured = status.configured ? "已配置" : "未配置";
@@ -988,6 +988,16 @@ async function renderLlmConfig() {
   } catch (err) {
     resultArea.innerHTML = `<div class="card"><div class="card-title" style="color:var(--md-error)">加载失败</div>${escapeHtml(err.message)}</div>`;
   }
+}
+
+function readLlmMaxTokens() {
+  const input = document.getElementById("llm-max-tokens");
+  if (input.value === "" && !input.validity.badInput) return null;
+  const tokens = Number(input.value);
+  if (!Number.isSafeInteger(tokens) || tokens < 1) {
+    throw new Error("最大输出 Token 数必须是正整数，也可以留空使用模型默认值。");
+  }
+  return tokens;
 }
 
 async function handleLlmSave() {
@@ -1001,7 +1011,7 @@ async function handleLlmSave() {
       provider: document.getElementById("llm-provider").value,
       model: document.getElementById("llm-model").value.trim() || undefined,
       baseUrl: document.getElementById("llm-base-url").value.trim() || undefined,
-      maxTokens: Number(document.getElementById("llm-max-tokens").value) || undefined,
+      maxTokens: readLlmMaxTokens(),
       maxInputChars: Number(document.getElementById("llm-max-input-chars").value) || undefined,
     };
     if (update.provider === "openai") update.reasoningEffort = document.getElementById("llm-reasoning-effort").value || null;
@@ -1032,7 +1042,7 @@ async function handleLlmTest() {
       provider: document.getElementById("llm-provider").value,
       model: document.getElementById("llm-model").value.trim() || undefined,
       baseUrl: document.getElementById("llm-base-url").value.trim() || undefined,
-      maxTokens: Number(document.getElementById("llm-max-tokens").value) || undefined,
+      maxTokens: readLlmMaxTokens(),
       maxInputChars: Number(document.getElementById("llm-max-input-chars").value) || undefined,
     };
     if (update.provider === "openai") update.reasoningEffort = document.getElementById("llm-reasoning-effort").value || null;

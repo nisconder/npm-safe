@@ -12,6 +12,7 @@
 import type { LlmScanReport } from "../scanner/types.js";
 import type { LlmScanInput, LlmScanProvider, LlmProviderOptions, LlmSourceReviewInput } from "./provider.js";
 import { readSourceResponse, assertSourcePrompt, assertSourceResponse } from "./source-transport.js";
+import { DEFAULT_LLM_LIMITS } from "./limits.js";
 import {
   LlmProviderError,
   SYSTEM_PROMPT,
@@ -21,8 +22,6 @@ import {
 
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const DEFAULT_MODEL = "claude-3-5-sonnet-latest";
-const DEFAULT_MAX_TOKENS = 4096;
-const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_INPUT_CHARS = 12_000;
 
 /**
@@ -31,6 +30,9 @@ const DEFAULT_MAX_INPUT_CHARS = 12_000;
  * @see {@link LlmScanProvider}
  */
 export class AnthropicLlmProvider implements LlmScanProvider {
+  get sourceReviewLimits() {
+    return { maxTokens: this.maxTokens, timeoutMs: this.timeoutMs };
+  }
   private readonly apiKey?: string;
   private readonly baseUrl: string;
   private readonly model: string;
@@ -46,8 +48,8 @@ export class AnthropicLlmProvider implements LlmScanProvider {
     this.apiKey = options.apiKey ?? process.env.ANTHROPIC_API_KEY;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.model = options.model ?? DEFAULT_MODEL;
-    this.maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxTokens = options.maxTokens ?? DEFAULT_LLM_LIMITS.maxTokens;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LLM_LIMITS.timeoutMs;
     this.maxInputChars = options.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS;
   }
 

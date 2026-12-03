@@ -11,6 +11,7 @@
 import type { LlmScanReport } from "../scanner/types.js";
 import type { LlmScanInput, LlmScanProvider, LlmProviderOptions, LlmSourceReviewInput } from "./provider.js";
 import { readSourceResponse, assertSourcePrompt, assertSourceResponse } from "./source-transport.js";
+import { DEFAULT_LLM_LIMITS } from "./limits.js";
 import {
   LlmProviderError,
   SYSTEM_PROMPT,
@@ -20,7 +21,6 @@ import {
 
 const DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const DEFAULT_MODEL = "gemini-2.0-flash";
-const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_INPUT_CHARS = 12_000;
 
 /**
@@ -29,6 +29,9 @@ const DEFAULT_MAX_INPUT_CHARS = 12_000;
  * @see {@link LlmScanProvider}
  */
 export class GeminiLlmProvider implements LlmScanProvider {
+  get sourceReviewLimits() {
+    return { maxTokens: this.maxTokens, timeoutMs: this.timeoutMs };
+  }
   private readonly apiKey?: string;
   private readonly baseUrl: string;
   private readonly model: string;
@@ -44,9 +47,9 @@ export class GeminiLlmProvider implements LlmScanProvider {
     this.apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.model = options.model ?? DEFAULT_MODEL;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LLM_LIMITS.timeoutMs;
     this.maxInputChars = options.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS;
-    this.maxTokens = options.maxTokens ?? 4096;
+    this.maxTokens = options.maxTokens ?? DEFAULT_LLM_LIMITS.maxTokens;
   }
 
   /** @inheritdoc */

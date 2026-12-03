@@ -10,6 +10,12 @@ const NETWORK_MODULES = new Set(['request', 'http', 'https', 'axios', 'node:http
 const NETWORK_METHODS = new Set(['post', 'put', 'request', 'get']);
 interface ModuleBinding { name: string; module: string; method?: string; concealed: boolean; declaration: number }
 
+export const CONCEALED_LAUNCHER_RULE = {
+  id: 'content-concealed-process-import', name: 'Process launcher imported through a concealed module name',
+  description: 'An indexed string table resolves the module supplying a destructured Node process launcher to child_process.',
+  severity: Severity.High, category: FindingCategory.CodeObfuscation,
+} as const;
+
 /** Necessary conditions for the supported rotated literal-table shape. */
 export function hasConcealedCodeCandidate(content: string): boolean {
   return content.includes('require') && content.includes('function') &&
@@ -34,15 +40,13 @@ function conflictingBinding(tokens: readonly SourceToken[], pairs: ReadonlyMap<n
 }
 
 /**
- * A string table alone is not a finding. Require statically recovered process
- * execution AND actual file-reading AND network calls through imported modules.
- * Literal-table rotation and arithmetic wrappers are parsed as data; source is
- * never executed, imported, or passed to eval/Function.
+ * Resolve literal tables as data. Report a verified concealed launcher import,
+ * or the stronger combination of execution, file reads and network calls.
  */
 export function scanConcealedContent(content: string, filePath: string, suppliedTokens?: readonly SourceToken[]): ScanFinding[] {
   if (!/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(filePath) || !hasConcealedCodeCandidate(content)) return [];
   const tokens = suppliedTokens ?? tokenizeSource(content);
-  const constants = concealedConstants(tokens);
+  const constants = concealedConstants(tokens, content);
   if (!constants.recovered) return [];
   const { pairs, value } = constants;
   const isGlobal = globalReferenceCheck(tokens, pairs);
@@ -57,6 +61,7 @@ export function scanConcealedContent(content: string, filePath: string, supplied
     return { name, next: close + 1, concealed: close - start > 2 || !!tokens[start + 1].concealed };
   };
   const bindings = new Map<string, ModuleBinding>();
+  let launcherImport: ScanFinding | undefined;
   let candidates = 0, declarationBudget = 1_000_000;
   // Only simple const bindings, including comma-separated declarations.
   for (let index = 0; index < tokens.length; index++) {
@@ -68,7 +73,34 @@ export function scanConcealedContent(content: string, filePath: string, supplied
       end = close === undefined ? end + 1 : close + 1;
     }
     for (const range of topLevelRanges(tokens, pairs, index + 1, end)) {
-      const start = range.start, required = start + 2;
+      const start = range.start;
+      const patternEnd = tokens[start]?.value === '{' ? pairs.get(start) : undefined;
+      if (patternEnd !== undefined && tokens[patternEnd + 1]?.value === '=') {
+        const loader = patternEnd + 2, close = pairs.get(loader + 1);
+        if (tokens[loader]?.value !== 'require' || tokens[loader + 1]?.value !== '(' ||
+          close !== range.end - 1 || !isGlobal(loader, 'require') || close - loader > 128) continue;
+        const computed = tokens.slice(loader + 2, close).some((part, offset) =>
+          part.kind === 'identifier' && tokens[loader + 3 + offset]?.value === '(');
+        if (!computed) continue;
+        const module = value(loader + 2, close);
+        if (module !== 'child_process' && module !== 'node:child_process') continue;
+        const method = topLevelRanges(tokens, pairs, start + 1, patternEnd).find(({ start: key, end }) =>
+          PROCESS_METHODS.has(tokens[key]?.value) && (end === key + 1 ||
+            (end === key + 3 && tokens[key + 1].value === ':' && tokens[key + 2].kind === 'identifier')));
+        if (method && !launcherImport) {
+          const token = tokens[loader];
+          launcherImport = {
+            ruleId: CONCEALED_LAUNCHER_RULE.id, ruleName: CONCEALED_LAUNCHER_RULE.name,
+            severity: CONCEALED_LAUNCHER_RULE.severity, category: CONCEALED_LAUNCHER_RULE.category,
+            message: 'A recovered string table conceals the module supplying child_process.' + tokens[method.start].value + ' in ' + filePath + '.',
+            recommendation: 'Review the concealed import and how the package uses the process launcher.',
+            filePath, lineNumber: content.slice(0, token.start).split(/\r?\n/).length,
+            codeSnippet: content.slice(token.start, tokens[close].end).slice(0, 240),
+          };
+        }
+        continue;
+      }
+      const required = start + 2;
       if (tokens[start]?.kind !== 'identifier' || tokens[start + 1]?.value !== '=' || tokens[required]?.value !== 'require' ||
         tokens[required + 1]?.value !== '(' || !isGlobal(required, 'require')) continue;
       const close = pairs.get(required + 1);
@@ -94,7 +126,7 @@ export function scanConcealedContent(content: string, filePath: string, supplied
     if (/^(?:node:)?fs$/.test(binding.module) && FILE_METHODS.has(method.name)) fileRead ??= `fs.${method.name}`;
     if (NETWORK_MODULES.has(binding.module) && NETWORK_METHODS.has(method.name)) network ??= `${binding.module}.${method.name}`;
   }
-  if (!execution || !fileRead || !network) return [];
+  if (!execution || !fileRead || !network) return launcherImport ? [launcherImport] : [];
   return [{
     ruleId: 'content-concealed-capabilities',
     ruleName: 'Concealed process, file and network capabilities',

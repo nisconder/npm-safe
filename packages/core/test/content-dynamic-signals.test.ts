@@ -14,6 +14,21 @@ function dynamic(source: string) {
 }
 
 describe('argument-local obfuscated execution', () => {
+  it('recognizes dense percent escapes only in a global code-body literal', () => {
+    const packed = '%20'.repeat(128);
+    assert.equal(dynamic(`eval('${packed}')`)?.severity, 'high');
+    assert.equal(dynamic(`Function('param', '${packed}')`)?.severity, 'high');
+    for (const source of [
+      `eval('1'); const example = '${packed}';`,
+      `eval(format('${packed}'));`,
+      `function local(eval) { eval('${packed}'); }`,
+      `const local = (Function) => Function('${packed}');`,
+      `Function('${packed}', 'return 0');`,
+      `eval('${'%20'.repeat(10)}');`,
+      `eval('${'let a; '.repeat(100)}${packed}');`,
+    ]) assert.equal(dynamic(source), undefined);
+  });
+
   it('recognizes a contiguous variation-selector run in a dynamic code argument', () => {
     for (const literal of [selectors, '\uFE0F'.repeat(32), selectors.repeat(100)]) {
       const finding = dynamic(`// inert marker\neval(format('${literal}'));`);

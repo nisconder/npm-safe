@@ -2,6 +2,7 @@
 import { constantExpression, type Constant, type ConstantContext } from './concealed-expression.js';
 import { delimiterPairs } from './network-flow-expression.js';
 import { topLevelRanges } from './source-binding-patterns.js';
+import { secretSyntax, type SecretSyntax } from './secret-flow-syntax.js';
 import type { SourceToken } from './source-tokens.js';
 
 interface FunctionShape { name?: string; parameters: string[]; start: number; open: number; close: number }
@@ -26,7 +27,7 @@ function functions(tokens: readonly SourceToken[], pairs: ReadonlyMap<number, nu
 }
 
 /** Returns literals from a uniquely inferred checksum orientation, with work caps. */
-export function concealedConstants(tokens: readonly SourceToken[]): {
+export function concealedConstants(tokens: readonly SourceToken[], content = ''): {
   pairs: ReadonlyMap<number, number>; value: (start: number, end: number) => Constant | undefined; recovered: number;
 } {
   const pairs = delimiterPairs(tokens), shapes = functions(tokens, pairs);
@@ -51,11 +52,32 @@ export function concealedConstants(tokens: readonly SourceToken[]): {
   }
   const tables = new Map<string, Table>(), lookups = new Map<string, Lookup>();
   const wrappers = new Map<string, FunctionShape>();
+  const aliases = new Set<string>();
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index].value === 'const' && tokens[index + 1]?.kind === 'identifier' &&
+      tokens[index + 2]?.value === '=' && named.has(tokens[index + 3]?.value) &&
+      [',', ';'].includes(tokens[index + 4]?.value)) aliases.add(tokens[index + 1].value);
+  }
+  let syntax: SecretSyntax | undefined;
+  function lookupFor(name: string, at: number): Lookup | undefined {
+    if (lookups.has(name)) return lookups.get(name);
+    if (!aliases.has(name)) return;
+    syntax ??= secretSyntax(content, tokens);
+    const binding = syntax.binding(name, at);
+    if (binding?.values.length !== 1) return;
+    const [value] = binding.values;
+    if (value.at >= at || value.end !== value.start + 1 || tokens[value.at - 1]?.value !== 'const') return;
+    const target = tokens[value.start].value;
+    const declaration = named.get(target);
+    if (declaration && syntax.binding(target, value.start) === syntax.binding(target, declaration.start)) {
+      return lookups.get(target);
+    }
+  }
   const context: ConstantContext = {
     tokens, pairs, remaining: 2_000_000,
-    call(name, args, depth) {
+    call(name, args, depth, at) {
       if (depth > 24) return;
-      const lookup = lookups.get(name);
+      const lookup = lookupFor(name, at);
       if (lookup) {
         const index = Number(args[0]) - lookup.offset;
         if (!Number.isInteger(index) || index < 0 || index >= lookup.table.strings.length) return;
@@ -121,8 +143,13 @@ export function concealedConstants(tokens: readonly SourceToken[]): {
     if (!table || typeof target !== 'number' || !Number.isFinite(target)) continue;
     let array: string | undefined;
     // The array being rotated must come from this IIFE's factory parameter.
+    let inDeclaration = false;
     for (let cursor = shape.open + 1; cursor < shape.close; cursor++) {
-      if (['const', 'let', 'var'].includes(tokens[cursor].value) && tokens[cursor + 2]?.value === '=' &&
+      const token = tokens[cursor];
+      if (['const', 'let', 'var'].includes(token.value)) inDeclaration = true;
+      if (token.value === ';') inDeclaration = false;
+      if (inDeclaration && ['const', 'let', 'var', ','].includes(token.value) &&
+        tokens[cursor + 1]?.kind === 'identifier' && tokens[cursor + 2]?.value === '=' &&
         tokens[cursor + 3]?.value === shape.parameters[0] && tokens[cursor + 4]?.value === '(' && tokens[cursor + 5]?.value === ')') {
         array = tokens[cursor + 1]?.value; break;
       }

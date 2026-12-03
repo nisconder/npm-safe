@@ -21,7 +21,8 @@ export function propertyMutationCheck(tokens: readonly SourceToken[], pairs: Rea
     const property = tokens[index + 1]?.value === '.' ? tokens[index + 2].value
       : tokens[index + 2]?.kind === 'string' ? tokens[index + 2].value : '*';
     const operator = tokens.slice(cursor, cursor + 4).map(token => token.value).join('');
-    if (!/^(?:=(?!=|>)|\+\+|--|(?:\+|-|\*\*?|\/|%|&{1,2}|\|{1,2}|\?\?|\^|<{2}|>{2,3})=)/.test(operator)) continue;
+    if (tokens[index - 1]?.value !== 'delete' &&
+      !/^(?:=(?!=|>)|\+\+|--|(?:\+|-|\*\*?|\/|%|&{1,2}|\|{1,2}|\?\?|\^|<{2}|>{2,3})=)/.test(operator)) continue;
     let target = binding(tokens[index].value, index);
     for (let depth = 0; target && depth < 8; depth++) {
       const found = writes.get(target) ?? [];

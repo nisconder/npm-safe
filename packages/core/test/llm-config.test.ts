@@ -69,6 +69,38 @@ describe('LlmConfigManager', () => {
     assert.ok(status.apiKey?.endsWith('1234'));
   });
 
+  it('resolves source defaults after saves, reloads and environment model changes', () => {
+    const file = path.join(tmpDir, 'llm.json');
+    const manager = new LlmConfigManager(file);
+    manager.setConfig({ enabled: true, sourceReview: true, apiKey: 'fixture' });
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    assert.ok(!Object.hasOwn(saved, 'maxTokens') && !Object.hasOwn(saved, 'timeoutMs'));
+    process.env.OPENAI_MODEL = 'deepseek-flash';
+    const reloaded = new LlmConfigManager(file);
+    const defaults = { maxTokens: 65536, timeoutMs: 300000 };
+    assert.deepEqual(reloaded.createProvider()?.sourceReviewLimits, defaults);
+    assert.deepEqual(reloaded.getStatus().sourceReviewLimits, defaults);
+    assert.equal(reloaded.getStatus().maxTokensConfigured, false);
+    assert.equal(reloaded.getConfig().maxTokens, 4096);
+    reloaded.setConfig({ model: 'a-different-model' });
+    assert.deepEqual(reloaded.getStatus().sourceReviewLimits, { maxTokens: 4096, timeoutMs: 30000 });
+  });
+
+  it('preserves numeric legacy limits independently and uses model defaults after an explicit reset', () => {
+    const file = path.join(tmpDir, 'llm.json');
+    writeFileSync(file, JSON.stringify({ enabled: true, provider: 'openai', model: 'deepseek-flash', maxTokens: 16384, timeoutMs: 120000 }));
+    const manager = new LlmConfigManager(file);
+    manager.setConfig({ sourceReview: true });
+    assert.deepEqual(new LlmConfigManager(file).getStatus().sourceReviewLimits, { maxTokens: 16384, timeoutMs: 120000 });
+    manager.setConfig({ maxTokens: null });
+    assert.deepEqual(manager.getStatus().sourceReviewLimits, { maxTokens: 65536, timeoutMs: 120000 });
+    manager.setConfig({ timeoutMs: null, maxTokens: 4096 });
+    assert.equal(manager.getStatus().maxTokensConfigured, true);
+    assert.deepEqual(new LlmConfigManager(file).getStatus().sourceReviewLimits, { maxTokens: 4096, timeoutMs: 300000 });
+    manager.setConfig({ maxTokens: null, provider: LlmProviderType.Anthropic });
+    assert.deepEqual(manager.getStatus().sourceReviewLimits, { maxTokens: 4096, timeoutMs: 30000 });
+  });
+
   it('creates a provider when enabled and an api key is set', () => {
     const manager = new LlmConfigManager(path.join(tmpDir, 'llm.json'));
     manager.setConfig({ provider: LlmProviderType.OpenAi, apiKey: 'sk-openai', enabled: true });

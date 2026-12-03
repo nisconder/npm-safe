@@ -1,0 +1,6166 @@
+{
+  "schemaVersion": 1,
+  "experiment": "static-blind-20261203",
+  "selectionSha256": "3146e203781dd08ee4d810ac851ac268b8f7fb90febd8b5376d025f774bffc59",
+  "freezeSha256": "6264a8d99533672735b86d04ad7759b1dd3383bcdd73836e065e0b278a4f26c1",
+  "baseCommit": "1799344000da7625db3e3c9b68d728604b998dae",
+  "runtime": {
+    "node": "v24.22.3",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "measuredAt": "2026-12-03T14:47:23.856Z",
+  "scanner": {
+    "before": "db0c20afe8e041083becebfdc76a853a551f53f21b8556b56943f268c5aa1322",
+    "after": "44aa23f58a488a4aff4dced1008ddcb2ac91bf9ee83ec94921f0a789050e952b"
+  },
+  "policy": "Count complete suspicious/dangerous product-level decisions as positive. Keep partial/failed attempts and unknown levels as abstentions. Report high/critical with operational-only findings excluded.",
+  "metrics": {
+    "development": {
+      "before": {
+        "metadata": {
+          "total": 58,
+          "complete": 58,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 0,
+            "fp": 1,
+            "tn": 35,
+            "fn": 22,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 0,
+            "recallAmongEvaluable": 0,
+            "falsePositiveRateAmongEvaluable": 0.027777777777777776,
+            "endToEndRecall": 0,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 0,
+            "fp": 1,
+            "tn": 35,
+            "fn": 22,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 0,
+            "recallAmongEvaluable": 0,
+            "falsePositiveRateAmongEvaluable": 0.027777777777777776,
+            "endToEndRecall": 0,
+            "coverage": 1
+          }
+        },
+        "deep": {
+          "total": 58,
+          "complete": 58,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 9,
+            "fp": 1,
+            "tn": 35,
+            "fn": 13,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 0.9,
+            "recallAmongEvaluable": 0.4090909090909091,
+            "falsePositiveRateAmongEvaluable": 0.027777777777777776,
+            "endToEndRecall": 0.4090909090909091,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 9,
+            "fp": 1,
+            "tn": 35,
+            "fn": 13,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 0.9,
+            "recallAmongEvaluable": 0.4090909090909091,
+            "falsePositiveRateAmongEvaluable": 0.027777777777777776,
+            "endToEndRecall": 0.4090909090909091,
+            "coverage": 1
+          }
+        }
+      },
+      "after": {
+        "metadata": {
+          "total": 58,
+          "complete": 58,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 36,
+            "fn": 22,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": null,
+            "recallAmongEvaluable": 0,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 36,
+            "fn": 22,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": null,
+            "recallAmongEvaluable": 0,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0,
+            "coverage": 1
+          }
+        },
+        "deep": {
+          "total": 58,
+          "complete": 58,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 14,
+            "fp": 0,
+            "tn": 36,
+            "fn": 8,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.6363636363636364,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.6363636363636364,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 14,
+            "fp": 0,
+            "tn": 36,
+            "fn": 8,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.6363636363636364,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.6363636363636364,
+            "coverage": 1
+          }
+        }
+      }
+    },
+    "holdout": {
+      "before": {
+        "metadata": {
+          "total": 30,
+          "complete": 30,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 2,
+            "fp": 0,
+            "tn": 12,
+            "fn": 16,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.1111111111111111,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.1111111111111111,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 2,
+            "fp": 0,
+            "tn": 12,
+            "fn": 16,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.1111111111111111,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.1111111111111111,
+            "coverage": 1
+          }
+        },
+        "deep": {
+          "total": 30,
+          "complete": 29,
+          "partial": 0,
+          "failed": 1,
+          "highCritical": {
+            "tp": 3,
+            "fp": 1,
+            "tn": 11,
+            "fn": 14,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.75,
+            "recallAmongEvaluable": 0.17647058823529413,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.16666666666666666,
+            "coverage": 0.9666666666666667
+          },
+          "productLevel": {
+            "tp": 3,
+            "fp": 1,
+            "tn": 11,
+            "fn": 14,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.75,
+            "recallAmongEvaluable": 0.17647058823529413,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.16666666666666666,
+            "coverage": 0.9666666666666667
+          }
+        }
+      },
+      "after": {
+        "metadata": {
+          "total": 30,
+          "complete": 30,
+          "partial": 0,
+          "failed": 0,
+          "highCritical": {
+            "tp": 2,
+            "fp": 0,
+            "tn": 12,
+            "fn": 16,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.1111111111111111,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.1111111111111111,
+            "coverage": 1
+          },
+          "productLevel": {
+            "tp": 2,
+            "fp": 0,
+            "tn": 12,
+            "fn": 16,
+            "abstainedMalicious": 0,
+            "abstainedBenign": 0,
+            "precision": 1,
+            "recallAmongEvaluable": 0.1111111111111111,
+            "falsePositiveRateAmongEvaluable": 0,
+            "endToEndRecall": 0.1111111111111111,
+            "coverage": 1
+          }
+        },
+        "deep": {
+          "total": 30,
+          "complete": 29,
+          "partial": 0,
+          "failed": 1,
+          "highCritical": {
+            "tp": 4,
+            "fp": 1,
+            "tn": 11,
+            "fn": 13,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.8,
+            "recallAmongEvaluable": 0.23529411764705882,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.2222222222222222,
+            "coverage": 0.9666666666666667
+          },
+          "productLevel": {
+            "tp": 4,
+            "fp": 1,
+            "tn": 11,
+            "fn": 13,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.8,
+            "recallAmongEvaluable": 0.23529411764705882,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.2222222222222222,
+            "coverage": 0.9666666666666667
+          }
+        }
+      }
+    }
+  },
+  "replay": {
+    "preparedDatasetSha256": "b499b3485313358342b22607fc36c22e23977a686418bcb1b611315a6fe61d7b",
+    "metadataOnly": {
+      "id": "holdout-13",
+      "totalZipUncompressedBytes": 88828771,
+      "budgetBytes": 67108864,
+      "zipEntries": 58,
+      "reason": "ZIP inspection budget exceeded; retained manifest and README only.",
+      "artifacts": {
+        "manifest": {
+          "path": "holdout-13/manifest.json",
+          "sha256": "e4ae6c88383a748ed7ebd3a503e26795bfbd2cc4a63ec5ac94ad7d22b1338c1d"
+        },
+        "readme": {
+          "path": "holdout-13/README.md",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "baselineDatasetSha256": "6223b8f65fda52fb6b48f1f525c2f2c828333e4cae9c8c598c2bc5f536b0bac6"
+  },
+  "overlap": {
+    "method": "Exact SHA-256 for regular .js/.cjs/.mjs/.ts/.sh/.ps1/.cmd/.bat/.py/.wasm/.node members from 128 bytes through 4 MiB; compare 29 prepared archives to the available 58 development archives. Paths ignored for file identity.",
+    "preparedDevelopment": 58,
+    "preparedHoldout": 29,
+    "positiveIdenticalRuntimeSets": [],
+    "positiveSharedFileGroups": [
+      [
+        "holdout-03",
+        "holdout-04"
+      ]
+    ],
+    "rows": [
+      {
+        "id": "holdout-01",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-02",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-03",
+        "runtimeFiles": 3,
+        "distinctRuntimeHashes": 3,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-04",
+        "runtimeFiles": 3,
+        "distinctRuntimeHashes": 3,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-05",
+        "runtimeFiles": 0,
+        "distinctRuntimeHashes": 0,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-06",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-07",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-08",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-09",
+        "runtimeFiles": 12,
+        "distinctRuntimeHashes": 12,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-10",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-11",
+        "runtimeFiles": 3,
+        "distinctRuntimeHashes": 3,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-12",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-14",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-15",
+        "runtimeFiles": 2,
+        "distinctRuntimeHashes": 2,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-16",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-17",
+        "runtimeFiles": 1,
+        "distinctRuntimeHashes": 1,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-18",
+        "runtimeFiles": 0,
+        "distinctRuntimeHashes": 0,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-19",
+        "runtimeFiles": 13,
+        "distinctRuntimeHashes": 12,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-20",
+        "runtimeFiles": 27,
+        "distinctRuntimeHashes": 27,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-21",
+        "runtimeFiles": 6,
+        "distinctRuntimeHashes": 6,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-22",
+        "runtimeFiles": 56,
+        "distinctRuntimeHashes": 56,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-23",
+        "runtimeFiles": 158,
+        "distinctRuntimeHashes": 158,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-24",
+        "runtimeFiles": 80,
+        "distinctRuntimeHashes": 80,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-25",
+        "runtimeFiles": 80,
+        "distinctRuntimeHashes": 79,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-26",
+        "runtimeFiles": 4,
+        "distinctRuntimeHashes": 4,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-27",
+        "runtimeFiles": 27,
+        "distinctRuntimeHashes": 27,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-28",
+        "runtimeFiles": 2,
+        "distinctRuntimeHashes": 2,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-29",
+        "runtimeFiles": 25,
+        "distinctRuntimeHashes": 25,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      },
+      {
+        "id": "holdout-30",
+        "runtimeFiles": 17,
+        "distinctRuntimeHashes": 17,
+        "matchesWithAnyDevelopment": 0,
+        "matchesWithMaliciousDevelopment": 0
+      }
+    ]
+  },
+  "labels": {
+    "malAdvisoryQuery": "https://api.osv.dev/v1/querybatch",
+    "malAdvisoryResponseSha256": "000718469396ce81be0522769e60721467f651ffbdbe9ec445fb7e44f6c59628",
+    "matchedMalicious": 16,
+    "matchedControls": 0,
+    "postRunCampaignChecks": {
+      "overlappingDevelopmentFamily": {
+        "case": "holdout-09",
+        "development": "passports-js@0.7.0",
+        "family": "Contagious Interview / BeaverTail",
+        "evidence": [
+          "https://api.osv.dev/v1/vulns/MAL-2024-8847",
+          "https://securitylabs.datadoghq.com/articles/tenacious-pungsan-dprk-threat-actor-contagious-interview/"
+        ]
+      },
+      "sharedWithinHoldout": {
+        "cases": [
+          "holdout-03",
+          "holdout-04",
+          "holdout-05",
+          "holdout-07",
+          "holdout-08"
+        ],
+        "family": "tea.xyz token reward campaign",
+        "attribution": "Amazon Inspector reports probable affiliation for these five packages.",
+        "advisories": [
+          "MAL-2025-117264",
+          "MAL-2025-134365",
+          "MAL-2025-135509",
+          "MAL-2025-66888",
+          "MAL-2025-94038"
+        ]
+      },
+      "newDetection": {
+        "case": "holdout-15",
+        "evidence": [
+          "https://github.com/advisories/GHSA-rrw3-72qw-h8qg",
+          "https://socket.dev/blog/massive-npm-malware-campaign-leverages-ethereum-smart-contracts"
+        ]
+      },
+      "sensitivity": {
+        "method": "Secondary analysis removes the documented development-family overlap. The primary cohort and scores retain every selection.",
+        "excluded": [
+          "holdout-09"
+        ],
+        "productLevel": {
+          "before": {
+            "tp": 2,
+            "fp": 1,
+            "tn": 11,
+            "fn": 14,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.6666666666666666,
+            "recallAmongEvaluable": 0.125,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.11764705882352941,
+            "coverage": 0.9655172413793104
+          },
+          "after": {
+            "tp": 3,
+            "fp": 1,
+            "tn": 11,
+            "fn": 13,
+            "abstainedMalicious": 1,
+            "abstainedBenign": 0,
+            "precision": 0.75,
+            "recallAmongEvaluable": 0.1875,
+            "falsePositiveRateAmongEvaluable": 0.08333333333333333,
+            "endToEndRecall": 0.17647058823529413,
+            "coverage": 0.9655172413793104
+          }
+        }
+      }
+    }
+  },
+  "cases": {
+    "development": [
+      {
+        "id": "0xengine-xmlrpc-1.3.18",
+        "name": "@0xengine/xmlrpc",
+        "version": "1.3.18",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-concealed-process-import",
+                "severity": "high",
+                "file": "package/lib/validator.js",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "family": "xmlrpc-credential-theft-cryptomining-2024",
+        "artifactHashes": {
+          "manifest": "107eb3440ec9192a6586dc842f03c57c4a171e9978a46e3555644c64a78d7d0d",
+          "readme": "0f04b5ab9556926df3551973f050b594043fcdb08d715105355039d8975e1b5d",
+          "tarball": "ba5185744d3d65c06d9070d8fa491fe40761dee6f6ace90b99994f60a5176d49"
+        }
+      },
+      {
+        "id": "aifabrix-miso-client-4.7.2",
+        "name": "@aifabrix/miso-client",
+        "version": "4.7.2",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-obfuscated-exec",
+                "severity": "high",
+                "file": "package/dist/express/error-types.js",
+                "line": 95
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-obfuscated-exec",
+                "severity": "high",
+                "file": "package/dist/express/error-types.js",
+                "line": 95
+              }
+            ]
+          }
+        },
+        "family": "glassworm-invisible-unicode-2026",
+        "artifactHashes": {
+          "manifest": "52ecb86c0cff88fb6113d0d755594f02ae565f6c655dc2a24c73eaf9a40fd431",
+          "readme": "044a018aba8f5b6d753a7fa94ad92d0e0b5a6371b3533fb5719488bc77412289",
+          "tarball": "561a771cde3ab493575628aeba7622a8723dbd745d9bb2fe0e66e51497e65912"
+        }
+      },
+      {
+        "id": "aws-sdk-client-s3-3.758.0",
+        "name": "@aws-sdk/client-s3",
+        "version": "3.758.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-aws-cloud-sdk",
+        "artifactHashes": {
+          "manifest": "30842e137ca9964650de85832799d642a7beaa0c869a3d0a5075e1ba5a342ed9",
+          "readme": "751879bd79328b3d644b37944d7ad4555bf756407d9430faa48a777926337fa5",
+          "tarball": "eff068d91521c72c72544481c936e73c323a7e0cf2fcc5362718039300060f0a"
+        }
+      },
+      {
+        "id": "bip40-1.0.6",
+        "name": "bip40",
+        "version": "1.0.6",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/install.js",
+                "line": 2
+              },
+              {
+                "rule": "content-install-background-worker",
+                "severity": "high",
+                "file": "package/install.js",
+                "line": 7
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 54,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-concealed-process-import",
+                "severity": "high",
+                "file": "package/index.js",
+                "line": 1
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/install.js",
+                "line": 2
+              },
+              {
+                "rule": "content-install-background-worker",
+                "severity": "high",
+                "file": "package/install.js",
+                "line": 7
+              }
+            ]
+          }
+        },
+        "family": "nodecordrat-bitcoin-impersonation-2025",
+        "artifactHashes": {
+          "manifest": "97a8960d0371bf3308d8fee395c4ff32ee25fc64182ede6397e776ef91d1afba",
+          "readme": "79564b00f16613bbe2d3e21840f547fd27074536243a58bd89b3e55456fe3993",
+          "tarball": "8803314329431df3144678dbd1b9c924a7b0e46158d950d56d7274e4d58fdd42"
+        }
+      },
+      {
+        "id": "cross-env-7.0.3",
+        "name": "cross-env",
+        "version": "7.0.3",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-environment-cli",
+        "artifactHashes": {
+          "manifest": "ed82d55b8a9439c18e8618d7cd5e51dc584d9cc2c9723baf5505d3881a2152da",
+          "readme": "b7b309b08001809ccd48d7b011e25196cb8b4c974c984d0c0d9cc0d7309e8b1a",
+          "tarball": "d44ad3b6925ff024f64fc4eec88a7da8b8291dd66de858c34866be611ad3c5de"
+        }
+      },
+      {
+        "id": "crypto-encrypt-ts-5.4.5",
+        "name": "crypto-encrypt-ts",
+        "version": "5.4.5",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/setup.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/setup.js",
+                "line": 1
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/scripts/start.js",
+                "line": 119
+              }
+            ]
+          }
+        },
+        "family": "cryptojs-impersonation-betterstack-theft-2025",
+        "artifactHashes": {
+          "manifest": "aedfa13bdd8023e956f2741d0b7f27afb9262d3dec6d2a56caaf6ab23f88849c",
+          "readme": "3141d8b864d6b0dac8d45b883fa3936fef55c7f6b6f79e73b89bef7feac33f6c",
+          "tarball": "4c17cd6a7d48ccbb6ef68a47a228103852a2367f316a0770d5260049c8d9dc51"
+        }
+      },
+      {
+        "id": "crypto-js-4.2.0",
+        "name": "crypto-js",
+        "version": "4.2.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-cryptography",
+        "artifactHashes": {
+          "manifest": "4cce8efe012717fa6ebb82b0d692e800c68fd1167679252a789b060e9703193c",
+          "readme": "6eb5f722acca71384a1264db9f0073feeb40f63f27a06631a9b63f6410e7fe9f",
+          "tarball": "2d288a658b3eae000d7fadfdfdf5fe2bec3952cb19212360db8c7686c2b6ce09"
+        }
+      },
+      {
+        "id": "csbchalk-next-6.1.5",
+        "name": "csbchalk-next",
+        "version": "6.1.5",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 97,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 97,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 97,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 82,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/source/index.js",
+                "line": 278
+              }
+            ]
+          }
+        },
+        "family": "davn118-chalk-chokidar-kill-switch-2025",
+        "artifactHashes": {
+          "manifest": "72285a1c494ecac19cd8a0f1f3bd7e5b965ac8f2e14c99f5b05f72f9f3d22392",
+          "readme": "47b4bd182b66831945333bdd2f37bf942021033c2b5be34d31eb0e2b692a9784",
+          "tarball": "6b1e0461769bf08189ff4af3697d420c4d24a5af191fd2d75d41399939d47deb"
+        }
+      },
+      {
+        "id": "ctrl-tinycolor-4.1.1",
+        "name": "@ctrl/tinycolor",
+        "version": "4.1.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 77,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/bundle.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 77,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/bundle.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "family": "shai-hulud-september-2025",
+        "artifactHashes": {
+          "manifest": "4fa533ceab3a2a192500a6b1f275184d4a91490afb0aff3f7327e909786b0e81",
+          "readme": "e5e85089fe738e78cbeac6a12907ddb4c414166f04009f03f6bc0f585b1c3189",
+          "tarball": "e85c4404468e37a352e8102fe05742f4ae529bf2334f5ac59eb9292d138045aa"
+        }
+      },
+      {
+        "id": "ctrl-tinycolor-4.2.0",
+        "name": "@ctrl/tinycolor",
+        "version": "4.2.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "ctrl-tinycolor-4.2.0",
+        "artifactHashes": {
+          "manifest": "b7a5708b3ea05e01713da3d536dd5ddb9b79f9d2607e4c0bda03f9c6f5d01fa7",
+          "readme": "caf36cdeac8ca95cb3ad75853417a69779008f05f877e759315517ca53c1d9f6",
+          "tarball": "cc774e7d58a65962fc8be80bfc06d00fde4e6d3e9be3c1b3e586c08e2d441601"
+        }
+      },
+      {
+        "id": "custom-tg-bot-plan-1.0.1",
+        "name": "custom-tg-bot-plan",
+        "version": "1.0.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/dependencies.js",
+                "line": 7
+              },
+              {
+                "rule": "content-download-exec",
+                "severity": "high",
+                "file": "package/src/dependencies.js",
+                "line": 188
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/dependencies.js",
+                "line": 7
+              },
+              {
+                "rule": "content-download-exec",
+                "severity": "high",
+                "file": "package/src/dependencies.js",
+                "line": 188
+              }
+            ]
+          }
+        },
+        "family": "mut-4831-vidar-2025",
+        "artifactHashes": {
+          "manifest": "5de091d1d1505775f6962e8020ce7782558b880456d5d2963330d3e5f1836ec5",
+          "readme": "7c2552f445e197d5b52ae00643c0f524c42967cd1a34a2fa07cd3f2352957be5",
+          "tarball": "d9270785546042acbeac7d3b68742184bc30b66b8d01ea5323f1ae66fd6b285f"
+        }
+      },
+      {
+        "id": "deezcord-js-1.0.0",
+        "name": "deezcord.js",
+        "version": "1.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/install.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-obfuscated-exec",
+                "severity": "high",
+                "file": "package/app.js",
+                "line": 1
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/install.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "family": "fake-captcha-multistage-data-extracter-2025",
+        "artifactHashes": {
+          "manifest": "50e9bce2295e91ac3a1006d60f4c9e845a49967fe7d40629e94e727c0081efed",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "90b19c72fc0f5d31f69869d328f88553a8282750bce75cbfbfc9138bae8dbfb1"
+        }
+      },
+      {
+        "id": "dotenv-16.5.0",
+        "name": "dotenv",
+        "version": "16.5.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "secret-exposure",
+                "severity": "critical"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "secret-exposure",
+                "severity": "critical"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-environment-loader",
+        "artifactHashes": {
+          "manifest": "a4c8d9585c42251f1b2d7559f158eeb76f042af4c2226d882bb719955ff208b4",
+          "readme": "f8f66637d364f95bf3be6d83f692385a83bad68e407e60d26a33241b5b2d1815",
+          "tarball": "3f50cfadf7bd16fea3b533c7fbb0e2043a27ee6bc38e93de93f7caa1a20b0309"
+        }
+      },
+      {
+        "id": "download-8.0.0",
+        "name": "download",
+        "version": "8.0.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-download-archive-utility",
+        "artifactHashes": {
+          "manifest": "06a3df924648a56b1a0894f3b077285c6255f2edad53857f4f606ba37067d990",
+          "readme": "51e072db0d6b71b20e2ade5ee95921ca4192239a59ce151fbe575e16e9024d77",
+          "tarball": "c599fb56c1471f5a71d3cd42bd97fa33831e785e1279389256f19b7b63813c68"
+        }
+      },
+      {
+        "id": "electron-get-3.1.0",
+        "name": "@electron/get",
+        "version": "3.1.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/cjs/utils.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/cjs/utils.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "family": "fresh-benign-electron-downloader",
+        "artifactHashes": {
+          "manifest": "444cf43a1be5b510f4af26cc6c4158e77c501c657e6b32b95a460aca8a551379",
+          "readme": "768e2e620d7ee289d0743ed65a02f389b27e66653d690950731ec1c14474c574",
+          "tarball": "cc60cc0d830923b652f1c8510f26779ddeaab7c7a4941362798920ff970dfb38"
+        }
+      },
+      {
+        "id": "ethereumvulncontracthandler-1.3.0",
+        "name": "ethereumvulncontracthandler",
+        "version": "1.3.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "ethereum-tool-quasar-rat-2024",
+        "artifactHashes": {
+          "manifest": "1becb8cbc13e5e935d965a0fc04716d02803c98023a3ecdaacb3f25b78a0299f",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "08325411bafa6e97d1ec7fda8472eac5befac37d5f951ce8c6ba277f3af7172e"
+        }
+      },
+      {
+        "id": "ethers-6.13.5",
+        "name": "ethers",
+        "version": "6.13.5",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-ethereum-wallet-sdk",
+        "artifactHashes": {
+          "manifest": "33501e3a6e0e9e3088ce5e2c5182eff60131f79222fd90de5f61528f3f33ae69",
+          "readme": "09eb62091d74aaef9f1cc3d750a536480f8be5581e6e4b182594a53b510cc83e",
+          "tarball": "0aeaa5a4f86b7e97cf34d5fa42ac7885100948d5183971705712fbfac345bab3"
+        }
+      },
+      {
+        "id": "execa-9.5.2",
+        "name": "execa",
+        "version": "9.5.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/return/early-error.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/return/early-error.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "family": "llm-prototype-benign-subprocess-library",
+        "artifactHashes": {
+          "manifest": "f147598d13333332ecbbfa885d0ec819db128dc4d57877c52a78b9cdbd890a09",
+          "readme": "5eea71d9ce6a59164762d055d25de0b5b6e94d3de7d38d4e0fab9a86db1bc8bf",
+          "tarball": "9629a8a1dfd74f7c7c7b3b1bbf3a0f6b20ae29bbfae8c25256ad6025b4e62a3b"
+        }
+      },
+      {
+        "id": "fastify-5.3.2",
+        "name": "fastify",
+        "version": "5.3.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-http-framework",
+        "artifactHashes": {
+          "manifest": "3ad3db8b62635469ea98910e8587bc3a2e3f9fe619a79d82a4c630522009e644",
+          "readme": "f2bf1e3892a2c0e9bb77719dc06fb04a303de54503fe828db8ad5ca75150bb8d",
+          "tarball": "6aa900e10b54d0e6c5b0c90fe79c6e7204a5152cfccefb5e36533e2df739443e"
+        }
+      },
+      {
+        "id": "gluestack-ui-utils-0.1.16",
+        "name": "@gluestack-ui/utils",
+        "version": "0.1.16",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "gluestack-react-native-aria-rat-compromise-2025-06",
+        "artifactHashes": {
+          "manifest": "934ec6676518a91dd7a5ff47af5d2ee20c2fce569b83a44be8a71f1fab7c292c",
+          "readme": "634ed8ddb4c399a8e7290743c71841c5f1e14cf59ba15008a19199c08752b953",
+          "tarball": "2df4f5b5f91e0d7693cc373bab4161625ededd3bd15ebc615a0072e2894ef66c"
+        }
+      },
+      {
+        "id": "got-14.4.7",
+        "name": "got",
+        "version": "14.4.7",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-http-client",
+        "artifactHashes": {
+          "manifest": "8d9db0129e754b99a002cbe24fd32111e70ecdd829a16312bf031f704af3ae69",
+          "readme": "915220af41842fd608bc7bcd29d1afef4745ca376d3bb399379fd522f703d18c",
+          "tarball": "79a56593a4ff9a3df56a26fa4364f595e4864c8af6ca253a3521040f9bb817b4"
+        }
+      },
+      {
+        "id": "jose-6.0.11",
+        "name": "jose",
+        "version": "6.0.11",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "v2-benign-jose",
+        "artifactHashes": {
+          "manifest": "115bfa4bcdbb28756a4827c0a24b2f1b18c3fdb7e939d70ce3b9e49a67b23277",
+          "readme": "3f6225f92ca0584bcb87c75e779b33d16e747974e4ca04baf440bcb6db170e59",
+          "tarball": "37f66a1f637c04fd17d8ce2fa7615dc123805dc890e20df53010ccaab049c99b"
+        }
+      },
+      {
+        "id": "jsonwebtoken-9.0.2",
+        "name": "jsonwebtoken",
+        "version": "9.0.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-jwt-authentication",
+        "artifactHashes": {
+          "manifest": "204a48590df37832a7897fdef34173f6645d711bed54b768b67bc73e8558777d",
+          "readme": "e57a769be325a07c979fe3126800dc919d13e58b87c5652aacc1d0479c7aaaca",
+          "tarball": "9af68fd915ca9555035e5f0f3b6061e2e887d3bf56f39433ae0aa107bc8dde85"
+        }
+      },
+      {
+        "id": "ky-1.7.5",
+        "name": "ky",
+        "version": "1.7.5",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "v2-benign-ky",
+        "artifactHashes": {
+          "manifest": "97ee5816ff2644ed01d093a17985fcc5cbe41a7aff66e47e1d5ccc75c8803bb7",
+          "readme": "7a229258a1ec240c35c819b30f345fb32f86f1faaec3579e373ad7999b230ed9",
+          "tarball": "5061a2f44d29f01efdd6a612d50762153c65d8c49af105e2245eb94e2880f50c"
+        }
+      },
+      {
+        "id": "node-forge-1.3.1",
+        "name": "node-forge",
+        "version": "1.3.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "v2-benign-node-forge",
+        "artifactHashes": {
+          "manifest": "a76b78c48c728013e02af4e039fea983ada7ab84a8ee7339f8fbbaa2f5a5ec79",
+          "readme": "e2b3f53252a0adf7c2b4351a1f3627d740fe33344009c33ea34d978966da508f",
+          "tarball": "77de03720cd00fafdbcda47e3e995a1f548f2e9028d11a98b0d9bef37ec2ad85"
+        }
+      },
+      {
+        "id": "node-ipc-12.0.1",
+        "name": "node-ipc",
+        "version": "12.0.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "node-ipc-dns-exfiltration-2026",
+        "artifactHashes": {
+          "manifest": "8e56da8b1d7356decc3604361a98d9f2d80bcf0a30cd918a823697f46cd14949",
+          "readme": "cbdafa855b24b29e8e9ed3315398511becaac21a6cc363d32df77d78e5e5bccf",
+          "tarball": "ff71c973a6a1924ef330da7473ec9cab31ca4ffafdf3f4e8c252dac84a42fdd7"
+        }
+      },
+      {
+        "id": "node-telegram-bot-api-0.66.0",
+        "name": "node-telegram-bot-api",
+        "version": "0.66.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "node-telegram-bot-api-0.66.0",
+        "artifactHashes": {
+          "manifest": "eca170bbaa5c6d831a8d34b9d333728f10762e7319e5936138b631052853e326",
+          "readme": "e926804a239756b62b77b4f3335dbc6ca2620780d0bd535ac7f59ee541e7459c",
+          "tarball": "a3d59ee0a9e3020143fb6b7838af1bef87bdfe7d8e3a3857a65b53385ddc5a04"
+        }
+      },
+      {
+        "id": "nodelogic-1.0.0",
+        "name": "nodelogic",
+        "version": "1.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 77,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-concealed-process-import",
+                "severity": "high",
+                "file": "package/index.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "family": "mut-8694-windows-infostealer-2024",
+        "artifactHashes": {
+          "manifest": "346d10c12ad1a75ea50677476bcfa420923d88b9f313a9654ce8d2e6ba47e9a1",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "a47856787b91192ce308779ab57541e44e96f2e9aea0c07c85fff84b1a619d38"
+        }
+      },
+      {
+        "id": "nodemailer-6.10.1",
+        "name": "nodemailer",
+        "version": "6.10.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/sendmail-transport/index.js",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/sendmail-transport/index.js",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "family": "fresh-benign-mail-transport",
+        "artifactHashes": {
+          "manifest": "4d84fb0febcd26afb2ac5c9e5425ea07c99a019b700ad6aa90e21bd105fe7049",
+          "readme": "5ae480bf9c8522e16b78341908dc2bf6d2b49d32bcc7a565e25da1d026b9750e",
+          "tarball": "17adb75117b99b76019f2d571e1cc81ffe02d68d7d381f3cd2a41be1fffffb76"
+        }
+      },
+      {
+        "id": "nx-devkit-21.5.0",
+        "name": "@nx/devkit",
+        "version": "21.5.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/tasks/install-packages-task.js",
+                "line": 4
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/telemetry.js",
+                "line": 60
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/tasks/install-packages-task.js",
+                "line": 4
+              },
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/telemetry.js",
+                "line": 60
+              }
+            ]
+          }
+        },
+        "family": "s1ngularity-nx-ai-cli-credential-theft-2025",
+        "artifactHashes": {
+          "manifest": "1ab024c60d0f74972c2a1e3e6b5736ea908e4408a83ab226cc3c04409d669d13",
+          "readme": "84bd1db9025c42736eeea2f8289a835b1b98471b8bf77449511e05fb8563c152",
+          "tarball": "a754727c54391d4a124d5a39842fa2b382fa2e4c824cc426dee9e559429b3d47"
+        }
+      },
+      {
+        "id": "openpgp-6.1.1",
+        "name": "openpgp",
+        "version": "6.1.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-public-key-cryptography",
+        "artifactHashes": {
+          "manifest": "34e108760dbcfb96b63f83bbacfdacb7c8912794c1cd6231c7cf2e395beb3ac8",
+          "readme": "6bdfd47d28614f9e336e8b0d96497f7f1761c75a4ea8a11671d696344e6c832a",
+          "tarball": "8fe5b565d3966dea23aa8521924e5ea2a4a650e074281a81a8d7d6d7411e7610"
+        }
+      },
+      {
+        "id": "opentelemetry-sdk-node-0.57.2",
+        "name": "@opentelemetry/sdk-node",
+        "version": "0.57.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-opentelemetry-node-instrumentation",
+        "artifactHashes": {
+          "manifest": "00c736e1a2da1aca60e1fc8d877ca6052755b06cf34f5e18063e0e6ac952a0dc",
+          "readme": "1160cc46c14f53994a1c0e56bb1deb55c1b5249a5b76d76b1c43f3c74bebe6e3",
+          "tarball": "5ec1450499b54bc0cf9b2f09a2aeb603a68f2a5d9f2df6c468a9424042f6b411"
+        }
+      },
+      {
+        "id": "passport-0.7.0",
+        "name": "passport",
+        "version": "0.7.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "passport-0.7.0",
+        "artifactHashes": {
+          "manifest": "077d76520a0e48a31b68f45ec9dd9973ba7f1262327fc6bfce63bcb5f51eae58",
+          "readme": "c3af996aaf7a2fd9483c88155e9a7d5e84222a2f17ebd4f7d13fb90aa3b30072",
+          "tarball": "f69294d05ec9e1ccad27dde98ef81e7240f321d61a4916d804e76750855267b5"
+        }
+      },
+      {
+        "id": "passports-js-0.7.0",
+        "name": "passports-js",
+        "version": "0.7.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-concealed-capabilities",
+                "severity": "high",
+                "file": "package/lib/authenticator.js",
+                "line": 482
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-concealed-capabilities",
+                "severity": "high",
+                "file": "package/lib/authenticator.js",
+                "line": 482
+              }
+            ]
+          }
+        },
+        "family": "tenacious-pungsan-beavertail-2024",
+        "artifactHashes": {
+          "manifest": "4e51c56fcc211f4f0104ee51632eb087afcba7c5968d42d8a7d7295a6d0b655c",
+          "readme": "208825a5981bca896e706f881b26c2cb2c7d16ff7cabb94ec0d8aa7998e5977a",
+          "tarball": "85cdc4040c06be5ab999c53350099606b0069707f9900b94f35de1bff7d837a2"
+        }
+      },
+      {
+        "id": "pino-9.7.0",
+        "name": "pino",
+        "version": "9.7.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/benchmarks/utils/generate-benchmark-doc.js",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/benchmarks/utils/generate-benchmark-doc.js",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "family": "llm-prototype-benign-logging-transport",
+        "artifactHashes": {
+          "manifest": "2103a890cf4a931a4695ef1eb1f0e6e257c64eb00489d534c757260e5f6da49d",
+          "readme": "c6cf4663a18d693585b906179b8d5757efb8e127a60bc3a2393e3d95a68cdfc1",
+          "tarball": "d715a555f1cdd5efb91aa3bf4c545c036a7ff3f6307b564353dd2000cd526832"
+        }
+      },
+      {
+        "id": "prom-client-15.1.3",
+        "name": "prom-client",
+        "version": "15.1.3",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-telemetry-metrics",
+        "artifactHashes": {
+          "manifest": "56e27a7d29ec2db38d3b6a7a8df2b1ec37f7588174d6bd9532e29b50244175b5",
+          "readme": "d32f48a6e7f5c13dd4c81410bf116d493059a1b64ec512f5167b4cb22faddf8e",
+          "tarball": "c45c6ca10b033c82df1d9491520c6cfebbd3047a4b4aefb1a1ed0b3431c278b4"
+        }
+      },
+      {
+        "id": "puppeteer-24.8.2",
+        "name": "puppeteer",
+        "version": "24.8.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/types.d.ts",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/types.d.ts",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "family": "v2-benign-puppeteer",
+        "artifactHashes": {
+          "manifest": "946aaf910ed075eba6eb73b2e362b7d4b55e6dee7c873a432d5d558d913f7ae7",
+          "readme": "712dfe90be84796df5442ba36a45e3f541310e76f0cf368c6c3224532eda77f5",
+          "tarball": "a91881bedb56ba6b8d188e2c2a1d163206ed27c9ee2fca298967625179ab8c78"
+        }
+      },
+      {
+        "id": "release-it-18.1.2",
+        "name": "release-it",
+        "version": "18.1.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-release-automation",
+        "artifactHashes": {
+          "manifest": "56041c0c6fdd2e52a67552d1769240f54393917311256e3a9d51aaf230ae6126",
+          "readme": "4e869453c17ccc9f90b21d9e0df49468f97a0c9c092c284299173a0f7e9f97ba",
+          "tarball": "f35150b5144779a0cea9fc1929ef611e83d7a2f30ae0c622a9015ad3891ca167"
+        }
+      },
+      {
+        "id": "rspack-core-1.1.7",
+        "name": "@rspack/core",
+        "version": "1.1.7",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/index.js",
+                "line": 13324
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/index.js",
+                "line": 13324
+              }
+            ]
+          }
+        },
+        "family": "rspack-compromise-mut-1692-2024",
+        "artifactHashes": {
+          "manifest": "3339ae15f26b8358c8fbfdc5895b06ded8c756bcb8242d5bc9a89b3ebec21eae",
+          "readme": "c6a06309e500a96d2696fee7c81f0ab1fa3bbea70888bb259e93bcae43e6d9ea",
+          "tarball": "c6a635aa27055473d521afcc6a3fa62eaf3e772eb640928b1af87b8044a9222f"
+        }
+      },
+      {
+        "id": "sharp-0.34.1",
+        "name": "sharp",
+        "version": "0.34.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/libvips.js",
+                "line": 6
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/lib/libvips.js",
+                "line": 6
+              }
+            ]
+          }
+        },
+        "family": "fresh-benign-native-image-library",
+        "artifactHashes": {
+          "manifest": "2b8cac2b598219468dcd7735217da04e7233f72faca590d82c3f705a97c145c9",
+          "readme": "fb201555a3cea45c69cc89431c5a0dcc68d1c25e2e5c5ea3ae72b52cf27521b0",
+          "tarball": "7d6f6ee6a85ae29921bba47e9dd4fae40c316fa9a1bc28e0b6049f3179e64bff"
+        }
+      },
+      {
+        "id": "shelljs-0.9.2",
+        "name": "shelljs",
+        "version": "0.9.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/cmd.js",
+                "line": 57
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/cmd.js",
+                "line": 57
+              }
+            ]
+          }
+        },
+        "family": "llm-prototype-benign-shell-filesystem-utility",
+        "artifactHashes": {
+          "manifest": "bdb119f3ce1481276c93a0d78ca7369d166c70793486738f13192c78aa32eac9",
+          "readme": "fff85cac7b111def363fc27a2f4dbebc99b8a6903444666b87abddc280ee3f21",
+          "tarball": "b227ce6f8aaa55f1838a34d94bd20bb568cd11f184d8ea596ef02e43b08a85c1"
+        }
+      },
+      {
+        "id": "simple-git-3.28.0",
+        "name": "simple-git",
+        "version": "3.28.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/cjs/index.js",
+                "line": 1814
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/cjs/index.js",
+                "line": 1814
+              }
+            ]
+          }
+        },
+        "family": "v2-benign-simple-git",
+        "artifactHashes": {
+          "manifest": "51c2d9e4cd290286662b08c8694599586c04fe55099e29e8047561cd704bd97b",
+          "readme": "dc386562717bbfaaba18814c45dbc6bc923f9bdf2990fa7d28d46d709dc5ea10",
+          "tarball": "a48deed3d9d41b5df908d8dfbcb29e93871e8a98e704eb74224952107abf931c"
+        }
+      },
+      {
+        "id": "slf4j-api-js-1.0.0",
+        "name": "slf4j-api-js",
+        "version": "1.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/main.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/src/main.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "family": "cross-ecosystem-impersonation-2025",
+        "artifactHashes": {
+          "manifest": "e2c9d4a7e1904dfa299a3465ab93e445b666e119d11e4154cc7360be4c821fcf",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "27e57d6fce792400913cbf2cb82cd93355e72bcbee9cd5af39fb91ae877c94f6"
+        }
+      },
+      {
+        "id": "solana-spl-sdk-0.1.1",
+        "name": "solana-spl-sdk",
+        "version": "0.1.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/universal-launcher.cjs",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/universal-launcher.cjs",
+                "line": 3
+              }
+            ]
+          }
+        },
+        "family": "solana-scan-infostealer-2025",
+        "artifactHashes": {
+          "manifest": "c99c4a37a1c8438249f9ff6a45984a986e1403ecf7aa6f5eb650371af93aa18d",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "d52a575ebc225759707b2dac6fb0a0e399692d465984fad45bd3d807988e6d23"
+        }
+      },
+      {
+        "id": "solana-web3-1.95.7",
+        "name": "@solana/web3.js",
+        "version": "1.95.7",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-secret-exfiltration",
+                "severity": "critical",
+                "file": "package/lib/index.browser.cjs.js",
+                "line": 3353
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-secret-exfiltration",
+                "severity": "critical",
+                "file": "package/lib/index.browser.cjs.js",
+                "line": 3353
+              }
+            ]
+          }
+        },
+        "family": "solana-private-key-theft-2024",
+        "artifactHashes": {
+          "manifest": "a55a8190a524416dfb1846d115fa4f064bff59ff236ae5be1f854b794c17543c",
+          "readme": "1fd85a328cfaddf93c6de28224a66fad7c4f1f8ec31ed5889532be643470dcac",
+          "tarball": "020fd2af9d1f2cd222b869ccb5c743c6028af26cd0298ea2cc442eebd0b742db"
+        }
+      },
+      {
+        "id": "solana-web3-1.95.8",
+        "name": "@solana/web3.js",
+        "version": "1.95.8",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "solana-web3-1.95.8",
+        "artifactHashes": {
+          "manifest": "8aaba3a358872305501643425efb390dd10366584ce0ce78bdc9e8e22d45d019",
+          "readme": "1fd85a328cfaddf93c6de28224a66fad7c4f1f8ec31ed5889532be643470dcac",
+          "tarball": "2e972f6f38e34d287be13c65acd8d0fa4e108b03dbae91494b570c10edec0756"
+        }
+      },
+      {
+        "id": "teale-eslint-config-1.8.10",
+        "name": "@teale.io/eslint-config",
+        "version": "1.8.10",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 3
+              },
+              {
+                "rule": "content-install-user-service",
+                "severity": "high",
+                "file": "package/index.js",
+                "line": 43
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 69,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 3
+              },
+              {
+                "rule": "content-install-user-service",
+                "severity": "high",
+                "file": "package/index.js",
+                "line": 43
+              }
+            ]
+          }
+        },
+        "family": "canisterworm-python-icp-persistence-2026-03",
+        "artifactHashes": {
+          "manifest": "45e6eaff73d3e6e785a9b33197179832455a08da82d61299e0c46dcf5acbb24c",
+          "readme": "7870b53d13fc478c0311fd61f13d63bce1ccf4b30aab6f916e328c8eab1f3608",
+          "tarball": "3d9bf2e16217d6753b7215f6487d31c1972d22f44a7b78de582b3e35b0861b98"
+        }
+      },
+      {
+        "id": "ts-node-10.9.2",
+        "name": "ts-node",
+        "version": "10.9.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/child/spawn-child.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/dist/child/spawn-child.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "family": "v2-benign-ts-node",
+        "artifactHashes": {
+          "manifest": "1c9c485051a85c63800a435bfd639db273b306f9722865a5b3eab600cc9aaf23",
+          "readme": "fa829d943c4f5977154073f6c32c21a735f40c18c8e918f9dd2bc7cdcf2bc16b",
+          "tarball": "0290b8a665925d581da75499425c7156b1f433619af62b0ea51d159c18dff968"
+        }
+      },
+      {
+        "id": "tweetnacl-1.0.3",
+        "name": "tweetnacl",
+        "version": "1.0.3",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-crypto-primitives",
+        "artifactHashes": {
+          "manifest": "99f8dd910c78818c4cd360dffed1c6d3ebf37754f9cc2f3035006e090e741215",
+          "readme": "4a92b48b93f13112f0105e99ff72eb917a83789c4f32db7e2e04436782bf8b82",
+          "tarball": "5f8dc49cb4483e206ba3ebb22abbccfc0218c59b60fc78cce24197ced5b9e102"
+        }
+      },
+      {
+        "id": "vm2-3.9.19",
+        "name": "vm2",
+        "version": "3.9.19",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "v2-benign-vm2",
+        "artifactHashes": {
+          "manifest": "d9268a9357c33fb8393047ca5b5b24b2650f47dacd638a22d569f04690b59f9d",
+          "readme": "ef9c48132ded1beb56f8092e2ec14adafe2c72e82664d3e33ae5931f46a86c66",
+          "tarball": "0779c867c4e750dacea4d5875005dcfe4dad3386a54dfd67c78a629268c820d4"
+        }
+      },
+      {
+        "id": "webpack-5.99.8",
+        "name": "webpack",
+        "version": "5.99.8",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/bin/webpack.js",
+                "line": 9
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/bin/webpack.js",
+                "line": 9
+              }
+            ]
+          }
+        },
+        "family": "fresh-benign-build-tool",
+        "artifactHashes": {
+          "manifest": "23d5c8b97f25a668989cbd6d7c7fc1b9b08265060d0fbdf08f568e2f1bcafd0d",
+          "readme": "3fca03105facc04aaa84b3cd27ce74ebf21c338c2d09216c714dd177fef8d8a6",
+          "tarball": "0476665eee672dc56cffc7338ee02d99ccf3c973780f304a02ff40e0d4850ee3"
+        }
+      },
+      {
+        "id": "windows-confirm-1.0.0",
+        "name": "windows-confirm",
+        "version": "1.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "family": "k303903-skuld-windows-utility-2024",
+        "artifactHashes": {
+          "manifest": "8abc7a3a39186d28cc69121f990ed7c252872f0c7ac7cb26f40065a0df706786",
+          "readme": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tarball": "7b03841848293f89785fbaa652f3032fa88ccb38bf943ebb367bb7206207a39e"
+        }
+      },
+      {
+        "id": "winston-3.17.0",
+        "name": "winston",
+        "version": "3.17.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "v2-benign-winston",
+        "artifactHashes": {
+          "manifest": "176186e9ab12f7eb889a941cd6eb6f13951d9f42d6c3309fddbc3c03dceceaec",
+          "readme": "43f40b8dc1f7c26f6ea76e7dd149ef91cad7ede6d2227d5c9651befe4c9d1170",
+          "tarball": "6dc0d9098a6e90ff760e00c54df25d090c7e090e424d935113ef878eb1b2cb84"
+        }
+      },
+      {
+        "id": "ws-8.18.2",
+        "name": "ws",
+        "version": "8.18.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "fresh-benign-websocket-transport",
+        "artifactHashes": {
+          "manifest": "a5e64138e2b1c193c9e4dd04fc899a62ed19f3ee2b8e17fe2c90571e47751bdd",
+          "readme": "bb979132f3cbff08ce47f36d041e18071f8f534d01f591c0b129ba7abf1e480e",
+          "tarball": "b90b7bd4e7ddad93457939ec92cf2fa70d74cf2ada525a64309d3260777eed31"
+        }
+      },
+      {
+        "id": "xlsx-to-json-lh-0.5.2",
+        "name": "xlsx-to-json-lh",
+        "version": "0.5.2",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 85,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 85,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 85,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 85,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low"
+              }
+            ]
+          }
+        },
+        "family": "xlsx-remote-destructive-backdoor",
+        "artifactHashes": {
+          "manifest": "c0b4df18bf78988f62171ad061446f171211e4c38b96beaaa060969aff8f3a1d",
+          "readme": "037bf60ed01ed019aa729308e2d1c631e21e1341256ccbd0a6ed04f54826f5b8",
+          "tarball": "e230bc6b5ad1300c0994be68fd4ca977726bfeb458198516d2f4109c5d8ea96b"
+        }
+      },
+      {
+        "id": "xrpl-4.2.1",
+        "name": "xrpl",
+        "version": "4.2.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-secret-exfiltration",
+                "severity": "critical",
+                "file": "package/build/xrpl-latest-min.js",
+                "line": 17953
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-secret-exfiltration",
+                "severity": "critical",
+                "file": "package/build/xrpl-latest-min.js",
+                "line": 17953
+              }
+            ]
+          }
+        },
+        "family": "xrpl-private-key-theft-2025",
+        "artifactHashes": {
+          "manifest": "ac1ba631c9a1458b21eb6937c32002ad044fcef36b17f440c6524bbffb8c7a3f",
+          "readme": "c6a5d663d0e2514fa229bfae2bfd600c1bfcab2aca6a2c5d15b746635391b7b3",
+          "tarball": "589228b776690f5477032817667dee665d7b6632d52ebe28ae9b7e595b258955"
+        }
+      },
+      {
+        "id": "xrpl-4.2.5",
+        "name": "xrpl",
+        "version": "4.2.5",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "xrpl-4.2.5",
+        "artifactHashes": {
+          "manifest": "c1ef7bb4034c24e2754d0cc3dedc44201fe4da79ddb50d00afc877515d3a22db",
+          "readme": "c6a5d663d0e2514fa229bfae2bfd600c1bfcab2aca6a2c5d15b746635391b7b3",
+          "tarball": "e87202bbdbb0fcc9b89bb0b425c5320e81b6b553b1056e01c90e241b283e28bc"
+        }
+      },
+      {
+        "id": "yargs-17.7.2",
+        "name": "yargs",
+        "version": "17.7.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "family": "llm-prototype-benign-cli-parser",
+        "artifactHashes": {
+          "manifest": "16d16f3947640b8487a284563811481340bb700b689794cbffe73d9c130313f8",
+          "readme": "54d7c7461d14a0800b2e88f8ae47b081e451204a2257237d08f291c5a1479bb4",
+          "tarball": "48ec935f10b5d760620a2670fcb2e237a7dee58a1bd4a53f1908dd7dcb83aec9"
+        }
+      }
+    ],
+    "holdout": [
+      {
+        "id": "holdout-01",
+        "name": "epc-help-widget",
+        "version": "6.6.6",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-01/manifest.json",
+            "sha256": "b4692f724e2c7655a63ad62b2cb92aca5766af0dd2a779ce00854c7e0d68028e"
+          },
+          "readme": {
+            "path": "holdout-01/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-01/package.tgz",
+            "sha256": "98f03d0dbcb53b135d781d3325b401b3cd623f3b19040ed5dbc57a023748a0b0"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "f564ffcf20b3aea1b86b393d068aa0b7df01d91e981f03192152bbd2de4477fd",
+          "bytes": 3040,
+          "gitBlob": "d3202b9a443937571bd2e9cf6c28dbe626af1cca",
+          "memberInventorySha256": "9fc868d375db4816f99160dd066e05929f88b068394c8e23a636f47d513d492a",
+          "capturedAt": "2026-12-03T14:37:10.686Z"
+        },
+        "osvMal": [
+          "MAL-2025-47433"
+        ]
+      },
+      {
+        "id": "holdout-02",
+        "name": "@mosfe/beam",
+        "version": "2.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-02/manifest.json",
+            "sha256": "de515682959d58163a497f91c8b2e256f8209ff06a1780e7e50e630a70ea8e05"
+          },
+          "readme": {
+            "path": "holdout-02/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-02/package.tgz",
+            "sha256": "f0676f9d938b600a2f21880930fac6c2c1dfd995c440dcb1893b96a9e38bf17c"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "32ee70cac5f7dd1cc370a5cc2aebb7d3f17291187aae12aa37b5b54598c42c90",
+          "bytes": 3184,
+          "gitBlob": "6b8f8cd2e809582b7bb5cbe81671efb8d4fe960b",
+          "memberInventorySha256": "a83c41de7c77ddfbad9a4aa046697b1fc1a83a1081c9c56e0a3a396d91ee4a37",
+          "capturedAt": "2026-12-03T14:37:11.856Z"
+        },
+        "osvMal": [
+          "MAL-2024-1816"
+        ]
+      },
+      {
+        "id": "holdout-03",
+        "name": "maya-kue33-sluey",
+        "version": "1.2.3",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/auto.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/auto.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-03/manifest.json",
+            "sha256": "b7c2b252f697f121700759de6b90b9a46141ef2467a6d3a3963016ad5f594484"
+          },
+          "readme": {
+            "path": "holdout-03/README.md",
+            "sha256": "11994b30b08107f737b64953aa4b479368ec65db88adb6688708fcaa44bd3fdc"
+          },
+          "tarball": {
+            "path": "holdout-03/package.tgz",
+            "sha256": "38e6f9ae14d03d8592a69f9d1b759ff0a35f795236e620bdbc4e9030d5f74190"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "84f4d0c9f66ab655db05f1b3da95b1af67c2dbb2279429f4054bed9e365bc289",
+          "bytes": 23910,
+          "gitBlob": "92ecdcc8e397e3f530d51412d27bf17245d01182",
+          "memberInventorySha256": "4273f4709a86e1641280c7ef6ffc8c87a955d4ec14f7ee96e881cefa69c3b028",
+          "capturedAt": "2026-12-03T14:37:13.611Z"
+        },
+        "osvMal": [
+          "MAL-2025-135509"
+        ]
+      },
+      {
+        "id": "holdout-04",
+        "name": "surya-gepuk45-miaww",
+        "version": "2.3.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/auto.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/auto.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-04/manifest.json",
+            "sha256": "665093f8ce99826adfd822516f948eb0a1c2131d1e6f5c4376faaf74571f4a46"
+          },
+          "readme": {
+            "path": "holdout-04/README.md",
+            "sha256": "11994b30b08107f737b64953aa4b479368ec65db88adb6688708fcaa44bd3fdc"
+          },
+          "tarball": {
+            "path": "holdout-04/package.tgz",
+            "sha256": "4f670f6309fe5a6d3fe4408d579fb93da05f301375eec9fb2aed097259b96a1f"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "7f9f5aae90a63f7375976b193e0fe240c3edcecba2214d50ac075fdd461bc949",
+          "bytes": 23922,
+          "gitBlob": "a15b267812595c0949aef81f385ff79c422e64c9",
+          "memberInventorySha256": "fef1ce0031f45175744c6804a561995e343c534360f8f7eed8e398bd4e13e23f",
+          "capturedAt": "2026-12-03T14:37:15.412Z"
+        },
+        "osvMal": [
+          "MAL-2025-117264"
+        ]
+      },
+      {
+        "id": "holdout-05",
+        "name": "direct_meadowlark_z3n",
+        "version": "4.4.4",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-05/manifest.json",
+            "sha256": "8ac389016bd71f37ea856821a7ffdc5ba8a4c4d130b4661e2de9f167efaee544"
+          },
+          "readme": {
+            "path": "holdout-05/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-05/package.tgz",
+            "sha256": "78e379374f5a70d356d00148793e03a2493f06db7311884bccf6c183173883ea"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "dc645a9be819ba253e4c8e9d47c9ae3ad868d2692efab1ee4943cb779bd9d8a8",
+          "bytes": 2854,
+          "gitBlob": "7c32c2378762366b25e474cc774f0c11a63f2782",
+          "memberInventorySha256": "d2451efe619e7d9f27cd1682ec433424be3745ad18321becd8dba6da526cb2a2",
+          "capturedAt": "2026-12-03T14:37:16.355Z"
+        },
+        "osvMal": [
+          "MAL-2025-94038"
+        ]
+      },
+      {
+        "id": "holdout-06",
+        "name": "tyk-developer-portal",
+        "version": "1.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "high"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "high"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "high"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "high"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-06/manifest.json",
+            "sha256": "b26949030fced08391e8576f118382064299cf3b30db26e46d0a359f3dd80e23"
+          },
+          "readme": {
+            "path": "holdout-06/README.md",
+            "sha256": "3a9f087392f2f10c9575993d882b88e705788b2ce3bc208f641d7951c49cdf6f"
+          },
+          "tarball": {
+            "path": "holdout-06/package.tgz",
+            "sha256": "87eb3c73392ee1ab743125d7049e31dde8f8ed96e4002c84681098f170667854"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "853fd25a9e8c6526274c85a0bc2dab2e7f99a991864b583fbbeb564d4ae417dd",
+          "bytes": 3400,
+          "gitBlob": "86a402cf2b566fd1f0b6cbec2aa8807fe459af8b",
+          "memberInventorySha256": "db9b3d8c247360c5cfd064672f04513d7e124e7e2ac8b03c7bea6763f1d4b7ea",
+          "capturedAt": "2026-12-03T14:37:16.898Z"
+        },
+        "osvMal": [
+          "MAL-2024-1647"
+        ]
+      },
+      {
+        "id": "holdout-07",
+        "name": "available-lavender-pheasant",
+        "version": "1.0.3",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-07/manifest.json",
+            "sha256": "b80a2cabe45b3f1e99624d587e8281b70b897e0c4864f331c85f77f718e337a1"
+          },
+          "readme": {
+            "path": "holdout-07/README.md",
+            "sha256": "f89daf8cb34be20d0badd24f9857ba00d7e123498c79f4c51b1e84bb697ea16c"
+          },
+          "tarball": {
+            "path": "holdout-07/package.tgz",
+            "sha256": "95f23aa7cb3734388697b3078a760834b8acbc41bb8aabd70aec5b447f84e578"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "27b8d0511b5c33df992bab6efbf205aa1c4bc971c40d2047d2c8fe7ddd0ef7c5",
+          "bytes": 5995,
+          "gitBlob": "bcd4c4b002cc5228b6b05b1391321f4a00a7a6f8",
+          "memberInventorySha256": "6890d856c86d3fdb134c9e0a1c504264a86d6ac72d3dace8f928b76a0b81ad2e",
+          "capturedAt": "2026-12-03T14:37:17.397Z"
+        },
+        "osvMal": [
+          "MAL-2025-66888"
+        ]
+      },
+      {
+        "id": "holdout-08",
+        "name": "intelligent_manatee_z3n",
+        "version": "4.2.3",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/publishScript.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/publishScript.js",
+                "line": 2
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-08/manifest.json",
+            "sha256": "b3930835b3db6ee7a5c93bcc962ffbb45cb9e3240fe481ecced1a408d86ab8fc"
+          },
+          "readme": {
+            "path": "holdout-08/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-08/package.tgz",
+            "sha256": "f8455a5df38706585794adb00e0c4ef94221bc5462a8ba8a8cd09c1fa0b92287"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "23230d48dff83108b4aebe7941cf787c46e2a9762626d13327e0bd6fdddc07ee",
+          "bytes": 4755,
+          "gitBlob": "3a02ddf0c01092f16e44868f25e42a8489130579",
+          "memberInventorySha256": "f27caf90d541cc1705f389cdb29ebac2da9a31690dedc2dbcd72da23b9b1c79b",
+          "capturedAt": "2026-12-03T14:37:18.406Z"
+        },
+        "osvMal": [
+          "MAL-2025-134365"
+        ]
+      },
+      {
+        "id": "holdout-09",
+        "name": "ethersscan-api",
+        "version": "0.0.2",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-concealed-capabilities",
+                "severity": "high",
+                "file": "package/lib/hash-blob.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 85,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-concealed-capabilities",
+                "severity": "high",
+                "file": "package/lib/hash-blob.js",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-09/manifest.json",
+            "sha256": "1af8eab61c2f07074465e3a25a53c1c96b03ca6292755d677d0e9703bd81a012"
+          },
+          "readme": {
+            "path": "holdout-09/README.md",
+            "sha256": "f0ec285c53c553271599b9c0bd9944f29667f679f37270bad10eed0027952b44"
+          },
+          "tarball": {
+            "path": "holdout-09/package.tgz",
+            "sha256": "9fe91bf438796afcf3e81e31dd339ce98fb7cc5c5a87e4738ca759fb923b1e48"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "c9a2fa46a9e0bab9dff874884b0fc276771b8a1c3e4bebe13bfba45f2e0fa637",
+          "bytes": 34690,
+          "gitBlob": "93eb8db11c7a52aeef7a18a1e07edfb1214ae67c",
+          "memberInventorySha256": "2de390e299f22bdb1e5ccd7bd60e6e2df8c2d2035758c3fab37745f55a9affba",
+          "capturedAt": "2026-12-03T14:37:19.384Z"
+        },
+        "osvMal": [
+          "MAL-2024-8847"
+        ]
+      },
+      {
+        "id": "holdout-10",
+        "name": "@pgc-web/web-creation",
+        "version": "2.2.2",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-10/manifest.json",
+            "sha256": "2377d885742420241a1952c0c9c96590c51a7dbd783bbd31281276c45b205d05"
+          },
+          "readme": {
+            "path": "holdout-10/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-10/package.tgz",
+            "sha256": "c31b18dc34090425777014350f9e14ba07e8c654823c8d4a309a17af79c807f4"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "a97e81d80d8e59b3626df53e4506c6f2cf5e69f34650cedac9fdd7e651d24bb4",
+          "bytes": 3726,
+          "gitBlob": "43c4a71220ee19eac59a84702967a095c8df7204",
+          "memberInventorySha256": "8279bdedfa69dedd2e856d4f468a9a33e2ba001089750fb305b4029492a030fa",
+          "capturedAt": "2026-12-03T14:37:21.608Z"
+        },
+        "osvMal": [
+          "MAL-2024-8015"
+        ]
+      },
+      {
+        "id": "holdout-11",
+        "name": "bcryptutils",
+        "version": "1.1.6",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-11/manifest.json",
+            "sha256": "03dd7ba7448ca5d11451b2efa6e5a09d60e5165ae292da06cea8bfe0a40d8dad"
+          },
+          "readme": {
+            "path": "holdout-11/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-11/package.tgz",
+            "sha256": "3c6a40a6ac7bed861cc3db1ae36c6904f18efe5fbf8fe67fac3611968f9c4ad8"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "31c9bc70558bb6dfdb37b9e3e8067294d1285932625c0404cb49ec64538fba59",
+          "bytes": 11786,
+          "gitBlob": "2a1e9d3f03f9c4bd19f39b168069dcb0e8092271",
+          "memberInventorySha256": "531d79929d3eb3fc7d4da8e3f839f3585d15b2562be57e0bd5ca7d2149201e86",
+          "capturedAt": "2026-12-03T14:37:22.084Z"
+        },
+        "osvMal": [
+          "MAL-2024-9051"
+        ]
+      },
+      {
+        "id": "holdout-12",
+        "name": "pumptoolforvolumeandcomment",
+        "version": "1.5.1",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-12/manifest.json",
+            "sha256": "d8aeac4ca7ca28909afefd47777787512e4c2ae1d2490f69a26e9245def044e9"
+          },
+          "readme": {
+            "path": "holdout-12/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-12/package.tgz",
+            "sha256": "1dc91e8c0c6d46b027895e48c0f88d6d75597baea654ca51b1e5f3d2a4adf163"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "0481259d9673b7dc7d9a70298c729c1e461ac3785733b37700294bcaa75c9a3d",
+          "bytes": 6399,
+          "gitBlob": "ebdcfd66276e5f30676fc7e19d2d534f69ef89d1",
+          "memberInventorySha256": "9606028684fa59f553a83e140704977add7a7ec52925ca1f92e4d68c0b24f61b",
+          "capturedAt": "2026-12-03T14:37:23.468Z"
+        },
+        "osvMal": [
+          "MAL-2025-4282"
+        ]
+      },
+      {
+        "id": "holdout-13",
+        "name": "duckc2-v5.5.5",
+        "version": "5.5.5",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "failed",
+            "level": null,
+            "score": null,
+            "highCritical": null,
+            "error": "ZIP inspection budget exceeded; retained manifest and README only.",
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "failed",
+            "level": null,
+            "score": null,
+            "highCritical": null,
+            "error": "ZIP inspection budget exceeded; retained manifest and README only.",
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-13/manifest.json",
+            "sha256": "e4ae6c88383a748ed7ebd3a503e26795bfbd2cc4a63ec5ac94ad7d22b1338c1d"
+          },
+          "readme": {
+            "path": "holdout-13/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "64197a358d342630cc389a45bf460419cbfaf19968defca4794ae4ec3ce66d76",
+          "bytes": 28576758,
+          "gitBlob": "1a9966f89d0420fc73ad8fafd350a7fafdb0a85e",
+          "capturedAt": "2026-12-03T14:37:23.996Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-14",
+        "name": "@ng-cat/common",
+        "version": "9.99.99",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 7
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/index.js",
+                "line": 7
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-14/manifest.json",
+            "sha256": "bab3ca6c1202a2cf7497d5a8b083b4a1a724908563150f21bc2522ef5b833d08"
+          },
+          "readme": {
+            "path": "holdout-14/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-14/package.tgz",
+            "sha256": "20cda86897c1a107fe28160e81a1f60282b8c2cb0907f961628f286a5c709c4d"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "457eebc113f701b7daaa1d4eda49f34ef3f3247d9401a52f50179b691f577f31",
+          "bytes": 5389,
+          "gitBlob": "63770f4e64817499c9c1deaa6832630c28f5d54c",
+          "memberInventorySha256": "4faf226ec0dc6ff9325f7e461a68146e4f63c43c575a9ac5a89c083a114699d2",
+          "capturedAt": "2026-12-03T14:38:19.404Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-15",
+        "name": "web3-toekn",
+        "version": "1.0.6",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 77,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-concealed-process-import",
+                "severity": "high",
+                "file": "package/eg4qw79n.cjs",
+                "line": 1
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-15/manifest.json",
+            "sha256": "373294a236aeb3f7db15205957a4e7a0db59ba37fd4cca6425c97ca6fe251bff"
+          },
+          "readme": {
+            "path": "holdout-15/README.md",
+            "sha256": "d2126dba5b0ce18d4b85df53488306042208377d04d4a94a2cff6a9b47b25fdc"
+          },
+          "tarball": {
+            "path": "holdout-15/package.tgz",
+            "sha256": "569c5808dcca00d8543632553eea34f98b6a9d5c4ca355459d0ba046cf8dfd97"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "18cbcd5821d9ef0b017d46b2f5e34488b4f837f3fad4a31dbf2947452b4e8c4b",
+          "bytes": 157159,
+          "gitBlob": "d0d00645dc0e98814c9052d156224f61e4b70c4f",
+          "memberInventorySha256": "1e7ec604e0429ec408964003f610ac4a273fbc391d32d1d0e8bf258a3b0ae9f6",
+          "capturedAt": "2026-12-03T14:38:20.261Z"
+        },
+        "osvMal": [
+          "MAL-2024-10530"
+        ]
+      },
+      {
+        "id": "holdout-16",
+        "name": "commitlint-plugin-rules-an",
+        "version": "7.2.3",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-16/manifest.json",
+            "sha256": "866a22a7f178abc9928c0cfbd7e8c960a92d8488d3577f370876d39143c8bce8"
+          },
+          "readme": {
+            "path": "holdout-16/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-16/package.tgz",
+            "sha256": "ab526d6cb824dbb06e21091b298366192436b85736b925af5f3d674ea37f09d9"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "fd8ebdd4472f2dac0f0577b61af53463aa95ba87d619e0ff3c695064ac53a671",
+          "bytes": 3723,
+          "gitBlob": "f57b256182961bf33447ae0ffb1cf2e3719d9fe8",
+          "memberInventorySha256": "9b4d9dc59dd232b7e38a9342850528a718fc1432b71967e8920cd321ea05b268",
+          "capturedAt": "2026-12-03T14:38:21.221Z"
+        },
+        "osvMal": [
+          "MAL-2024-10955"
+        ]
+      },
+      {
+        "id": "holdout-17",
+        "name": "@swiggy-private/aatm-nirbhar-ui",
+        "version": "8999999999999999.99999999.99999999999",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-17/manifest.json",
+            "sha256": "bfd6d729bbe9fda36ebc6a30ad677eb05a06b4fe45b9cc05c086e60b76be3d9c"
+          },
+          "readme": {
+            "path": "holdout-17/README.md",
+            "sha256": "a1255c0cac50a951302aee983620b1e0d5d9e95f5427d3016d617e3256f7d590"
+          },
+          "tarball": {
+            "path": "holdout-17/package.tgz",
+            "sha256": "d84c317cf7b4ce310922a1e3fefa96c8eb4400a107ae1b42707f3b43a73560cc"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "1730be54e9ee152a7118ba74ce0c1868f705e07e2f68135be6fd5b05f10ca0c8",
+          "bytes": 3650,
+          "gitBlob": "0df3118efef08daf6650a30d6848e12f81267c37",
+          "memberInventorySha256": "404aa07ba6d1f9547d8a6ce666e5f30f6076648a838f2c3db6e5d22b400e644e",
+          "capturedAt": "2026-12-03T14:38:21.666Z"
+        },
+        "osvMal": [
+          "MAL-2024-12165"
+        ]
+      },
+      {
+        "id": "holdout-18",
+        "name": "com.db.gtb.ppe.rtp-authjs",
+        "version": "10.0.0",
+        "label": "malicious",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "critical"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "critical"
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "critical"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "dangerous",
+            "score": 75,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "critical"
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-18/manifest.json",
+            "sha256": "c04cefad4965c3c687295445365209cd575dd7550a94d11cd11d7ccf068706ba"
+          },
+          "readme": {
+            "path": "holdout-18/README.md",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tarball": {
+            "path": "holdout-18/package.tgz",
+            "sha256": "d7f31ad45fb9b6303ef1a9cef0f2f10411a059b9b87b2751cd066fec0654e103"
+          }
+        },
+        "capture": {
+          "kind": "Datadog research ZIP",
+          "sha256": "e81fe899614d6162c13defc2a296de050bf71ce9be36ea98725c0d8d377154ce",
+          "bytes": 5143,
+          "gitBlob": "5f208c58a5452a1cab7cba96537e6635617a06ad",
+          "memberInventorySha256": "a39b0a323951fc9c6e43133800f47a359c53393b5a3d0b1e79b5ae161ce075ad",
+          "capturedAt": "2026-12-03T14:38:22.321Z"
+        },
+        "osvMal": [
+          "MAL-2024-12184"
+        ]
+      },
+      {
+        "id": "holdout-19",
+        "name": "isomorphic-git",
+        "version": "1.30.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 70,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/index.cjs",
+                "line": 12725
+              },
+              {
+                "rule": "content-obfuscated-exec",
+                "severity": "high",
+                "file": "package/size_report.html",
+                "line": 37
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "suspicious",
+            "score": 70,
+            "highCritical": true,
+            "findings": [
+              {
+                "rule": "content-sensitive-network",
+                "severity": "high",
+                "file": "package/index.cjs",
+                "line": 12725
+              },
+              {
+                "rule": "content-obfuscated-exec",
+                "severity": "high",
+                "file": "package/size_report.html",
+                "line": 37
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-19/manifest.json",
+            "sha256": "57e04f10af97a4143b46bc5c5a3af9c2ba5fc9c8ffe44e51b1955c1a52261588"
+          },
+          "readme": {
+            "path": "holdout-19/README.md",
+            "sha256": "f7e6289d9abb4c8a0ddc44916d13a8b88afda44aee346bb63f7e5ee888f38385"
+          },
+          "tarball": {
+            "path": "holdout-19/package.tgz",
+            "sha256": "0786efd06f9c7a66bd5b394370274e52c37a607749d30d1ebf5ced006b1e5c97"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "0786efd06f9c7a66bd5b394370274e52c37a607749d30d1ebf5ced006b1e5c97",
+          "bytes": 793861,
+          "registryManifestSha256": "916afaf149d369d11ed0b1b883442f140af10e826a99d4af9a1e138979f9b737",
+          "capturedAt": "2026-12-03T14:38:23.800Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-20",
+        "name": "basic-ftp",
+        "version": "5.0.5",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-20/manifest.json",
+            "sha256": "8f262142322c89a3c446d142f6b03882bee75a50f65aff1d4c2a6972998e797a"
+          },
+          "readme": {
+            "path": "holdout-20/README.md",
+            "sha256": "c13bc987174a34aa9ff89266790e17e26eff98589ea563f51d4f0323043c54c1"
+          },
+          "tarball": {
+            "path": "holdout-20/package.tgz",
+            "sha256": "605a80d68f4af0b5159c5159987846735ce4a7f2c8bacd328144505008c494de"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "605a80d68f4af0b5159c5159987846735ce4a7f2c8bacd328144505008c494de",
+          "bytes": 36548,
+          "registryManifestSha256": "998cb432baef9d7d9b4c5111847cfb363f0157df6b67af64ae163f70d7f0eac3",
+          "capturedAt": "2026-12-03T14:38:35.048Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-21",
+        "name": "archiver",
+        "version": "7.0.1",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-21/manifest.json",
+            "sha256": "8fe0572a1c4bbf04d5875ce36e74c843ccd8af977c3974e6f216a6253a7e12a1"
+          },
+          "readme": {
+            "path": "holdout-21/README.md",
+            "sha256": "48401a376854ff6acb26c6172b9584631349c364a66f0cc2b323eaf9d35d7af9"
+          },
+          "tarball": {
+            "path": "holdout-21/package.tgz",
+            "sha256": "eb1931599e2450f1969fc01798f0ee097b5afcbd47c67b32c23b7883a76c8035"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "eb1931599e2450f1969fc01798f0ee097b5afcbd47c67b32c23b7883a76c8035",
+          "bytes": 10380,
+          "registryManifestSha256": "949f69355876e5dcecd8359594f9b888f891e9f57f41864815cd0da155dbce95",
+          "capturedAt": "2026-12-03T14:38:38.366Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-22",
+        "name": "node-pty",
+        "version": "1.0.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/publish.js",
+                "line": 5
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/publish.js",
+                "line": 5
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-22/manifest.json",
+            "sha256": "2649434fb15fee30c4ec55ecc20d07c42779653dff861f57c63ffae6a7a2efb8"
+          },
+          "readme": {
+            "path": "holdout-22/README.md",
+            "sha256": "65a89064f67cdf14ad443b38e028734c0506341a8812ec00ccae5f29336234e8"
+          },
+          "tarball": {
+            "path": "holdout-22/package.tgz",
+            "sha256": "23ba8b8843b03147f06680f7407f77e3144f163593b45485a86b4ff5616ac219"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "23ba8b8843b03147f06680f7407f77e3144f163593b45485a86b4ff5616ac219",
+          "bytes": 250616,
+          "registryManifestSha256": "fc426f86929c890d24ce22085ef308980f69ae69c70e919fc128f258784a8cc3",
+          "capturedAt": "2026-12-03T14:38:40.251Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-23",
+        "name": "knex",
+        "version": "3.1.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/build.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/scripts/build.js",
+                "line": 4
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-23/manifest.json",
+            "sha256": "96158bed73bda2f30e7dd1861f0482da06fe4bf6658152cbc6fbc5599ac6bbc2"
+          },
+          "readme": {
+            "path": "holdout-23/README.md",
+            "sha256": "2932b665447fe8533aa344aef8aeadd8bcc4eb1252787e1a1bbec7a136034798"
+          },
+          "tarball": {
+            "path": "holdout-23/package.tgz",
+            "sha256": "2bc4381e4c1d47673b30c2ed464e538bfd1976be1238bfb0085ae601e16157eb"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "2bc4381e4c1d47673b30c2ed464e538bfd1976be1238bfb0085ae601e16157eb",
+          "bytes": 213675,
+          "registryManifestSha256": "a04c1eb9bb33573cb833370040d3edeec47e4a852d63bcd38d3c1a6ebd1315bb",
+          "capturedAt": "2026-12-03T14:38:43.404Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-24",
+        "name": "mqtt",
+        "version": "5.10.4",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-24/manifest.json",
+            "sha256": "8880d38ee3ddccbe20283b5bf10b4133b346a1285f981a1a25cfd1e85040da61"
+          },
+          "readme": {
+            "path": "holdout-24/README.md",
+            "sha256": "c97a018a00a132f6c81fe5d50178b93707216f059ad5bdd4e91d12bcc21d4a6e"
+          },
+          "tarball": {
+            "path": "holdout-24/package.tgz",
+            "sha256": "06fd085e6e7d152c3f2a23e36de1e611a114ab184b7ea6837c7ce3e6447f6561"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "06fd085e6e7d152c3f2a23e36de1e611a114ab184b7ea6837c7ce3e6447f6561",
+          "bytes": 415160,
+          "registryManifestSha256": "e11bebbcde3749d63704fc6003af646431069022ff04d272523b55d61428ffda",
+          "capturedAt": "2026-12-03T14:38:46.709Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-25",
+        "name": "piscina",
+        "version": "4.9.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-25/manifest.json",
+            "sha256": "ce2f5a3192e732b27ef083f356fe7390aded5c3c4bb2ad8a84c16cbfb5329c7a"
+          },
+          "readme": {
+            "path": "holdout-25/README.md",
+            "sha256": "e14d785ddae064d79e69c60b75770dfa9fe112a2e08fe106a2c170d9eaad1718"
+          },
+          "tarball": {
+            "path": "holdout-25/package.tgz",
+            "sha256": "a5d837af2699b375d1759de57cb43a0136cd4e9a67dbfe72936bbdb698e74020"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "a5d837af2699b375d1759de57cb43a0136cd4e9a67dbfe72936bbdb698e74020",
+          "bytes": 81774,
+          "registryManifestSha256": "8087aa6d234a25c48fe755e5e0183d94c3c8436863adf095bf5c3619dfd99b0a",
+          "capturedAt": "2026-12-03T14:38:50.006Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-26",
+        "name": "openid-client",
+        "version": "6.6.2",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-26/manifest.json",
+            "sha256": "36740dad14532b363f149f044bb32763bf053fd3468417398f00888b7e94552c"
+          },
+          "readme": {
+            "path": "holdout-26/README.md",
+            "sha256": "f81372288803205c2c75fb6b73c4b752424deafa0422baecf754d926431f5197"
+          },
+          "tarball": {
+            "path": "holdout-26/package.tgz",
+            "sha256": "19d2aece61b3be180d81bd70b0124624a6652f9db6a16105eee1cfd821758433"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "19d2aece61b3be180d81bd70b0124624a6652f9db6a16105eee1cfd821758433",
+          "bytes": 40952,
+          "registryManifestSha256": "c4e609be3ab71531600f414f46231da6645eb5c30d870c195fce9e6459be744c",
+          "capturedAt": "2026-12-03T14:38:51.968Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-27",
+        "name": "formidable",
+        "version": "3.5.4",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-27/manifest.json",
+            "sha256": "b905d23d29b28cbfd55e2180aecd3d5745302046e22a486f61243712a293c69a"
+          },
+          "readme": {
+            "path": "holdout-27/README.md",
+            "sha256": "10872a253ade2d2a0e792e3107d56494e6d8666daf2de4ccbf0b5ca64545ab39"
+          },
+          "tarball": {
+            "path": "holdout-27/package.tgz",
+            "sha256": "335f6f180ef1601b67beaadb6dcba06c40c2c21d181ce14753ad34e795a6c097"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "335f6f180ef1601b67beaadb6dcba06c40c2c21d181ce14753ad34e795a6c097",
+          "bytes": 51014,
+          "registryManifestSha256": "a170b3c3554545835b5cf8880d17bf7666d963d7ad90de2b430526c69e9d9f64",
+          "capturedAt": "2026-12-03T14:38:53.778Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-28",
+        "name": "wabt",
+        "version": "1.0.37",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-28/manifest.json",
+            "sha256": "066cb45565e4880f65debbc3fb9028ea528a450b854fad703dfc4b64ba82d0f5"
+          },
+          "readme": {
+            "path": "holdout-28/README.md",
+            "sha256": "85dead0bb01bad0171cd7ace92df0c8758c716d97718e166f992f23d040ca855"
+          },
+          "tarball": {
+            "path": "holdout-28/package.tgz",
+            "sha256": "904e3047916851fdb6ac9cd57bdd38a75388f2661647564a44cd802a9c6d43b7"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "904e3047916851fdb6ac9cd57bdd38a75388f2661647564a44cd802a9c6d43b7",
+          "bytes": 2104867,
+          "registryManifestSha256": "61bfe7af942ebb445563c3c0c350ee8548da4737ef3d0be452cb279e42a7a206",
+          "capturedAt": "2026-12-03T14:38:55.598Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-29",
+        "name": "sshpk",
+        "version": "1.18.0",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 100,
+            "highCritical": false,
+            "findings": []
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-29/manifest.json",
+            "sha256": "f14045c73fce71ad66906ac7153ff2bc61c46b5054f6c4dee349d40e75b2fce8"
+          },
+          "readme": {
+            "path": "holdout-29/README.md",
+            "sha256": "3ab6b904e2c0c764b335a14fa18dfd7d5d2a1d12724cef413cf22f4d74ec11ae"
+          },
+          "tarball": {
+            "path": "holdout-29/package.tgz",
+            "sha256": "242f45282032bf43130e56ec3ca109dba48d4eaa4499b238718ecfc8f0dbc631"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "242f45282032bf43130e56ec3ca109dba48d4eaa4499b238718ecfc8f0dbc631",
+          "bytes": 55433,
+          "registryManifestSha256": "efe404a2e7c3670277b21ae40baefc3630f3a95b57afb07c874f6de07aa27cb4",
+          "capturedAt": "2026-12-03T14:39:06.736Z"
+        },
+        "osvMal": []
+      },
+      {
+        "id": "holdout-30",
+        "name": "lmdb",
+        "version": "3.2.6",
+        "label": "benign",
+        "before": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/bin/download-prebuilds.js",
+                "line": 5
+              }
+            ]
+          }
+        },
+        "after": {
+          "metadata": {
+            "status": "complete",
+            "level": "safe",
+            "score": 92,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              }
+            ]
+          },
+          "deep": {
+            "status": "complete",
+            "level": "safe",
+            "score": 84,
+            "highCritical": false,
+            "findings": [
+              {
+                "rule": "install-script",
+                "severity": "medium"
+              },
+              {
+                "rule": "content-process-exec",
+                "severity": "medium",
+                "file": "package/bin/download-prebuilds.js",
+                "line": 5
+              }
+            ]
+          }
+        },
+        "artifacts": {
+          "manifest": {
+            "path": "holdout-30/manifest.json",
+            "sha256": "6ff5a9b36c90e42e51b6dd047928004b27b349ed9a3359ee388ac2788be4ad32"
+          },
+          "readme": {
+            "path": "holdout-30/README.md",
+            "sha256": "943fb252e5a155f896b3673832fabd918a437a39738eba37b8153f77d8ede8ab"
+          },
+          "tarball": {
+            "path": "holdout-30/package.tgz",
+            "sha256": "8197423cd2d82037856b1921a032b57cbaec298bece3dc2b15cfc51e39bf0a21"
+          }
+        },
+        "capture": {
+          "kind": "Official registry tarball",
+          "sha256": "8197423cd2d82037856b1921a032b57cbaec298bece3dc2b15cfc51e39bf0a21",
+          "bytes": 616590,
+          "registryManifestSha256": "0412042b5bd1d13445a5d5892c2f12873dbbfc9bbe53b24bb638b299cd472196",
+          "capturedAt": "2026-12-03T14:39:09.319Z"
+        },
+        "osvMal": []
+      }
+    ]
+  },
+  "scannerLfFingerprint": {
+    "before": "3d46e0542358fc036bed77244a7cc4badc2fe089f3dd208af92aa50507131c8f",
+    "after": "626eee464d3b9d5ca163bf5a8b6285a1f371e70895baf94240de5b737eb3c45e"
+  }
+}
