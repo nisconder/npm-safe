@@ -3,6 +3,27 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## 2.0.3 - 2026-12-03
+
+### Fixed
+
+- Deep scans now flag direct Node install hooks that detach a bundled worker
+  with ignored output or enable an embedded program as a user service. The
+  dynamic-execution rule also recognizes invisible Unicode data in an
+  executable argument. See the [static rule evaluation](docs/evaluation.md#static-rules-derived-from-source-reviews-2026-12-02).
+- Reduce short-name typosquatting false positives. Short names require one
+  edit or one adjacent swap. Earlier cached scanner reports are re-evaluated.
+- Accept a valid source-review JSON object inside a code fence or short prose.
+  If the requested supplement cannot be read, the model can finish its review
+  using the original evidence. Repeated quotes with drifted offsets are
+  accepted only when the original start offset identifies one occurrence.
+
+### Security
+
+- Update the core HTTP client `undici` to a minimum of 6.29.1. Update the
+  desktop build's locked `follow-redirects` to 1.16.3 and `brace-expansion`
+  to 1.1.21 to address published dependency advisories.
+
 ## 2.0.2 - 2026-11-14
 
 ### Fixed
