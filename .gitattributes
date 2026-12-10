@@ -1,0 +1,6 @@
+packages/core/src/cli/windows-path.ts text eol=lf
+packages/core/src/llm/parse.ts text eol=lf
+packages/core/src/llm/source/review-contract.ts text eol=lf
+docs/evaluation/2026-12-10-100x/scorer/** -text
+docs/evaluation/2026-12-10-100x/corpus/** -text
+docs/evaluation/2026-12-10-100x/author-patches/** -text
