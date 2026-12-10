@@ -134,6 +134,7 @@ first deep check, then the content summary is reused.
 interface PackageCheckOptions {
   readonly version?: string; // exact version, dist-tag, or semver range; default latest
   readonly deep?: boolean; // default false
+  readonly localFirst?: boolean; // consult the local npm advisory index
 }
 ```
 
@@ -193,6 +194,8 @@ Check many packages in parallel with a shared concurrency cap. Every check consu
 interface BatchCheckOptions {
   readonly concurrency?: number; // default 5
   readonly deep?: boolean; // inspect every selected package tarball
+  readonly localFirst?: boolean; // use the local public npm advisory index
+  readonly forceRefresh?: boolean; // re-fetch cached package metadata
   readonly onProgress?: (done: number, total: number, entry: BatchPackageResult) => void;
 }
 
@@ -499,6 +502,12 @@ interface InstallRiskFinding {
 }
 ```
 
+### Build and use the public npm advisory index
+
+From a source checkout, run `python packages/core/scripts/build-malware-index.py` to build or refresh the index. The installed core package includes the same builder at `scripts/build-malware-index.py`. For an offline build, supply `--archive <npm-all.zip> --sha256 <digest>`. Select a custom database with `--output <path>` and the `NPM_SAFE_MALWARE_INDEX` environment variable.
+
+Pass `{ localFirst: true }` to the SDK or run `npm-safe ci --lockfile --local-first --json`. The result reports local advisory matches under `security.malwareAdvisories`. An index miss describes the coverage of that snapshot.
+
 ## NpmSafeEngineOptions
 
 Options accepted by the `NpmSafeEngine` constructor. All fields are optional.
@@ -507,6 +516,7 @@ Options accepted by the `NpmSafeEngine` constructor. All fields are optional.
 interface NpmSafeEngineOptions {
   readonly dbPath?: string;
   readonly registryUrl?: string;
+  readonly malwareIndexPath?: string;
   readonly rateLimit?: number;
   readonly rateLimitBurst?: number;
   readonly cacheTtlMs?: number;
@@ -520,6 +530,7 @@ interface NpmSafeEngineOptions {
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `dbPath` | `string` | `'./npm-safe.db'` | Filesystem path to the SQLite database file. |
+| `malwareIndexPath` | `string` | `NPM_SAFE_MALWARE_INDEX` or `~/.npm-safe/malware-index.sqlite` | Read-only public npm advisory database for local-first checks. |
 | `registryUrl` | `string` | `'https://registry.npmjs.org'` | Base URL of the npm registry. |
 | `rateLimit` | `number` | `5` | Token bucket refill rate (tokens per second). |
 | `rateLimitBurst` | `number` | `10` | Maximum burst size for the token bucket. |
@@ -549,6 +560,7 @@ interface CheckResult {
     readonly staticScan: StaticScanReport | null;
     readonly llmScan?: LlmScanReport;
     readonly sourceReview?: SourceReviewReport;
+    readonly malwareAdvisories?: MalwareAdvisoryResult;
   };
   readonly registryInfo: {
     readonly description: string;

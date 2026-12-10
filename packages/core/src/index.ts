@@ -9,6 +9,9 @@
  */
 
 import { classifySecurity } from './scanner/security-policy.js';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { lookupMalwareIndex, type MalwareAdvisoryResult } from './scanner/malware-index.js';
 import { DatabaseManager } from './store/database.js';
 import { CacheManager } from './store/cache-manager.js';
 import { NpmRegistryClient } from './registry/client.js';
@@ -93,6 +96,8 @@ export interface NpmSafeEngineOptions {
   readonly llm?: LlmProviderOptions;
   /** Opt into source review on deep checks; false by default. Requires a configured LLM. */
   readonly sourceReview?: boolean;
+  /** Read-only OSV npm index for local-first checks. */
+  readonly malwareIndexPath?: string;
 
   /**
    * Path to the LLM provider configuration JSON file.
@@ -138,6 +143,8 @@ export interface CheckResult {
     readonly llmScan?: LlmScanReport;
     /** Independent source evidence and verdict; never replaces the static report. */
     readonly sourceReview?: SourceReviewReport;
+    /** Independent evidence from the configured public npm malware index. */
+    readonly malwareAdvisories?: MalwareAdvisoryResult;
   };
 
   /**
@@ -168,6 +175,8 @@ export interface PackageCheckOptions {
   readonly version?: string;
   /** Download and inspect the published tarball in addition to metadata. */
   readonly deep?: boolean;
+  /** Deep scan with local malware advisories and model fallback for inconclusive evidence. */
+  readonly localFirst?: boolean;
 }
 
 /**
@@ -175,6 +184,7 @@ export interface PackageCheckOptions {
  */
 export interface BatchCheckOptions {
   readonly signal?: AbortSignal;
+  readonly forceRefresh?: boolean;
   /**
    * Maximum number of concurrent checks. Every check still consumes one
    * token from the rate limiter.
@@ -184,6 +194,7 @@ export interface BatchCheckOptions {
 
   /** Download and inspect every package tarball. */
   readonly deep?: boolean;
+  readonly localFirst?: boolean;
 
   /**
    * Progress callback invoked after each package completes. `done` counts
@@ -251,6 +262,8 @@ export class NpmSafeEngine {
   /** Optional semantic security scanner. */
   private llmProvider?: LlmScanProvider;
   private sourceReviewEnabled: boolean;
+  private readonly malwareIndexPath: string;
+  private readonly registryUrl: string;
   private readonly rulesReady: Promise<number>;
   private autoRefreshGeneration = 0;
 
@@ -259,6 +272,8 @@ export class NpmSafeEngine {
    *   {@link NpmSafeEngineOptions} for available options.
    */
   constructor(options?: NpmSafeEngineOptions) {
+    this.registryUrl = options?.registryUrl ?? 'https://registry.npmjs.org';
+    this.malwareIndexPath = options?.malwareIndexPath ?? process.env.NPM_SAFE_MALWARE_INDEX ?? join(homedir(), '.npm-safe', 'malware-index.sqlite');
     this.database = new DatabaseManager(options?.dbPath ?? './npm-safe.db');
     this.cache = new CacheManager(this.database, {
       cacheTtlMs: options?.cacheTtlMs,
@@ -312,11 +327,27 @@ export class NpmSafeEngine {
     await this.rulesReady;
     options.signal?.throwIfAborted();
     // Try cached reports only under the current scanner/rule identity.
-    const sourceRequested = this.sourceReviewEnabled && options.deep === true;
+    const localFirst = options.localFirst === true;
+    const deep = localFirst || options.deep === true;
+    const sourceRequested = this.sourceReviewEnabled && deep;
     // Keep authenticated archive bytes local to this check. Source reviews are
     // never reused across models/config changes or stored in the metadata cache.
     let sourceArchive: Buffer | undefined;
     const captureArchive = sourceRequested ? (archive: Buffer) => { sourceArchive = archive; } : undefined;
+    const finish = async (meta: PackageMetadata, version: string, report: StaticScanReport, cachedAt: string | null) => {
+      const advisories = localFirst ? lookupMalwareIndex(this.malwareIndexPath, this.registryUrl, name, version) : undefined;
+      const localDecision = advisories && (advisories.status === 'matched' || report.overallLevel === SecurityLevel.Dangerous ||
+        (advisories.status === 'no-match' && (report.contentScan?.status === 'complete' ||
+          (report.contentScan?.status === 'partial' && report.overallLevel === SecurityLevel.Suspicious))));
+      const sourceReview = sourceRequested && !localDecision
+        ? await this.scanSourceWithLlm(sourceArchive, meta.versions[version], options.signal) : undefined;
+      const llmScan = !localFirst && !sourceRequested && this.llmProvider
+        ? (cachedAt === null ? await this.cache.getLlmScanReport(name, version) : undefined) ??
+          await this.scanWithLlm(meta, version, options.signal) : undefined;
+      return this.buildCheckResult(name, true, version, report, llmScan, {
+        description:meta.description ?? '', homepage:meta.homepage ?? '', repository:repositoryToString(meta.repository),
+      }, cachedAt, sourceReview, advisories);
+    };
     const cached = options.forceRefresh ? null : await this.cache.getPackage(name);
     let cachedVersion: string | undefined;
     if (cached !== null) {
@@ -332,32 +363,11 @@ export class NpmSafeEngine {
         name,
         latestVersion,
       );
-      if (sourceRequested || !staticScan || !this.analyzer.canReuseReports() || staticScan.scannerFingerprint !== this.analyzer.getFingerprint() || (options.deep && !staticScan.contentScan)) {
-        staticScan = await this.createStaticReport(cached, latestVersion, !!options.deep || !!staticScan?.contentScan, options.signal, captureArchive);
+      if (sourceRequested || !staticScan || !this.analyzer.canReuseReports() || staticScan.scannerFingerprint !== this.analyzer.getFingerprint() || (deep && !staticScan.contentScan)) {
+        staticScan = await this.createStaticReport(cached, latestVersion, deep || !!staticScan?.contentScan, options.signal, captureArchive);
         await this.cache.setSecurityReport(staticScan);
       }
-      const llmScan = !sourceRequested && this.llmProvider
-        ? (await this.cache.getLlmScanReport(name, latestVersion)) ??
-          await this.scanWithLlm(cached, latestVersion, options.signal)
-        : undefined;
-      const sourceReview = sourceRequested
-        ? await this.scanSourceWithLlm(sourceArchive, cached.versions[latestVersion], options.signal)
-        : undefined;
-
-      return this.buildCheckResult(
-        name,
-        true,
-        latestVersion,
-        staticScan ?? null,
-        llmScan,
-        {
-          description: cached.description ?? '',
-          homepage: cached.homepage ?? '',
-          repository: repositoryToString(cached.repository),
-        },
-        null, // cachedAt unknown when serving from cache
-        sourceReview,
-      );
+      return finish(cached, latestVersion, staticScan, null);
     }
 
     // 2. Cache miss or stale — fetch from the registry.
@@ -370,30 +380,10 @@ export class NpmSafeEngine {
       // updated even if analysis fails downstream.
       await this.cache.setPackage(meta);
 
-      const report = await this.createStaticReport(meta, latestVersion, options.deep ?? false, options.signal, captureArchive);
+      const report = await this.createStaticReport(meta, latestVersion, deep, options.signal, captureArchive);
 
       await this.cache.setSecurityReport(report);
-      const llmScan = !sourceRequested && this.llmProvider
-        ? await this.scanWithLlm(meta, latestVersion, options.signal)
-        : undefined;
-      const sourceReview = sourceRequested
-        ? await this.scanSourceWithLlm(sourceArchive, meta.versions[latestVersion], options.signal)
-        : undefined;
-
-      return this.buildCheckResult(
-        name,
-        true,
-        latestVersion,
-        report,
-        llmScan,
-        {
-          description: meta.description ?? '',
-          homepage: meta.homepage ?? '',
-          repository: repositoryToString(meta.repository),
-        },
-        new Date().toISOString(),
-        sourceReview,
-      );
+      return await finish(meta, latestVersion, report, new Date().toISOString());
     } catch (err) {
       // A 404 from the registry means the package simply does not exist —
       // return a graceful "not found" result instead of throwing.
@@ -584,7 +574,9 @@ export class NpmSafeEngine {
         const name = names[index];
         try {
           await this.limiter.consume(1, options?.signal);
-          const result = await this.checkPackage(name, { deep: options?.deep, signal: options?.signal });
+          const result = await this.checkPackage(name, {
+            deep: options?.deep, localFirst: options?.localFirst, forceRefresh: options?.forceRefresh, signal: options?.signal,
+          });
           const entry: BatchPackageResult = { name, ok: true, result };
           results[index] = entry;
           done++;
@@ -991,6 +983,7 @@ export class NpmSafeEngine {
     } | null,
     cachedAt: string | null,
     sourceReview?: SourceReviewReport,
+    malwareAdvisories?: MalwareAdvisoryResult,
   ): CheckResult {
     const overallScore = combineScores(staticScan, llmScan);
     const modelFindings = sourceReview?.status === 'complete' && sourceReview.verdict === 'malicious'
@@ -1004,6 +997,9 @@ export class NpmSafeEngine {
     // requested model review cannot turn a negative into a completed clearance.
     if (overallLevel === SecurityLevel.Safe && sourceReview &&
       (sourceReview.status !== 'complete' || sourceReview.verdict === 'unknown')) overallLevel = SecurityLevel.Unknown;
+    if (malwareAdvisories?.status === 'matched') overallLevel = SecurityLevel.Dangerous;
+    if (overallLevel === SecurityLevel.Safe && malwareAdvisories && malwareAdvisories.status !== 'no-match' &&
+      sourceReview?.verdict !== 'benign') overallLevel = SecurityLevel.Unknown;
     return {
       packageName,
       exists,
@@ -1014,6 +1010,7 @@ export class NpmSafeEngine {
         staticScan,
         llmScan,
         ...(sourceReview ? { sourceReview } : {}),
+        ...(malwareAdvisories ? { malwareAdvisories } : {}),
       },
       registryInfo,
       cachedAt,
@@ -1356,6 +1353,7 @@ export type {
   ParsedPluginSource,
 } from './dsh/plugin-risk.js';
 export type { ContentScanSummary, ScanFinding, StaticScanReport } from './scanner/types.js';
+export type { MalwareAdvisoryResult } from './scanner/malware-index.js';
 export { DatabaseManager } from './store/database.js';
 export { CacheManager, DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY } from './store/cache-manager.js';
 export type { CacheManagerOptions } from './store/cache-manager.js';

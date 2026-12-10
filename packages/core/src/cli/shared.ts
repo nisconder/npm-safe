@@ -2,7 +2,20 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import { NpmSafeEngine } from "../index.js";
-import { setLocale, type Locale } from "./i18n.js";
+import type { MalwareAdvisoryResult } from "../scanner/malware-index.js";
+import { setLocale, t, type Locale } from "./i18n.js";
+
+export function formatMalwareAdvisories(result: MalwareAdvisoryResult): string {
+  const matches = [...result.advisories];
+  if (result.datadog) {
+    matches.push(t(result.datadog.scope === 'all-versions' ? 'check.datadogAllVersions' : 'check.datadogExactVersion'));
+  }
+  return t('check.malwareAdvisories', { result: matches.join(', ') || result.reason || result.status });
+}
+
+export function malwareAdvisoryCount(result?: MalwareAdvisoryResult): number {
+  return (result?.advisories.length ?? 0) + (result?.datadog ? 1 : 0);
+}
 
 export function getDefaultDbPath(): string {
   const dir = path.join(os.homedir(), ".npm-safe");

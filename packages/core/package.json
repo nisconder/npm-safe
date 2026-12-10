@@ -35,6 +35,7 @@
   },
   "files": [
     "dist",
+    "scripts/build-malware-index.py",
     "skill"
   ],
   "exports": {
