@@ -1,0 +1,238 @@
+{
+  "productCommit": "37225bfca6ae480819db540951c88d19260fba07",
+  "upstreamReleaseBase": "17dc238b771ad90ba69f3111fcb8d467b2b313c2",
+  "localPreStudyBaseline": "fa8b4e4ac5c37e6fbd560a5e17fec2ab352b2a4f",
+  "coldBatch": {
+    "size": 30,
+    "historicalWallMs": 351254,
+    "historicalTokens": 535062,
+    "modelOnlyDetected": 4,
+    "combinedBaselineDetected": 7,
+    "malicious": 18,
+    "benign": 12,
+    "medianFinalWallMs": 2574.6095,
+    "throughputRatio": 136.4300100656041,
+    "rounds": [
+      {
+        "round": 1,
+        "wallMs": 2574.6095,
+        "scanMs": 1858.3551000000002,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 2,
+        "wallMs": 2558.3041999999996,
+        "scanMs": 1832.8372000000002,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 3,
+        "wallMs": 2567.9725,
+        "scanMs": 1808.6430999999998,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 4,
+        "wallMs": 2614.463999999999,
+        "scanMs": 1895.6048999999998,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 5,
+        "wallMs": 2603.0919000000013,
+        "scanMs": 1866.4101,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 6,
+        "wallMs": 2544.1502,
+        "scanMs": 1869.7795,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      },
+      {
+        "round": 7,
+        "wallMs": 2602.0019999999986,
+        "scanMs": 1932.2203,
+        "detected": 18,
+        "safe": 12,
+        "normalUnresolved": 0,
+        "falseAlerts": 0,
+        "advisoryMatches": 18,
+        "modelCalls": 0,
+        "tokens": 0
+      }
+    ],
+    "scope": "Seven fresh processes, fixed registry inputs and prebuilt on-disk index for the original 30 packages; public download and index construction are outside this timing."
+  },
+  "packageSourceComparison": {
+    "release": "davexbaileys@2.5.27",
+    "upstream": "@whiskeysockets/baileys@7.0.0-rc14",
+    "fullSourceBytes": 1733109,
+    "differentialSourceBytes": 443257,
+    "sourceTokensBefore": 420175,
+    "sourceTokensAfter": 100710,
+    "sourceTokenSavingsPercent": 76.031415,
+    "scope": "Local tokenization of the published source pair. Excludes the prompt, metadata, output and reasoning."
+  },
+  "publishedPositivePanels": {
+    "november": {
+      "eligible": 7,
+      "scored": 7,
+      "detected": 3,
+      "changedSincePrevious": 0,
+      "unavailable": {}
+    },
+    "december": {
+      "eligible": 12,
+      "scored": 12,
+      "detected": 7,
+      "changedSincePrevious": 0,
+      "unavailable": {}
+    },
+    "dated-replay": {
+      "eligible": 45,
+      "scored": 45,
+      "detected": 12,
+      "changedSincePrevious": 0,
+      "unavailable": {}
+    },
+    "field": {
+      "eligible": 79,
+      "scored": 79,
+      "detected": 14,
+      "changedSincePrevious": 0,
+      "unavailable": {}
+    },
+    "family": {
+      "eligible": 29,
+      "scored": 29,
+      "detected": 18,
+      "changedSincePrevious": 0,
+      "unavailable": {}
+    }
+  },
+  "fieldLimitations": {
+    "twoAdditionalUnavailableVersionsInFamilyPanel": 2,
+    "strictlySourceIndependentEligible": 0,
+    "newDec10Disclosures": 2,
+    "newDec10ScorableReleases": 0,
+    "availableFeedLastUpdated": "2026-12-10T13:34:20.209Z",
+    "windowEnd": "2026-12-10T13:40:34Z"
+  },
+  "knownRemovedLockfile": {
+    "denominator": 17,
+    "previous": {
+      "dangerous": 0,
+      "unknown": 3,
+      "errors": 14,
+      "exitCode": 2
+    },
+    "current": {
+      "dangerous": 7,
+      "unknown": 2,
+      "errors": 8,
+      "deepIncomplete": 7,
+      "exitCode": 2
+    },
+    "explicitlyListedVersions": 7,
+    "packageOrRangeEvidenceOnly": 10,
+    "pairedBenignSafe": 2,
+    "frozenInputSha256": "dd2511fce4b58fc04854dd3c5922e6fa2d55a4ca5538bc4813686b447993ffb3"
+  },
+  "benignPanelBeforeAuthWork": {
+    "distinctArchiveCount": 304,
+    "mode": "deep check, repeated with localFirst:true",
+    "levels": {
+      "safe": 198,
+      "suspicious": 5,
+      "unknown": 101
+    },
+    "complete": 225,
+    "partial": 79,
+    "newAlerts": 0,
+    "modelCalls": 0
+  },
+  "sourceIdentification": {
+    "level": "suspicious",
+    "coverage": "partial",
+    "verified": true,
+    "archiveSha256": "9abb12f6d22cc32864416eed223cce425dbf139ca1ea14b1eae7ad015e8d17e6",
+    "tokens": 0,
+    "modelCalls": 0,
+    "subjectReferences": [
+      {
+        "release": "davexbaileys@2.5.27",
+        "advisory": "MAL-2026-20950",
+        "file": "package/lib/Socket/newsletter.js",
+        "line": 63,
+        "total": 11,
+        "matched": 11
+      }
+    ],
+    "receipts": 1
+  },
+  "regressions": {
+    "core": {
+      "pass": 1061,
+      "fail": 0,
+      "skipped": 2
+    },
+    "evaluation": {
+      "pass": 68,
+      "fail": 0
+    }
+  },
+  "evidenceSha256": {
+    "upstream-delta/method-freeze.json": "e090ae8a9d6bb84a5e3d0ef610a64f0bb8b5c0b6f5f763b8387132039da16517",
+    "upstream-delta/token-budget.json": "0a7e77f11d8a09fe7b6a31173a24b09af4dd1c0e0c8f388853b7f8aa2032956a",
+    "upstream-delta/field-replay-78ab67821f79.json": "35be4f4679f6d80764b666885ccf0c1489fd79efb0660dee91f6c61c7fc4bbd5",
+    "upstream-delta/family-replay-7d3d35e80524.json": "d6a59acd166ac70a5fa99bdaaa68447f06fbf9727c3f055d55dbc8bfbbc99a30",
+    "upstream-delta/fresh-window.json": "f649eca9a261bf254c80d687ab1630ef9b8baf19a4aa98fb77fead635db0b210",
+    "removed-fix/published-panels.json": "f3269b389f4179d916ee1df4617e85d3f3ec0bb6fbeab073b0302516dd88f16e",
+    "removed-fix/independent-final-results.json": "a3ca5c4372ca943c9d92e166d36acbe8639d7cdff0344eca9adac68cdba7bc01",
+    "removed-fix/independent-final-comparison.json": "940e271c09647430972c3cd612bc2526a52540afea9c3ba2b09fee3152aff3d1",
+    "removed-fix/v25-controls.json": "5e2a00c76dfaf03a458a0d26532b7ea258e4ff79b4b416c61f66b36acc2df317",
+    "removed-fix/v25-controls.jsonl": "bee091e07ca5fba18b1a6d01a10f898af1d881e2941b68d37e6521f979243a5a",
+    "removed-fix/cold-final.json": "a1e687498696cdfd92ee8d4a3817884cbe062e83c925efcac542ecbcf49ba523",
+    "removed-fix/published-check.json": "0087a637002ac7477054511925589828a8c9bf91698f9270a70a9ad5aa216071",
+    "removed-fix/final-build.json": "5a3c9361c4330546c34ef93caa54f46ef085a1376d31480e0c2a6abd58fa0c11",
+    "removed-fix/final-tests/core-tests.log": "1f72cacc55cb7803429479839b01123de0e59fb7f582a5c572ea6a7fe39800eb",
+    "removed-fix/final-tests/evaluation-tests.log": "988b508cdd672375713c33639319a8ebe17ef2a9b311d5ee98f06c97ffd4ac34"
+  }
+}
