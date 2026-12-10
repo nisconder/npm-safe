@@ -48,8 +48,12 @@ export interface ReleaseDiffReport {
 const OPERATIONAL_RULES = new Set(['content-scan-incomplete', 'content-scan-unavailable']);
 const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
+export function isExactReleaseVersion(version: string | undefined): version is string {
+  return typeof version === 'string' && EXACT_VERSION.test(version);
+}
+
 export function assertExactReleaseVersion(version: string): void {
-  if (!EXACT_VERSION.test(version)) {
+  if (!isExactReleaseVersion(version)) {
     throw new Error(`Release diff requires an exact version, not a tag or range: "${version}".`);
   }
 }

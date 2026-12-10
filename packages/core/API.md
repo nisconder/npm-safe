@@ -134,10 +134,11 @@ first deep check, then the content summary is reused.
 interface PackageCheckOptions {
   readonly version?: string; // exact version, dist-tag, or semver range; default latest
   readonly deep?: boolean; // default false
+  readonly localFirst?: boolean; // consult the local malware index and enable deep inspection
 }
 ```
 
-When the package does not exist on the registry (HTTP 404), the returned `CheckResult` has `exists: false` and the `security` / `registryInfo` fields are empty. All other errors (network failure, timeout) are rethrown.
+A registry 404 normally returns `exists: false` and an unknown security level. With `localFirst: true` and an exact version, an explicit advisory for that version can still be reported when the public registry no longer serves the release. In that case, `unavailableRelease.version` identifies the requested version, `security.overallLevel` is `dangerous`, and `security.malwareAdvisories` supplies the evidence. The selected version is empty and both the static report and registry metadata are null. Network failures and timeouts propagate to the caller.
 
 #### assessInstallRisk
 
@@ -543,12 +544,14 @@ interface CheckResult {
   readonly packageName: string;
   readonly exists: boolean;
   readonly latestVersion: string;
+  readonly unavailableRelease?: { readonly version: string };
   readonly security: {
     readonly overallLevel: SecurityLevel;
     readonly overallScore: number;
     readonly staticScan: StaticScanReport | null;
     readonly llmScan?: LlmScanReport;
     readonly sourceReview?: SourceReviewReport;
+    readonly malwareAdvisories?: MalwareAdvisoryResult;
   };
   readonly registryInfo: {
     readonly description: string;
@@ -562,8 +565,9 @@ interface CheckResult {
 | Field | Description |
 |-------|-------------|
 | `packageName` | Name of the checked package. |
-| `exists` | Whether the package exists on the registry. |
-| `latestVersion` | The latest available version, or an empty string when `exists` is `false`. |
+| `exists` | Whether the selected package release is available on the registry. |
+| `latestVersion` | The selected published version, or an empty string when `exists` is `false`. |
+| `unavailableRelease.version` | The requested unavailable version to which an explicit local advisory applies. |
 | `security.overallLevel` | Overall security level derived from the combined scan. |
 | `security.overallScore` | Numeric security score (0-100, higher is safer). |
 | `security.staticScan` | Full static scan report, or `null` if one is not available. |
