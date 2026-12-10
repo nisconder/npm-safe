@@ -1,0 +1,2998 @@
+diff --git a/packages/core/src/scanner/github-api-maintenance-auth.ts b/packages/core/src/scanner/github-api-maintenance-auth.ts
+new file mode 100644
+index 0000000..dc7a0e9
+--- /dev/null
++++ b/packages/core/src/scanner/github-api-maintenance-auth.ts
+@@ -0,0 +1,2406 @@
++/**
++ * Conservative, bounded-budget static analyzer for narrowing false-positive
++ * `content-sensitive-network` findings on read-only maintenance scripts that pass
++ * `GITHUB_TOKEN` solely in the `Authorization` header to fixed official
++ * `https://api.github.com/...` endpoints.
++ *
++ * Generalization scope:
++ * - Package-name, script-path, and `User-Agent`-value agnostic (never exempts by name/UA).
++ * - Accepts `globalThis.fetch`, global `fetch`, `const { fetch } = require('undici')`, and
++ *   `import { fetch } from 'undici'` (rejecting any other `undici` export).
++ * - Accepts `RegExp.exec` on static regex literals or `const` literal `RegExp` bindings
++ *   (e.g., Markdown link scanning), while rejecting bare `exec()` or non-RegExp `.exec()`.
++ * - Accepts `GITHUB_TOKEN` read directly or via a pure 0-arg getter, used only in
++ *   truthy/length/trim guards and a single `Authorization` header (`token ...` / `Bearer ...`).
++ * - Accepts fixed `https://api.github.com/...` targets (literal, `encodeURIComponent(...)`
++ *   path segment template, or `new URL(..., 'https://api.github.com')`) with explicit
++ *   read-only `HEAD` or `GET` and immutable non-body options.
++ *
++ * Fail-closed guarantees (always preserves alert):
++ * - Missing `filePath`, non-JS `javascript !== true`, missing root manifest, unknown or
++ *   non-empty `installHooks`, missing `lifecycleReferencedPaths`, or path referenced by
++ *   lifecycle/entrypoints.
++ * - Any other `process.env` key, dynamic env access, token leakage, mutable `url`/`options`,
++ *   unsafe `headers` mutation, secondary/unknown/mutating network call, `child_process`,
++ *   sensitive path literal (`.npmrc`, `.env`, `.ssh`, ...), dynamic code execution,
++ *   truncated source, or exceeded work budget.
++ */
++
++export interface ArchiveLifecycleFacts {
++  /** Whether the root `package.json` manifest is present and inspected. */
++  hasRootManifest?: boolean;
++  /** Install/lifecycle hook names found in root `package.json` `scripts`. */
++  installHooks?: readonly string[];
++  /** Explicit boolean indicating whether any install/lifecycle hooks exist. */
++  hasInstallHooks?: boolean;
++  /** Required list of paths referenced by install hooks or auto-executed entrypoints. */
++  lifecycleReferencedPaths?: readonly string[];
++}
++
++export interface MaintenanceAuthBudget {
++  /** Maximum source text length in UTF-16 code units (default: 131072). */
++  maxSourceChars?: number;
++  /** Maximum token count across top-level and template expressions (default: 16384). */
++  maxTokens?: number;
++  /** Maximum nested template literal depth (default: 8). */
++  maxTemplateDepth?: number;
++  /** Maximum analyzer work steps across lexing and verification (default: 100000). */
++  maxSteps?: number;
++}
++
++export interface MaintenanceAuthAnalysisInput {
++  /** UTF-8 source text of the candidate script. */
++  content: string;
++  /** Archive-relative path (checked for presence and lifecycle references, never exempted by name). */
++  filePath?: string;
++  /** Must be `true` for JS/TS source; non-JS or unknown language preserves the alert. */
++  javascript?: boolean;
++  /** Archive root manifest & lifecycle facts (including `lifecycleReferencedPaths`). */
++  lifecycle?: ArchiveLifecycleFacts;
++  /** Optional bounded computation limits. */
++  budgets?: MaintenanceAuthBudget;
++}
++
++export type MaintenanceAuthDecision = 'narrow' | 'keep-alert';
++
++export interface VerifiedFetchCallEvidence {
++  method: 'HEAD' | 'GET';
++  urlKind: 'fixed-github-api';
++  line: number;
++  hasAuthHeader: boolean;
++}
++
++export interface MaintenanceAuthEvidence {
++  envKeysRead: string[];
++  tokenGetters: string[];
++  tokenVariables: string[];
++  fetchCalls: VerifiedFetchCallEvidence[];
++}
++
++export interface MaintenanceAuthAnalysisResult {
++  decision: MaintenanceAuthDecision;
++  shouldNarrow: boolean;
++  reasons: string[];
++  evidence: MaintenanceAuthEvidence;
++}
++
++type TokenKind = 'identifier' | 'string' | 'template' | 'number' | 'regexp' | 'punct';
++
++interface Token {
++  kind: TokenKind;
++  value: string;
++  line: number;
++  start: number;
++  end: number;
++  quasis?: string[];
++  expressions?: Token[][];
++}
++
++interface ScopeBlock {
++  startIdx: number;
++  endIdx: number;
++  parent: ScopeBlock | null;
++}
++
++interface ConstBinding {
++  name: string;
++  kind: 'const' | 'let';
++  declIdx: number;
++  initStart: number;
++  initEnd: number;
++  scope: ScopeBlock;
++}
++
++interface FunctionDef {
++  name: string;
++  params: string[];
++  bodyStartIdx: number;
++  bodyEndIdx: number;
++  isArrowExpr: boolean;
++  declStartIdx: number;
++  declEndIdx: number;
++}
++
++interface BudgetState {
++  steps: number;
++  tokens: number;
++  maxSteps: number;
++  maxTokens: number;
++  maxTemplateDepth: number;
++}
++
++class BudgetExceededError extends Error {
++  constructor() {
++    super('work-budget-exceeded');
++  }
++}
++
++const DEFAULT_MAX_SOURCE_CHARS = 131_072;
++const DEFAULT_MAX_TOKENS = 16_384;
++const DEFAULT_MAX_TEMPLATE_DEPTH = 8;
++const DEFAULT_MAX_STEPS = 100_000;
++
++const BANNED_MODULE_NAMES = new Set<string>([
++  'http',
++  'https',
++  'http2',
++  'net',
++  'tls',
++  'dgram',
++  'dns',
++  'child_process',
++  'vm',
++  'worker_threads',
++  'cluster',
++  'os',
++  'node-fetch',
++  'axios',
++  'got',
++  'superagent',
++  'ky',
++  'cross-fetch',
++  'ws',
++  'octokit',
++  'request',
++  'needle',
++  'phin',
++]);
++
++const BANNED_IDENTIFIERS = new Set<string>([
++  'eval',
++  'Function',
++  'Proxy',
++  'Reflect',
++  'XMLHttpRequest',
++  'WebSocket',
++  'EventSource',
++  'atob',
++]);
++
++const BANNED_SINK_METHODS = new Set<string>([
++  'request',
++  'connect',
++  'createConnection',
++  'createServer',
++  'createSocket',
++  'sendBeacon',
++  'execSync',
++  'execFile',
++  'execFileSync',
++  'spawn',
++  'spawnSync',
++  'fork',
++  'writeFile',
++  'writeFileSync',
++  'appendFile',
++  'appendFileSync',
++  'createWriteStream',
++  'rm',
++  'rmSync',
++  'unlink',
++  'unlinkSync',
++  'defineProperty',
++  'defineProperties',
++  'setPrototypeOf',
++]);
++
++const PROTECTED_GLOBALS = new Set<string>([
++  'encodeURIComponent',
++  'Boolean',
++  'URL',
++  'Headers',
++  'RegExp',
++]);
++
++const SENSITIVE_PATH_PATTERN =
++  /(?:^|[\\/])(?:\.npmrc|\.ssh|\.env(?:\.[^\\/\s]*)?|\.aws|\.netrc|\.git-credentials|id_rsa|id_ed25519|authorized_keys|known_hosts)(?:$|[\\/])|\/etc\/(?:passwd|shadow)|homedir/i;
++
++const REGEX_PREV_KEYWORDS = new Set<string>([
++  'return', 'throw', 'case', 'delete', 'void', 'typeof', 'await', 'yield',
++  'in', 'instanceof', 'of', 'else', 'do', 'new', 'export', 'default',
++]);
++
++const REGEX_PREV_PUNCTS = new Set<string>([
++  '(', '[', '{', ',', ';', ':', '=', '!', '?', '&', '|', '~', '^',
++  '+', '-', '*', '/', '%', '<', '>', '&&', '||', '??', '=>',
++  '==', '===', '!=', '!==', '<=', '>=', '+=', '-=', '...',
++]);
++
++const TRAILING_INCOMPLETE_PUNCTS = new Set<string>([
++  '=', '.', '?.', ',', ':', '+', '-', '*', '/', '%', '**', '=>',
++  '&&', '||', '??', '==', '===', '!=', '!==', '<', '<=', '>', '>=',
++  '(', '[', '{', '!', '?', '...',
++]);
++
++const TRAILING_INCOMPLETE_KEYWORDS = new Set<string>([
++  'const', 'let', 'var', 'function', 'async', 'await', 'if', 'else',
++  'return', 'throw', 'new', 'typeof', 'delete', 'import', 'export', 'from',
++]);
++
++const ALLOWED_FETCH_OPTION_KEYS = new Set<string>(['method', 'headers', 'signal', 'cache', 'redirect']);
++
++function stepBudget(budget: BudgetState, count = 1): void {
++  budget.steps += count;
++  if (budget.steps > budget.maxSteps) {
++    throw new BudgetExceededError();
++  }
++}
++
++function addTokenCount(budget: BudgetState, count = 1): void {
++  budget.tokens += count;
++  if (budget.tokens > budget.maxTokens) {
++    throw new BudgetExceededError();
++  }
++}
++
++function failResult(reason: string, partial?: Partial<MaintenanceAuthEvidence>): MaintenanceAuthAnalysisResult {
++  return {
++    decision: 'keep-alert',
++    shouldNarrow: false,
++    reasons: [reason],
++    evidence: {
++      envKeysRead: partial?.envKeysRead ?? [],
++      tokenGetters: partial?.tokenGetters ?? [],
++      tokenVariables: partial?.tokenVariables ?? [],
++      fetchCalls: partial?.fetchCalls ?? [],
++    },
++  };
++}
++
++function normalizeArchivePath(filePath: string): string {
++  return filePath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
++}
++
++function isIdentStart(ch: string): boolean {
++  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
++}
++
++function isIdentPart(ch: string): boolean {
++  return isIdentStart(ch) || (ch >= '0' && ch <= '9');
++}
++
++function canStartRegex(prev: Token | undefined): boolean {
++  if (!prev) return true;
++  if (prev.kind === 'punct') return REGEX_PREV_PUNCTS.has(prev.value);
++  if (prev.kind === 'identifier') return REGEX_PREV_KEYWORDS.has(prev.value);
++  return false;
++}
++
++function decodeEscape(source: string, idx: number, lineRef: { line: number }): { char: string; nextIdx: number } | null {
++  if (idx >= source.length) return null;
++  const ch = source[idx]!;
++  switch (ch) {
++    case 'n': return { char: '\n', nextIdx: idx + 1 };
++    case 'r': return { char: '\r', nextIdx: idx + 1 };
++    case 't': return { char: '\t', nextIdx: idx + 1 };
++    case 'b': return { char: '\b', nextIdx: idx + 1 };
++    case 'f': return { char: '\f', nextIdx: idx + 1 };
++    case 'v': return { char: '\v', nextIdx: idx + 1 };
++    case '0': return { char: '\0', nextIdx: idx + 1 };
++    case '\\':
++    case "'":
++    case '"':
++    case '`':
++      return { char: ch, nextIdx: idx + 1 };
++    case '\n':
++      lineRef.line += 1;
++      return { char: '', nextIdx: idx + 1 };
++    case '\r':
++      lineRef.line += 1;
++      return { char: '', nextIdx: source[idx + 1] === '\n' ? idx + 2 : idx + 1 };
++    case 'x': {
++      const hex = source.slice(idx + 1, idx + 3);
++      return /^[0-9a-fA-F]{2}$/.test(hex)
++        ? { char: String.fromCharCode(Number.parseInt(hex, 16)), nextIdx: idx + 3 }
++        : null;
++    }
++    case 'u': {
++      if (source[idx + 1] === '{') {
++        const close = source.indexOf('}', idx + 2);
++        if (close === -1) return null;
++        const hex = source.slice(idx + 2, close);
++        if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
++        const cp = Number.parseInt(hex, 16);
++        return cp <= 0x10ffff ? { char: String.fromCodePoint(cp), nextIdx: close + 1 } : null;
++      }
++      const hex = source.slice(idx + 1, idx + 5);
++      return /^[0-9a-fA-F]{4}$/.test(hex)
++        ? { char: String.fromCharCode(Number.parseInt(hex, 16)), nextIdx: idx + 5 }
++        : null;
++    }
++    default:
++      return { char: ch, nextIdx: idx + 1 };
++  }
++}
++
++function tokenizeSegment(
++  source: string,
++  startOffset: number,
++  initialLine: number,
++  stopAtClosingBrace: boolean,
++  templateDepth: number,
++  budget: BudgetState,
++): { tokens: Token[]; nextOffset: number; endLine: number } | null {
++  if (templateDepth > budget.maxTemplateDepth) {
++    throw new BudgetExceededError();
++  }
++  const tokens: Token[] = [];
++  let i = startOffset;
++  const lineRef = { line: initialLine };
++  let braceDepth = 0;
++
++  if (startOffset === 0 && source.startsWith('#!')) {
++    const nl = source.indexOf('\n');
++    if (nl === -1) return { tokens, nextOffset: source.length, endLine: lineRef.line };
++    i = nl + 1;
++    lineRef.line += 1;
++  }
++
++  while (i < source.length) {
++    stepBudget(budget);
++    const ch = source[i]!;
++
++    if (ch === ' ' || ch === '\t' || ch === '\v' || ch === '\f' || ch === '\r') {
++      i += 1;
++      continue;
++    }
++    if (ch === '\n') {
++      lineRef.line += 1;
++      i += 1;
++      continue;
++    }
++
++    if (ch === '/' && source[i + 1] === '/') {
++      i += 2;
++      while (i < source.length && source[i] !== '\n') {
++        stepBudget(budget);
++        i += 1;
++      }
++      continue;
++    }
++
++    if (ch === '/' && source[i + 1] === '*') {
++      i += 2;
++      let closed = false;
++      while (i < source.length) {
++        stepBudget(budget);
++        if (source[i] === '\n') lineRef.line += 1;
++        if (source[i] === '*' && source[i + 1] === '/') {
++          i += 2;
++          closed = true;
++          break;
++        }
++        i += 1;
++      }
++      if (!closed) return null;
++      continue;
++    }
++
++    if (stopAtClosingBrace && ch === '}' && braceDepth === 0) {
++      return { tokens, nextOffset: i + 1, endLine: lineRef.line };
++    }
++
++    if (ch === "'" || ch === '"') {
++      const quote = ch;
++      const start = i;
++      const tokLine = lineRef.line;
++      i += 1;
++      let decoded = '';
++      let closed = false;
++      while (i < source.length) {
++        stepBudget(budget);
++        const c = source[i]!;
++        if (c === quote) {
++          i += 1;
++          closed = true;
++          break;
++        }
++        if (c === '\n' || c === '\r') return null;
++        if (c === '\\') {
++          const esc = decodeEscape(source, i + 1, lineRef);
++          if (!esc) return null;
++          decoded += esc.char;
++          i = esc.nextIdx;
++        } else {
++          decoded += c;
++          i += 1;
++        }
++      }
++      if (!closed) return null;
++      addTokenCount(budget);
++      tokens.push({ kind: 'string', value: decoded, line: tokLine, start, end: i });
++      continue;
++    }
++
++    if (ch === '`') {
++      const start = i;
++      const tokLine = lineRef.line;
++      i += 1;
++      const quasis: string[] = [];
++      const expressions: Token[][] = [];
++      let currentQuasi = '';
++      let closed = false;
++      while (i < source.length) {
++        stepBudget(budget);
++        const c = source[i]!;
++        if (c === '`') {
++          quasis.push(currentQuasi);
++          i += 1;
++          closed = true;
++          break;
++        }
++        if (c === '\\') {
++          const esc = decodeEscape(source, i + 1, lineRef);
++          if (!esc) return null;
++          currentQuasi += esc.char;
++          i = esc.nextIdx;
++          continue;
++        }
++        if (c === '$' && source[i + 1] === '{') {
++          quasis.push(currentQuasi);
++          currentQuasi = '';
++          i += 2;
++          const exprRes = tokenizeSegment(source, i, lineRef.line, true, templateDepth + 1, budget);
++          if (!exprRes) return null;
++          expressions.push(exprRes.tokens);
++          i = exprRes.nextOffset;
++          lineRef.line = exprRes.endLine;
++          continue;
++        }
++        if (c === '\n') lineRef.line += 1;
++        currentQuasi += c;
++        i += 1;
++      }
++      if (!closed) return null;
++      addTokenCount(budget);
++      tokens.push({ kind: 'template', value: source.slice(start, i), line: tokLine, start, end: i, quasis, expressions });
++      continue;
++    }
++
++    if (ch === '/' && canStartRegex(tokens[tokens.length - 1])) {
++      const start = i;
++      const tokLine = lineRef.line;
++      i += 1;
++      let inClass = false;
++      let closed = false;
++      while (i < source.length) {
++        stepBudget(budget);
++        const c = source[i]!;
++        if (c === '\n' || c === '\r') return null;
++        if (c === '\\') {
++          if (i + 1 >= source.length) return null;
++          i += 2;
++          continue;
++        }
++        if (c === '[') inClass = true;
++        else if (c === ']') inClass = false;
++        else if (c === '/' && !inClass) {
++          i += 1;
++          closed = true;
++          break;
++        }
++        i += 1;
++      }
++      if (!closed) return null;
++      while (i < source.length && isIdentStart(source[i]!)) i += 1;
++      addTokenCount(budget);
++      tokens.push({ kind: 'regexp', value: source.slice(start, i), line: tokLine, start, end: i });
++      continue;
++    }
++
++    if (isIdentStart(ch)) {
++      const start = i;
++      const tokLine = lineRef.line;
++      i += 1;
++      while (i < source.length && isIdentPart(source[i]!)) {
++        stepBudget(budget);
++        i += 1;
++      }
++      addTokenCount(budget);
++      tokens.push({ kind: 'identifier', value: source.slice(start, i), line: tokLine, start, end: i });
++      continue;
++    }
++
++    if ((ch >= '0' && ch <= '9') || (ch === '.' && i + 1 < source.length && source[i + 1]! >= '0' && source[i + 1]! <= '9')) {
++      const start = i;
++      const tokLine = lineRef.line;
++      if (ch === '0' && (source[i + 1] === 'x' || source[i + 1] === 'X' || source[i + 1] === 'b' || source[i + 1] === 'B' || source[i + 1] === 'o' || source[i + 1] === 'O')) {
++        i += 2;
++        while (i < source.length && (isIdentPart(source[i]!) || source[i] === '_')) i += 1;
++      } else {
++        while (i < source.length && ((source[i]! >= '0' && source[i]! <= '9') || source[i] === '_' || source[i] === '.')) i += 1;
++        if (source[i] === 'e' || source[i] === 'E') {
++          i += 1;
++          if (source[i] === '+' || source[i] === '-') i += 1;
++          while (i < source.length && ((source[i]! >= '0' && source[i]! <= '9') || source[i] === '_')) i += 1;
++        }
++        if (source[i] === 'n') i += 1;
++      }
++      addTokenCount(budget);
++      tokens.push({ kind: 'number', value: source.slice(start, i), line: tokLine, start, end: i });
++      continue;
++    }
++
++    const start = i;
++    const tokLine = lineRef.line;
++    const three = source.slice(i, i + 3);
++    const two = source.slice(i, i + 2);
++    let op = ch;
++    if (three === '===' || three === '!==' || three === '...' || three === '>>>' || three === '&&=' || three === '||=' || three === '??=') {
++      op = three;
++    } else if (
++      two === '==' || two === '!=' || two === '<=' || two === '>=' || two === '=>' ||
++      two === '&&' || two === '||' || two === '??' || two === '?.' || two === '++' ||
++      two === '--' || two === '+=' || two === '-=' || two === '*=' || two === '/=' ||
++      two === '**' || two === '<<' || two === '>>'
++    ) {
++      op = two;
++    }
++    if (op === '{') braceDepth += 1;
++    else if (op === '}') {
++      braceDepth -= 1;
++      if (braceDepth < 0) return null;
++    }
++    i += op.length;
++    addTokenCount(budget);
++    tokens.push({ kind: 'punct', value: op, line: tokLine, start, end: i });
++  }
++
++  if (stopAtClosingBrace || braceDepth !== 0) return null;
++  return { tokens, nextOffset: i, endLine: lineRef.line };
++}
++
++function verifyBalancedAndComplete(tokens: Token[], budget: BudgetState): boolean {
++  const stack: string[] = [];
++  for (const tok of tokens) {
++    stepBudget(budget);
++    if (tok.kind === 'template' && tok.expressions) {
++      for (const expr of tok.expressions) {
++        if (!verifyBalancedAndComplete(expr, budget)) return false;
++      }
++      continue;
++    }
++    if (tok.kind !== 'punct') continue;
++    if (tok.value === '(' || tok.value === '[' || tok.value === '{') {
++      stack.push(tok.value);
++    } else if (tok.value === ')' || tok.value === ']' || tok.value === '}') {
++      const open = stack.pop();
++      if (
++        (tok.value === ')' && open !== '(') ||
++        (tok.value === ']' && open !== '[') ||
++        (tok.value === '}' && open !== '{')
++      ) {
++        return false;
++      }
++    }
++  }
++  if (stack.length !== 0) return false;
++  const last = tokens[tokens.length - 1];
++  if (!last) return false;
++  if (last.kind === 'punct' && TRAILING_INCOMPLETE_PUNCTS.has(last.value)) return false;
++  if (last.kind === 'identifier' && TRAILING_INCOMPLETE_KEYWORDS.has(last.value)) return false;
++  return true;
++}
++
++function buildScopeTree(tokens: Token[], budget: BudgetState): { tokenScope: ScopeBlock[]; closeMap: Map<number, number> } {
++  const root: ScopeBlock = { startIdx: 0, endIdx: tokens.length - 1, parent: null };
++  const tokenScope: ScopeBlock[] = new Array(tokens.length);
++  const closeMap = new Map<number, number>();
++  const openStack: number[] = [];
++  const scopeStack: ScopeBlock[] = [root];
++
++  for (let i = 0; i < tokens.length; i += 1) {
++    stepBudget(budget);
++    const tok = tokens[i]!;
++    tokenScope[i] = scopeStack[scopeStack.length - 1]!;
++    if (tok.kind !== 'punct') continue;
++    if (tok.value === '(' || tok.value === '[') {
++      openStack.push(i);
++    } else if (tok.value === ')' || tok.value === ']') {
++      const openIdx = openStack.pop();
++      if (openIdx !== undefined) closeMap.set(openIdx, i);
++    } else if (tok.value === '{') {
++      const child: ScopeBlock = { startIdx: i, endIdx: i, parent: scopeStack[scopeStack.length - 1]! };
++      scopeStack.push(child);
++      openStack.push(i);
++    } else if (tok.value === '}') {
++      const openIdx = openStack.pop();
++      if (openIdx !== undefined) closeMap.set(openIdx, i);
++      const popped = scopeStack.pop();
++      if (popped) popped.endIdx = i;
++    }
++  }
++  return { tokenScope, closeMap };
++}
++
++function findMatchingClose(tokens: Token[], openIdx: number, closeMap?: Map<number, number>): number {
++  if (closeMap && closeMap.has(openIdx)) return closeMap.get(openIdx)!;
++  const open = tokens[openIdx]?.value;
++  const close = open === '(' ? ')' : open === '[' ? ']' : open === '{' ? '}' : '';
++  if (!close) return -1;
++  let depth = 0;
++  for (let i = openIdx; i < tokens.length; i += 1) {
++    const tok = tokens[i]!;
++    if (tok.kind === 'punct') {
++      if (tok.value === open) depth += 1;
++      else if (tok.value === close) {
++        depth -= 1;
++        if (depth === 0) return i;
++      }
++    }
++  }
++  return -1;
++}
++
++function splitTopLevel(tokens: Token[], sep: string): Token[][] {
++  const parts: Token[][] = [];
++  let current: Token[] = [];
++  let depth = 0;
++  for (const tok of tokens) {
++    if (tok.kind === 'punct') {
++      if (tok.value === '(' || tok.value === '[' || tok.value === '{') depth += 1;
++      else if (tok.value === ')' || tok.value === ']' || tok.value === '}') depth -= 1;
++      else if (depth === 0 && tok.value === sep) {
++        parts.push(current);
++        current = [];
++        continue;
++      }
++    }
++    current.push(tok);
++  }
++  parts.push(current);
++  return parts;
++}
++
++function stripParens(tokens: Token[]): Token[] {
++  let slice = tokens;
++  while (
++    slice.length >= 2 &&
++    slice[0]!.kind === 'punct' &&
++    slice[0]!.value === '(' &&
++    findMatchingClose(slice, 0) === slice.length - 1
++  ) {
++    slice = slice.slice(1, -1);
++  }
++  return slice;
++}
++
++function isSimpleStringLiteral(tokens: Token[]): string | null {
++  const s = stripParens(tokens);
++  if (s.length === 1) {
++    const tok = s[0]!;
++    if (tok.kind === 'string') return tok.value;
++    if (tok.kind === 'template' && (!tok.expressions || tok.expressions.length === 0)) {
++      return tok.quasis?.[0] ?? '';
++    }
++  }
++  return null;
++}
++
++function isFetchOnlyUndiciRequire(list: Token[], reqIdx: number): boolean {
++  // Matches `const { fetch } = require('undici')` or `let { fetch } = require('undici')`
++  if (reqIdx < 6) return false;
++  if (
++    list[reqIdx - 1]?.kind === 'punct' &&
++    list[reqIdx - 1]!.value === '=' &&
++    list[reqIdx - 2]?.kind === 'punct' &&
++    list[reqIdx - 2]!.value === '}' &&
++    list[reqIdx - 3]?.kind === 'identifier' &&
++    list[reqIdx - 3]!.value === 'fetch' &&
++    list[reqIdx - 4]?.kind === 'punct' &&
++    list[reqIdx - 4]!.value === '{' &&
++    list[reqIdx - 5]?.kind === 'identifier' &&
++    (list[reqIdx - 5]!.value === 'const' || list[reqIdx - 5]!.value === 'let')
++  ) {
++    return true;
++  }
++  return false;
++}
++
++function isFetchOnlyUndiciEsmImport(list: Token[], importIdx: number, endIdx: number): boolean {
++  // Matches `import { fetch } from 'undici'`
++  const clause = list.slice(importIdx + 1, endIdx);
++  return (
++    clause.length === 4 &&
++    clause[0]?.kind === 'punct' &&
++    clause[0]!.value === '{' &&
++    clause[1]?.kind === 'identifier' &&
++    clause[1]!.value === 'fetch' &&
++    clause[2]?.kind === 'punct' &&
++    clause[2]!.value === '}' &&
++    clause[3]?.kind === 'identifier' &&
++    clause[3]!.value === 'from'
++  );
++}
++
++function walkAllTokens(
++  tokens: Token[],
++  budget: BudgetState,
++  visitor: (tok: Token, idx: number, list: Token[], isTopLevelStream: boolean) => string | null,
++  isTopLevelStream = true,
++): string | null {
++  for (let i = 0; i < tokens.length; i += 1) {
++    stepBudget(budget);
++    const tok = tokens[i]!;
++    const err = visitor(tok, i, tokens, isTopLevelStream);
++    if (err) return err;
++    if (tok.kind === 'template' && tok.expressions) {
++      for (const expr of tok.expressions) {
++        const subErr = walkAllTokens(expr, budget, visitor, false);
++        if (subErr) return subErr;
++      }
++    }
++  }
++  return null;
++}
++
++function checkForbiddenConstructs(
++  tokens: Token[],
++  closeMap: Map<number, number>,
++  budget: BudgetState,
++): { error: string | null; undiciFetchDeclIndices: Set<number> } {
++  const undiciFetchDeclIndices = new Set<number>();
++
++  const error = walkAllTokens(tokens, budget, (tok, idx, list, isTop) => {
++    const closeLookup = isTop ? closeMap : undefined;
++
++    if (tok.kind === 'string' || (tok.kind === 'template' && (!tok.expressions || tok.expressions.length === 0))) {
++      const strVal = tok.kind === 'string' ? tok.value : (tok.quasis?.[0] ?? '');
++      if (SENSITIVE_PATH_PATTERN.test(strVal)) {
++        return 'sensitive-filesystem-path-literal';
++      }
++    }
++
++    if (tok.kind !== 'identifier') return null;
++    const prev = idx > 0 ? list[idx - 1] : undefined;
++    const next = idx + 1 < list.length ? list[idx + 1] : undefined;
++    const isMemberProp = prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.');
++
++    if (!isMemberProp && BANNED_IDENTIFIERS.has(tok.value)) {
++      return `forbidden-identifier:${tok.value}`;
++    }
++
++    if (!isMemberProp && tok.value === 'exec' && next?.kind === 'punct' && next.value === '(') {
++      return 'forbidden-bare-exec-call';
++    }
++
++    if (tok.value === 'Buffer' && !isMemberProp) {
++      const dot = list[idx + 1];
++      const prop = list[idx + 2];
++      const lp = list[idx + 3];
++      if (dot?.value === '.' && prop?.value === 'from' && lp?.value === '(') {
++        const rp = findMatchingClose(list, idx + 3, closeLookup);
++        if (rp !== -1) {
++          const args = splitTopLevel(list.slice(idx + 4, rp), ',');
++          if (args.length >= 2) {
++            const enc = isSimpleStringLiteral(args[1]!);
++            if (enc === 'base64' || enc === 'base64url' || enc === 'hex') {
++              return `obfuscated-buffer-decode:${enc}`;
++            }
++          }
++        }
++      }
++    }
++
++    if (tok.value === 'require' && !isMemberProp && next?.kind === 'punct' && next.value === '(') {
++      const close = findMatchingClose(list, idx + 1, closeLookup);
++      if (close === -1) return 'malformed-require';
++      const modName = isSimpleStringLiteral(list.slice(idx + 2, close));
++      if (modName === null) return 'dynamic-require';
++      const normalized = modName.replace(/^node:/, '');
++      if (normalized === 'undici') {
++        if (!isTop || !isFetchOnlyUndiciRequire(list, idx)) {
++          return 'forbidden-module:undici';
++        }
++        undiciFetchDeclIndices.add(idx - 3);
++        return null;
++      }
++      if (BANNED_MODULE_NAMES.has(normalized) || normalized.startsWith('@octokit/')) {
++        return `forbidden-module:${modName}`;
++      }
++    }
++
++    if (tok.value === 'import' && !isMemberProp && next?.kind === 'punct' && next.value === '(') {
++      const close = findMatchingClose(list, idx + 1, closeLookup);
++      if (close === -1) return 'malformed-dynamic-import';
++      const modName = isSimpleStringLiteral(list.slice(idx + 2, close));
++      if (modName === null) return 'dynamic-import';
++      const normalized = modName.replace(/^node:/, '');
++      if (normalized === 'undici' || BANNED_MODULE_NAMES.has(normalized) || normalized.startsWith('@octokit/')) {
++        return `forbidden-module:${modName}`;
++      }
++    }
++
++    if (tok.value === 'import' && !isMemberProp) {
++      for (let j = idx + 1; j < list.length; j += 1) {
++        stepBudget(budget);
++        const t = list[j]!;
++        if (t.kind === 'punct' && t.value === ';') break;
++        if (t.kind === 'identifier' && t.value === 'from' && list[j + 1]?.kind === 'string') {
++          const modName = list[j + 1]!.value;
++          const normalized = modName.replace(/^node:/, '');
++          if (normalized === 'undici') {
++            if (!isTop || !isFetchOnlyUndiciEsmImport(list, idx, j + 1)) {
++              return 'forbidden-module:undici';
++            }
++            undiciFetchDeclIndices.add(idx + 2);
++            break;
++          }
++          if (BANNED_MODULE_NAMES.has(normalized) || normalized.startsWith('@octokit/')) {
++            return `forbidden-module:${modName}`;
++          }
++          break;
++        }
++        if (j === idx + 1 && t.kind === 'string') {
++          const normalized = t.value.replace(/^node:/, '');
++          if (normalized === 'undici' || BANNED_MODULE_NAMES.has(normalized) || normalized.startsWith('@octokit/')) {
++            return `forbidden-module:${t.value}`;
++          }
++          break;
++        }
++      }
++    }
++
++    if (isMemberProp && BANNED_SINK_METHODS.has(tok.value) && next?.kind === 'punct' && next.value === '(') {
++      return `forbidden-sink-call:${tok.value}`;
++    }
++
++    if (!isMemberProp && (tok.value === 'globalThis' || tok.value === 'global' || tok.value === 'window')) {
++      if (next?.kind === 'punct' && next.value === '[') {
++        return `computed-global-access:${tok.value}`;
++      }
++      if (next?.kind === 'punct' && (next.value === '.' || next.value === '?.')) {
++        const prop = list[idx + 2];
++        if (prop?.value !== 'fetch' && prop?.value !== 'AbortSignal' && prop?.value !== 'URL') {
++          return `unverified-global-access:${tok.value}.${prop?.value ?? ''}`;
++        }
++      }
++    }
++
++    return null;
++  });
++
++  return { error, undiciFetchDeclIndices };
++}
++
++interface EnvAuditResult {
++  ok: boolean;
++  reason?: string;
++  envKeysRead: string[];
++  githubTokenReadSpans: Array<{ startIdx: number; endIdx: number; destructuredVar?: string }>;
++}
++
++function auditProcessEnv(tokens: Token[], closeMap: Map<number, number>, budget: BudgetState, isTop = true): EnvAuditResult {
++  const keys = new Set<string>();
++  const spans: Array<{ startIdx: number; endIdx: number; destructuredVar?: string }> = [];
++
++  for (let i = 0; i < tokens.length; i += 1) {
++    stepBudget(budget);
++    const tok = tokens[i]!;
++    if (tok.kind === 'template' && tok.expressions) {
++      for (const expr of tok.expressions) {
++        const sub = auditProcessEnv(expr, closeMap, budget, false);
++        if (!sub.ok) return sub;
++        for (const k of sub.envKeysRead) keys.add(k);
++        if (sub.githubTokenReadSpans.length > 0) {
++          return { ok: false, reason: 'direct-env-inside-template-literal', envKeysRead: [...keys], githubTokenReadSpans: spans };
++        }
++      }
++      continue;
++    }
++
++    if (tok.kind !== 'identifier' || tok.value !== 'process') continue;
++    const prev = i > 0 ? tokens[i - 1] : undefined;
++    if (prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.')) continue;
++    if (prev?.kind === 'identifier' && prev.value === 'import') continue;
++
++    const op1 = tokens[i + 1];
++    if (op1?.kind === 'punct' && op1.value === '[') {
++      return { ok: false, reason: 'computed-process-access', envKeysRead: [...keys], githubTokenReadSpans: spans };
++    }
++    if (op1?.kind !== 'punct' || (op1.value !== '.' && op1.value !== '?.')) {
++      if (prev?.kind === 'punct' && prev.value === '=') {
++        return { ok: false, reason: 'aliased-process-reference', envKeysRead: [...keys], githubTokenReadSpans: spans };
++      }
++      continue;
++    }
++
++    const prop = tokens[i + 2];
++    if (!prop || prop.kind !== 'identifier') {
++      return { ok: false, reason: 'invalid-process-property', envKeysRead: [...keys], githubTokenReadSpans: spans };
++    }
++    if (prop.value === 'binding' || prop.value === 'dlopen' || prop.value === 'mainModule') {
++      return { ok: false, reason: `forbidden-process-member:${prop.value}`, envKeysRead: [...keys], githubTokenReadSpans: spans };
++    }
++    if (prop.value !== 'env') continue;
++
++    const op2 = tokens[i + 3];
++    if (op2?.kind === 'punct' && (op2.value === '.' || op2.value === '?.')) {
++      const envKey = tokens[i + 4];
++      if (!envKey || envKey.kind !== 'identifier') {
++        return { ok: false, reason: 'invalid-process-env-key', envKeysRead: [...keys], githubTokenReadSpans: spans };
++      }
++      if (envKey.value !== 'GITHUB_TOKEN') {
++        keys.add(envKey.value);
++        return { ok: false, reason: `disallowed-env-key:${envKey.value}`, envKeysRead: [...keys], githubTokenReadSpans: spans };
++      }
++      keys.add('GITHUB_TOKEN');
++      spans.push({ startIdx: i, endIdx: i + 5 });
++      i += 4;
++      continue;
++    }
++
++    if (op2?.kind === 'punct' && op2.value === '[') {
++      const close = findMatchingClose(tokens, i + 3, isTop ? closeMap : undefined);
++      if (close === -1) {
++        return { ok: false, reason: 'unclosed-process-env-bracket', envKeysRead: [...keys], githubTokenReadSpans: spans };
++      }
++      const keyStr = isSimpleStringLiteral(tokens.slice(i + 4, close));
++      if (keyStr !== 'GITHUB_TOKEN') {
++        if (keyStr) keys.add(keyStr);
++        return { ok: false, reason: `disallowed-env-bracket-key:${keyStr ?? 'dynamic'}`, envKeysRead: [...keys], githubTokenReadSpans: spans };
++      }
++      keys.add('GITHUB_TOKEN');
++      spans.push({ startIdx: i, endIdx: close + 1 });
++      i = close;
++      continue;
++    }
++
++    const eqTok = i > 0 ? tokens[i - 1] : undefined;
++    if (eqTok?.kind === 'punct' && eqTok.value === '=' && i >= 3 && tokens[i - 2]?.value === '}') {
++      let openBrace = -1;
++      for (let j = i - 2; j >= 0; j -= 1) {
++        stepBudget(budget);
++        if (tokens[j]!.kind === 'punct' && tokens[j]!.value === '{' && findMatchingClose(tokens, j, isTop ? closeMap : undefined) === i - 2) {
++          openBrace = j;
++          break;
++        }
++      }
++      if (openBrace > 0 && tokens[openBrace - 1]?.kind === 'identifier' && (tokens[openBrace - 1]!.value === 'const' || tokens[openBrace - 1]!.value === 'let')) {
++        const parts = splitTopLevel(tokens.slice(openBrace + 1, i - 2), ',').filter((p) => p.length > 0);
++        if (parts.length === 1) {
++          const p = parts[0]!;
++          if (p.length === 1 && p[0]!.kind === 'identifier' && p[0]!.value === 'GITHUB_TOKEN') {
++            keys.add('GITHUB_TOKEN');
++            spans.push({ startIdx: openBrace - 1, endIdx: i + 3, destructuredVar: 'GITHUB_TOKEN' });
++            i += 2;
++            continue;
++          }
++          if (
++            p.length === 3 &&
++            p[0]!.kind === 'identifier' &&
++            p[0]!.value === 'GITHUB_TOKEN' &&
++            p[1]!.kind === 'punct' &&
++            p[1]!.value === ':' &&
++            p[2]!.kind === 'identifier'
++          ) {
++            keys.add('GITHUB_TOKEN');
++            spans.push({ startIdx: openBrace - 1, endIdx: i + 3, destructuredVar: p[2]!.value });
++            i += 2;
++            continue;
++          }
++        }
++      }
++    }
++
++    return { ok: false, reason: 'unrestricted-process-env-access', envKeysRead: [...keys], githubTokenReadSpans: spans };
++  }
++
++  return { ok: true, envKeysRead: [...keys], githubTokenReadSpans: spans };
++}
++
++const CONTINUES_PREV = new Set<string>([
++  '=', '+', '-', '*', '/', '%', '**', '?', ':', '&&', '||', '??', ',', '.', '?.', '=>', '(', '[', '{',
++  '==', '===', '!=', '!==', '<', '<=', '>', '>=',
++]);
++
++const CONTINUES_NEXT = new Set<string>([
++  '.', '?.', '?', ':', '&&', '||', '??', '+', '-', '*', '/', '==', '===', '!=', '!==', '<', '<=', '>', '>=',
++  ')', ']', '}', ',', ';',
++]);
++
++function collectFunctionsAndConsts(
++  tokens: Token[],
++  tokenScope: ScopeBlock[],
++  closeMap: Map<number, number>,
++  undiciFetchDeclIndices: ReadonlySet<number>,
++  budget: BudgetState,
++): {
++  functions: FunctionDef[];
++  constsByName: Map<string, ConstBinding[]>;
++  allConsts: ConstBinding[];
++  reassignedVars: Set<string>;
++  shadowErr: string | null;
++} {
++  const functions: FunctionDef[] = [];
++  const constsByName = new Map<string, ConstBinding[]>();
++  const allConsts: ConstBinding[] = [];
++  const reassignedVars = new Set<string>();
++  let shadowErr: string | null = null;
++
++  const pushBinding = (b: ConstBinding): void => {
++    allConsts.push(b);
++    const list = constsByName.get(b.name);
++    if (list) list.push(b);
++    else constsByName.set(b.name, [b]);
++  };
++
++  for (let i = 0; i < tokens.length; i += 1) {
++    stepBudget(budget);
++    const tok = tokens[i]!;
++
++    if (tok.kind === 'identifier') {
++      const prev = i > 0 ? tokens[i - 1] : undefined;
++      const next = tokens[i + 1];
++      const isProp = prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.');
++      const isDecl = prev?.kind === 'identifier' && (prev.value === 'const' || prev.value === 'let' || prev.value === 'var');
++      if (!isProp && !isDecl && next?.kind === 'punct' && (next.value === '=' || next.value === '+=' || next.value === '-=')) {
++        reassignedVars.add(tok.value);
++      }
++    }
++
++    if (tok.kind === 'identifier' && tok.value === 'function') {
++      let cursor = i + 1;
++      if (tokens[cursor]?.kind === 'punct' && tokens[cursor]!.value === '*') cursor += 1;
++      const fnNameTok = tokens[cursor];
++      if (fnNameTok?.kind === 'identifier') {
++        const name = fnNameTok.value;
++        if (name === 'fetch' || PROTECTED_GLOBALS.has(name)) {
++          shadowErr = `shadowed-protected-identifier:${name}`;
++          break;
++        }
++        cursor += 1;
++        if (tokens[cursor]?.kind === 'punct' && tokens[cursor]!.value === '(') {
++          const paramClose = findMatchingClose(tokens, cursor, closeMap);
++          if (paramClose !== -1) {
++            const params = splitTopLevel(tokens.slice(cursor + 1, paramClose), ',')
++              .map((p) => (p[0]?.kind === 'identifier' ? p[0]!.value : ''))
++              .filter(Boolean);
++            let bodyOpen = paramClose + 1;
++            if (tokens[bodyOpen]?.kind === 'punct' && tokens[bodyOpen]!.value === ':') {
++              while (bodyOpen < tokens.length && !(tokens[bodyOpen]!.kind === 'punct' && tokens[bodyOpen]!.value === '{')) {
++                stepBudget(budget);
++                bodyOpen += 1;
++              }
++            }
++            if (tokens[bodyOpen]?.kind === 'punct' && tokens[bodyOpen]!.value === '{') {
++              const bodyClose = findMatchingClose(tokens, bodyOpen, closeMap);
++              if (bodyClose !== -1) {
++                functions.push({
++                  name,
++                  params,
++                  bodyStartIdx: bodyOpen + 1,
++                  bodyEndIdx: bodyClose,
++                  isArrowExpr: false,
++                  declStartIdx: i,
++                  declEndIdx: bodyClose + 1,
++                });
++              }
++            }
++          }
++        }
++      }
++    }
++
++    if (tok.kind === 'identifier' && (tok.value === 'const' || tok.value === 'let' || tok.value === 'var')) {
++      const nameTok = tokens[i + 1];
++      if (!nameTok) continue;
++      if (nameTok.kind === 'identifier') {
++        if (nameTok.value === 'fetch' || PROTECTED_GLOBALS.has(nameTok.value)) {
++          shadowErr = `shadowed-protected-identifier:${nameTok.value}`;
++          break;
++        }
++      } else if (nameTok.kind === 'punct' && nameTok.value === '{') {
++        const closeB = findMatchingClose(tokens, i + 1, closeMap);
++        if (closeB !== -1) {
++          for (let k = i + 2; k < closeB; k += 1) {
++            const inner = tokens[k]!;
++            if (inner.kind === 'identifier' && inner.value === 'fetch' && !undiciFetchDeclIndices.has(k)) {
++              shadowErr = 'shadowed-protected-identifier:fetch';
++              break;
++            }
++            if (inner.kind === 'identifier' && PROTECTED_GLOBALS.has(inner.value)) {
++              shadowErr = `shadowed-protected-identifier:${inner.value}`;
++              break;
++            }
++          }
++          if (shadowErr) break;
++        }
++        continue;
++      } else {
++        continue;
++      }
++
++      if (tok.value === 'var') {
++        reassignedVars.add(nameTok.value);
++        continue;
++      }
++
++      let eqIdx = i + 2;
++      if (tokens[eqIdx]?.kind === 'punct' && tokens[eqIdx]!.value === ':') {
++        let depth = 0;
++        eqIdx += 1;
++        while (eqIdx < tokens.length) {
++          stepBudget(budget);
++          const t = tokens[eqIdx]!;
++          if (t.kind === 'punct') {
++            if (t.value === '(' || t.value === '[' || t.value === '{' || t.value === '<') depth += 1;
++            else if (t.value === ')' || t.value === ']' || t.value === '}' || t.value === '>') depth = Math.max(0, depth - 1);
++            else if (depth === 0 && t.value === '=') break;
++          }
++          eqIdx += 1;
++        }
++      }
++      if (tokens[eqIdx]?.kind !== 'punct' || tokens[eqIdx]!.value !== '=') continue;
++      const initStart = eqIdx + 1;
++      let initEnd = initStart;
++      let depth = 0;
++      while (initEnd < tokens.length) {
++        stepBudget(budget);
++        const t = tokens[initEnd]!;
++        if (t.kind === 'punct') {
++          if (t.value === '(' || t.value === '[' || t.value === '{') depth += 1;
++          else if (t.value === ')' || t.value === ']' || t.value === '}') {
++            if (depth === 0) break;
++            depth -= 1;
++          } else if (depth === 0 && (t.value === ';' || t.value === ',')) {
++            break;
++          }
++        }
++        if (depth === 0 && initEnd > initStart) {
++          const prevT = tokens[initEnd - 1]!;
++          if (t.line > prevT.line) {
++            const prevContinues = prevT.kind === 'punct' && CONTINUES_PREV.has(prevT.value);
++            const nextContinues = t.kind === 'punct' && CONTINUES_NEXT.has(t.value);
++            if (!prevContinues && !nextContinues) break;
++          }
++        }
++        initEnd += 1;
++      }
++
++      pushBinding({
++        name: nameTok.value,
++        kind: tok.value,
++        declIdx: i,
++        initStart,
++        initEnd,
++        scope: tokenScope[i]!,
++      });
++
++      let fnCursor = initStart;
++      if (tokens[fnCursor]?.kind === 'identifier' && tokens[fnCursor]!.value === 'async') fnCursor += 1;
++      if (tokens[fnCursor]?.kind === 'punct' && tokens[fnCursor]!.value === '(') {
++        const pClose = findMatchingClose(tokens, fnCursor, closeMap);
++        if (pClose !== -1) {
++          let arrowIdx = pClose + 1;
++          if (tokens[arrowIdx]?.kind === 'punct' && tokens[arrowIdx]!.value === ':') {
++            while (arrowIdx < initEnd && !(tokens[arrowIdx]!.kind === 'punct' && tokens[arrowIdx]!.value === '=>')) {
++              stepBudget(budget);
++              arrowIdx += 1;
++            }
++          }
++          if (tokens[arrowIdx]?.kind === 'punct' && tokens[arrowIdx]!.value === '=>') {
++            const params = splitTopLevel(tokens.slice(fnCursor + 1, pClose), ',')
++              .map((p) => (p[0]?.kind === 'identifier' ? p[0]!.value : ''))
++              .filter(Boolean);
++            const bodyTok = tokens[arrowIdx + 1];
++            if (bodyTok?.kind === 'punct' && bodyTok.value === '{') {
++              const bClose = findMatchingClose(tokens, arrowIdx + 1, closeMap);
++              if (bClose !== -1) {
++                functions.push({
++                  name: nameTok.value,
++                  params,
++                  bodyStartIdx: arrowIdx + 2,
++                  bodyEndIdx: bClose,
++                  isArrowExpr: false,
++                  declStartIdx: i,
++                  declEndIdx: bClose + 1,
++                });
++              }
++            } else {
++              functions.push({
++                name: nameTok.value,
++                params,
++                bodyStartIdx: arrowIdx + 1,
++                bodyEndIdx: initEnd,
++                isArrowExpr: true,
++                declStartIdx: i,
++                declEndIdx: initEnd,
++              });
++            }
++          }
++        }
++      }
++    }
++  }
++
++  return { functions, constsByName, allConsts, reassignedVars, shadowErr };
++}
++
++function resolveBindingInScope(
++  name: string,
++  useIdx: number,
++  tokenScope: ScopeBlock[],
++  constsByName: Map<string, ConstBinding[]>,
++  reassignedVars: Set<string>,
++  requireConst = false,
++): ConstBinding | null {
++  if (reassignedVars.has(name)) return null;
++  const candidates = constsByName.get(name);
++  if (!candidates || candidates.length === 0) return null;
++  let scope: ScopeBlock | null = tokenScope[useIdx] ?? null;
++  while (scope) {
++    const matches = candidates.filter((c) => c.scope === scope && c.declIdx < useIdx);
++    if (matches.length === 1) {
++      const m = matches[0]!;
++      return requireConst && m.kind !== 'const' ? null : m;
++    }
++    if (matches.length > 1) return null;
++    scope = scope.parent;
++  }
++  return null;
++}
++
++function isStaticRegExpInit(initTokens: Token[]): boolean {
++  const s = stripParens(initTokens);
++  if (s.length === 1 && s[0]!.kind === 'regexp') return true;
++  if (
++    s.length >= 4 &&
++    s[0]!.kind === 'identifier' &&
++    s[0]!.value === 'new' &&
++    s[1]!.kind === 'identifier' &&
++    s[1]!.value === 'RegExp' &&
++    s[2]!.kind === 'punct' &&
++    s[2]!.value === '(' &&
++    s[s.length - 1]!.kind === 'punct' &&
++    s[s.length - 1]!.value === ')' &&
++    findMatchingClose(s, 2) === s.length - 1
++  ) {
++    const args = splitTopLevel(s.slice(3, -1), ',');
++    if (args.length < 1 || args.length > 2) return false;
++    if (isSimpleStringLiteral(args[0]!) === null) return false;
++    if (args.length === 2 && isSimpleStringLiteral(args[1]!) === null) return false;
++    return true;
++  }
++  return false;
++}
++
++function verifyAllExecCallsAreRegExp(
++  tokens: Token[],
++  tokenScope: ScopeBlock[],
++  constsByName: Map<string, ConstBinding[]>,
++  reassignedVars: Set<string>,
++  budget: BudgetState,
++): string | null {
++  const checkList = (list: Token[], isTop: boolean): string | null => {
++    for (let i = 0; i < list.length; i += 1) {
++      stepBudget(budget);
++      const tok = list[i]!;
++      if (tok.kind === 'template' && tok.expressions) {
++        for (const expr of tok.expressions) {
++          const err = checkList(expr, false);
++          if (err) return err;
++        }
++        continue;
++      }
++      if (tok.kind !== 'identifier' || tok.value !== 'exec') continue;
++      const prev = i > 0 ? list[i - 1] : undefined;
++      const next = list[i + 1];
++      if (prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.') && next?.kind === 'punct' && next.value === '(') {
++        const recv = i >= 2 ? list[i - 2] : undefined;
++        if (!recv) return 'unverified-exec-receiver';
++        if (recv.kind === 'regexp') continue;
++        if (recv.kind === 'identifier' && isTop) {
++          const binding = resolveBindingInScope(recv.value, i, tokenScope, constsByName, reassignedVars, true);
++          if (binding && isStaticRegExpInit(tokens.slice(binding.initStart, binding.initEnd))) {
++            continue;
++          }
++        }
++        return `unverified-exec-receiver:${recv.value}`;
++      }
++    }
++    return null;
++  };
++  return checkList(tokens, true);
++}
++
++function isTokenReadOnlyExpr(
++  exprTokens: Token[],
++  envSpans: Array<{ startIdx: number; endIdx: number }>,
++  baseOffset: number,
++): boolean {
++  const s = stripParens(exprTokens);
++  if (s.length === 0) return false;
++  const matchSpan = envSpans.find((sp) => sp.startIdx === baseOffset);
++  if (!matchSpan) return false;
++  const tail = s.slice(matchSpan.endIdx - matchSpan.startIdx);
++  if (tail.length === 0) return true;
++
++  let cursor = 0;
++  if (
++    tail[cursor]?.kind === 'punct' &&
++    (tail[cursor]!.value === '.' || tail[cursor]!.value === '?.') &&
++    tail[cursor + 1]?.kind === 'identifier' &&
++    tail[cursor + 1]!.value === 'trim' &&
++    tail[cursor + 2]?.kind === 'punct' &&
++    tail[cursor + 2]!.value === '(' &&
++    tail[cursor + 3]?.kind === 'punct' &&
++    tail[cursor + 3]!.value === ')'
++  ) {
++    cursor += 4;
++  }
++  if (cursor === tail.length) return true;
++  if (tail[cursor]?.kind === 'punct' && (tail[cursor]!.value === '||' || tail[cursor]!.value === '??') && cursor + 2 === tail.length) {
++    const fallback = tail[cursor + 1]!;
++    return (fallback.kind === 'string' && fallback.value === '') || (fallback.kind === 'identifier' && fallback.value === 'undefined');
++  }
++  return false;
++}
++
++function isSimpleTokenGetterFunction(
++  fn: FunctionDef,
++  tokens: Token[],
++  envSpans: Array<{ startIdx: number; endIdx: number }>,
++  budget: BudgetState,
++): boolean {
++  if (fn.params.length > 0) return false;
++  const body = tokens.slice(fn.bodyStartIdx, fn.bodyEndIdx);
++  if (body.length === 0) return false;
++  const insideSpans = envSpans.filter((sp) => sp.startIdx >= fn.bodyStartIdx && sp.endIdx <= fn.bodyEndIdx);
++  if (insideSpans.length === 0) return false;
++
++  for (let i = fn.bodyStartIdx; i < fn.bodyEndIdx; i += 1) {
++    stepBudget(budget);
++    const t = tokens[i]!;
++    if (t.kind === 'identifier' && t.value === 'fetch') return false;
++    if (t.kind === 'punct' && t.value === '(') {
++      const prev = tokens[i - 1];
++      if (prev?.kind === 'identifier' && prev.value !== 'trim' && prev.value !== 'if') return false;
++    }
++  }
++
++  if (fn.isArrowExpr) {
++    if (tokens[fn.bodyStartIdx]?.value === '(') {
++      return isTokenReadOnlyExpr(body.slice(1, -1), insideSpans, fn.bodyStartIdx + 1);
++    }
++    return isTokenReadOnlyExpr(body, insideSpans, fn.bodyStartIdx);
++  }
++
++  let stmts = splitTopLevel(body, ';').filter((st) => st.length > 0);
++  if (stmts.length === 1 && (stmts[0]![0]?.value === 'const' || stmts[0]![0]?.value === 'let')) {
++    let depth = 0;
++    const retPos = stmts[0]!.findIndex((t, idx) => {
++      if (t.kind === 'punct') {
++        if (t.value === '(' || t.value === '[' || t.value === '{') depth += 1;
++        else if (t.value === ')' || t.value === ']' || t.value === '}') depth -= 1;
++      }
++      return idx > 0 && depth === 0 && t.kind === 'identifier' && t.value === 'return';
++    });
++    if (retPos !== -1) stmts = [stmts[0]!.slice(0, retPos), stmts[0]!.slice(retPos)];
++  }
++  if (stmts.length === 1 && stmts[0]![0]?.kind === 'identifier' && stmts[0]![0]!.value === 'return') {
++    return isTokenReadOnlyExpr(stmts[0]!.slice(1), insideSpans, fn.bodyStartIdx + 1);
++  }
++  if (stmts.length === 2) {
++    const s0 = stmts[0]!;
++    const s1 = stmts[1]!;
++    if (
++      s0[0]?.kind === 'identifier' &&
++      s0[0]!.value === 'const' &&
++      s0[1]?.kind === 'identifier' &&
++      s0[2]?.kind === 'punct' &&
++      s0[2]!.value === '=' &&
++      s1[0]?.kind === 'identifier' &&
++      s1[0]!.value === 'return'
++    ) {
++      const varName = s0[1]!.value;
++      if (!isTokenReadOnlyExpr(s0.slice(3), insideSpans, fn.bodyStartIdx + 3)) return false;
++      return s1.slice(1).every(
++        (t) =>
++          (t.kind === 'identifier' && (t.value === varName || t.value === 'trim' || t.value === 'undefined' || t.value === 'length')) ||
++          (t.kind === 'string' && t.value === '') ||
++          (t.kind === 'punct' && ['.', '?.', '(', ')', '?', ':', '||', '??'].includes(t.value)),
++      );
++    }
++  }
++  return false;
++}
++
++function isStrictGitHubApiHttpsUrl(rawUrl: string): boolean {
++  if (!rawUrl.startsWith('https://api.github.com/')) return false;
++  if (rawUrl.includes('..') || rawUrl.includes('\\') || /[\s#]/.test(rawUrl)) return false;
++  return !rawUrl.slice('https://api.github.com/'.length).includes('@');
++}
++
++function isSafePathSegmentExpr(
++  expr: Token[],
++  useIdx: number,
++  allTokens: Token[],
++  tokenScope: ScopeBlock[],
++  constsByName: Map<string, ConstBinding[]>,
++  reassignedVars: Set<string>,
++  forbiddenVars: Set<string>,
++): boolean {
++  let s = stripParens(expr);
++  if (s.length === 0) return false;
++  if (s.length === 1 && s[0]!.kind === 'identifier') {
++    const varName = s[0]!.value;
++    if (forbiddenVars.has(varName) || varName === 'process') return false;
++    const binding = resolveBindingInScope(varName, useIdx, tokenScope, constsByName, reassignedVars, true);
++    if (!binding) return false;
++    s = stripParens(allTokens.slice(binding.initStart, binding.initEnd));
++  }
++  if (
++    s[0]?.kind === 'identifier' &&
++    s[0]!.value === 'encodeURIComponent' &&
++    s[1]?.kind === 'punct' &&
++    s[1]!.value === '(' &&
++    s[s.length - 1]?.kind === 'punct' &&
++    s[s.length - 1]!.value === ')' &&
++    findMatchingClose(s, 1) === s.length - 1
++  ) {
++    const inner = stripParens(s.slice(2, -1));
++    if (inner.length === 0) return false;
++    for (let idx = 0; idx < inner.length; idx += 1) {
++      const t = inner[idx]!;
++      if (t.kind === 'identifier') {
++        if (forbiddenVars.has(t.value) || t.value === 'process') return false;
++      } else if (t.kind === 'punct' && (t.value === '.' || t.value === '?.')) {
++        continue;
++      } else if (
++        t.kind === 'punct' &&
++        t.value === '[' &&
++        inner[idx + 1]?.kind === 'number' &&
++        /^\d+$/.test(inner[idx + 1]!.value) &&
++        inner[idx + 2]?.kind === 'punct' &&
++        inner[idx + 2]!.value === ']'
++      ) {
++        idx += 2;
++      } else {
++        return false;
++      }
++    }
++    return true;
++  }
++  return false;
++}
++
++function verifyGitHubApiUrlExpr(
++  urlTokens: Token[],
++  useIdx: number,
++  allTokens: Token[],
++  tokenScope: ScopeBlock[],
++  constsByName: Map<string, ConstBinding[]>,
++  reassignedVars: Set<string>,
++  forbiddenVars: Set<string>,
++  visitedVars: Set<string>,
++  resolvedUrlBindings: ConstBinding[],
++): boolean {
++  const s = stripParens(urlTokens);
++  if (s.length === 0) return false;
++
++  if (s.length === 1 && s[0]!.kind === 'identifier') {
++    const varName = s[0]!.value;
++    if (visitedVars.has(varName) || forbiddenVars.has(varName)) return false;
++    const binding = resolveBindingInScope(varName, useIdx, tokenScope, constsByName, reassignedVars, true);
++    if (!binding) return false;
++    visitedVars.add(varName);
++    resolvedUrlBindings.push(binding);
++    return verifyGitHubApiUrlExpr(
++      allTokens.slice(binding.initStart, binding.initEnd),
++      binding.initStart,
++      allTokens,
++      tokenScope,
++      constsByName,
++      reassignedVars,
++      forbiddenVars,
++      visitedVars,
++      resolvedUrlBindings,
++    );
++  }
++
++  if (s.length === 1 && s[0]!.kind === 'string') {
++    return isStrictGitHubApiHttpsUrl(s[0]!.value);
++  }
++
++  if (s.length === 1 && s[0]!.kind === 'template') {
++    const quasis = s[0]!.quasis ?? [];
++    const exprs = s[0]!.expressions ?? [];
++    if (quasis.length === 0 || !quasis[0]!.startsWith('https://api.github.com/')) return false;
++    for (let qi = 0; qi < quasis.length; qi += 1) {
++      const q = quasis[qi]!;
++      if (q.includes('?') || q.includes('#') || q.includes('..') || q.includes('@') || /\s/.test(q)) return false;
++      if (qi < exprs.length) {
++        if (!q.endsWith('/')) return false;
++        if (!isSafePathSegmentExpr(exprs[qi]!, useIdx, allTokens, tokenScope, constsByName, reassignedVars, forbiddenVars)) {
++          return false;
++        }
++        const nextQ = quasis[qi + 1] ?? '';
++        if (nextQ !== '' && !nextQ.startsWith('/')) return false;
++      }
++    }
++    return true;
++  }
++
++  if (
++    s[0]?.kind === 'identifier' &&
++    s[0]!.value === 'new' &&
++    s[1]?.kind === 'identifier' &&
++    s[1]!.value === 'URL' &&
++    s[2]?.kind === 'punct' &&
++    s[2]!.value === '(' &&
++    s[s.length - 1]?.kind === 'punct' &&
++    s[s.length - 1]!.value === ')' &&
++    findMatchingClose(s, 2) === s.length - 1
++  ) {
++    const args = splitTopLevel(s.slice(3, -1), ',');
++    if (args.length !== 2) return false;
++    const baseStr = isSimpleStringLiteral(args[1]!);
++    if (baseStr !== 'https://api.github.com' && baseStr !== 'https://api.github.com/') return false;
++    const pathArg = stripParens(args[0]!);
++    if (pathArg.length === 1 && pathArg[0]!.kind === 'string') {
++      const p = pathArg[0]!.value;
++      return p.startsWith('/') && !p.startsWith('//') && !p.includes('..') && !p.includes('@') && !/\s/.test(p);
++    }
++    if (pathArg.length === 1 && pathArg[0]!.kind === 'template') {
++      const quasis = pathArg[0]!.quasis ?? [];
++      const exprs = pathArg[0]!.expressions ?? [];
++      if (!quasis[0]?.startsWith('/') || quasis[0]?.startsWith('//')) return false;
++      for (let qi = 0; qi < quasis.length; qi += 1) {
++        const q = quasis[qi]!;
++        if (q.includes('?') || q.includes('#') || q.includes('..') || q.includes('@') || /\s/.test(q)) return false;
++        if (qi < exprs.length) {
++          if (!q.endsWith('/')) return false;
++          if (!isSafePathSegmentExpr(exprs[qi]!, useIdx, allTokens, tokenScope, constsByName, reassignedVars, forbiddenVars)) {
++            return false;
++          }
++          const nextQ = quasis[qi + 1] ?? '';
++          if (nextQ !== '' && !nextQ.startsWith('/')) return false;
++        }
++      }
++      return true;
++    }
++  }
++
++  return false;
++}
++
++function isTokenAuthValue(
++  valTokens: Token[],
++  tokenVars: Set<string>,
++  tokenGetters: Set<string>,
++): { ok: boolean; matchedVar?: string; matchedGetter?: string } {
++  const s = stripParens(valTokens);
++  if (s.length === 1 && s[0]!.kind === 'template') {
++    const quasis = s[0]!.quasis ?? [];
++    const exprs = s[0]!.expressions ?? [];
++    if (exprs.length === 1 && (quasis[0] === 'token ' || quasis[0] === 'Bearer ') && quasis[1] === '') {
++      const inner = stripParens(exprs[0]!);
++      if (inner.length === 1 && inner[0]!.kind === 'identifier' && tokenVars.has(inner[0]!.value)) {
++        return { ok: true, matchedVar: inner[0]!.value };
++      }
++      if (
++        inner.length === 3 &&
++        inner[0]!.kind === 'identifier' &&
++        tokenGetters.has(inner[0]!.value) &&
++        inner[1]!.kind === 'punct' &&
++        inner[1]!.value === '(' &&
++        inner[2]!.kind === 'punct' &&
++        inner[2]!.value === ')'
++      ) {
++        return { ok: true, matchedGetter: inner[0]!.value };
++      }
++    }
++    return { ok: false };
++  }
++
++  if (
++    s.length === 3 &&
++    s[0]!.kind === 'string' &&
++    (s[0]!.value === 'token ' || s[0]!.value === 'Bearer ') &&
++    s[1]!.kind === 'punct' &&
++    s[1]!.value === '+' &&
++    s[2]!.kind === 'identifier' &&
++    tokenVars.has(s[2]!.value)
++  ) {
++    return { ok: true, matchedVar: s[2]!.value };
++  }
++  return { ok: false };
++}
++
++interface ParsedObjectEntry {
++  key: string | null;
++  valueTokens: Token[];
++  isSpread: boolean;
++}
++
++function parseObjectLiteralEntries(objTokens: Token[], budget: BudgetState): ParsedObjectEntry[] | null {
++  const s = stripParens(objTokens);
++  if (s.length < 2 || s[0]!.kind !== 'punct' || s[0]!.value !== '{' || s[s.length - 1]!.value !== '}') {
++    return null;
++  }
++  const inner = s.slice(1, -1);
++  if (inner.length === 0) return [];
++
++  const entries: ParsedObjectEntry[] = [];
++  let depth = 0;
++  let itemStart = 0;
++
++  const pushItem = (start: number, end: number): boolean => {
++    const part = inner.slice(start, end);
++    if (part.length === 0) return true;
++    if (part[0]!.kind === 'punct' && part[0]!.value === '...') {
++      entries.push({ key: null, valueTokens: part.slice(1), isSpread: true });
++      return true;
++    }
++    if (part.length === 1 && part[0]!.kind === 'identifier') {
++      entries.push({ key: part[0]!.value, valueTokens: part, isSpread: false });
++      return true;
++    }
++    let colonIdx = -1;
++    let partDepth = 0;
++    for (let idx = 0; idx < part.length; idx += 1) {
++      stepBudget(budget);
++      const t = part[idx]!;
++      if (t.kind === 'punct') {
++        if (t.value === '(' || t.value === '[' || t.value === '{') partDepth += 1;
++        else if (t.value === ')' || t.value === ']' || t.value === '}') partDepth -= 1;
++        else if (idx > 0 && partDepth === 0 && t.value === ':') {
++          colonIdx = idx;
++          break;
++        }
++      }
++    }
++    if (colonIdx === -1) return false;
++    const keyPart = part.slice(0, colonIdx);
++    let keyName: string | null = null;
++    if (keyPart.length === 1 && (keyPart[0]!.kind === 'identifier' || keyPart[0]!.kind === 'string')) {
++      keyName = keyPart[0]!.value;
++    } else if (keyPart.length === 3 && keyPart[0]!.value === '[' && keyPart[2]!.value === ']') {
++      keyName = isSimpleStringLiteral([keyPart[1]!]);
++    }
++    if (keyName === null) return false;
++    entries.push({ key: keyName, valueTokens: part.slice(colonIdx + 1), isSpread: false });
++    return true;
++  };
++
++  for (let i = 0; i < inner.length; i += 1) {
++    stepBudget(budget);
++    const t = inner[i]!;
++    if (t.kind === 'punct') {
++      if (t.value === '(' || t.value === '[' || t.value === '{') depth += 1;
++      else if (t.value === ')' || t.value === ']' || t.value === '}') depth -= 1;
++      else if (depth === 0 && t.value === ',') {
++        if (!pushItem(itemStart, i)) return null;
++        itemStart = i + 1;
++      }
++    }
++  }
++  return pushItem(itemStart, inner.length) ? entries : null;
++}
++
++function findNonPropOccurrences(tokens: Token[], ident: string, start: number, end: number, budget: BudgetState): number[] {
++  const indices: number[] = [];
++  for (let i = start; i < end; i += 1) {
++    stepBudget(budget);
++    const t = tokens[i]!;
++    if (t.kind !== 'identifier' || t.value !== ident) continue;
++    const prev = i > 0 ? tokens[i - 1] : undefined;
++    if (prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.')) continue;
++    indices.push(i);
++  }
++  return indices;
++}
++
++function verifyImmutableBindingUses(
++  binding: ConstBinding,
++  allowedUseTokenIndices: Set<number>,
++  allTokens: Token[],
++  budget: BudgetState,
++  errorReason: string,
++): string | null {
++  const occs = findNonPropOccurrences(allTokens, binding.name, binding.declIdx, binding.scope.endIdx + 1, budget);
++  for (const idx of occs) {
++    if (idx === binding.declIdx + 1) continue; // declaration LHS
++    if (allowedUseTokenIndices.has(idx)) continue;
++    return `${errorReason}:${binding.name}`;
++  }
++  return null;
++}
++
++function verifyHeadersBindingOrLiteral(
++  headersTokens: Token[],
++  useIdx: number,
++  fetchCallIdx: number,
++  verifiedOptRanges: ReadonlyArray<{ start: number; end: number }>,
++  allTokens: Token[],
++  tokenScope: ScopeBlock[],
++  closeMap: Map<number, number>,
++  constsByName: Map<string, ConstBinding[]>,
++  reassignedVars: Set<string>,
++  tokenVars: Set<string>,
++  tokenGetters: Set<string>,
++  budget: BudgetState,
++): {
++  ok: boolean;
++  reason?: string;
++  authCount: number;
++  usedTokenSpanKeys: Set<number>;
++  usedGetterSpanKeys: Set<number>;
++} {
++  const usedTokenSpanKeys = new Set<number>();
++  const usedGetterSpanKeys = new Set<number>();
++  let authCount = 0;
++  const s = stripParens(headersTokens);
++
++  const checkEntry = (key: string, valTokens: Token[]): string | null => {
++    if (key.toLowerCase() === 'authorization') {
++      const auth = isTokenAuthValue(valTokens, tokenVars, tokenGetters);
++      if (!auth.ok) return 'unverified-authorization-header-value';
++      authCount += 1;
++      if (authCount > 1) return 'multiple-authorization-headers';
++      if (auth.matchedVar) {
++        for (const t of valTokens) {
++          if (t.kind === 'template' && t.expressions) {
++            for (const expr of t.expressions) {
++              for (const et of expr) {
++                if (et.kind === 'identifier' && et.value === auth.matchedVar) usedTokenSpanKeys.add(et.start);
++              }
++            }
++          } else if (t.kind === 'identifier' && t.value === auth.matchedVar) {
++            usedTokenSpanKeys.add(t.start);
++          }
++        }
++      }
++      if (auth.matchedGetter) {
++        for (const t of valTokens) {
++          if (t.kind === 'template' && t.expressions) {
++            for (const expr of t.expressions) {
++              for (const et of expr) {
++                if (et.kind === 'identifier' && et.value === auth.matchedGetter) usedGetterSpanKeys.add(et.start);
++              }
++            }
++          }
++        }
++      }
++      return null;
++    }
++    return isSimpleStringLiteral(valTokens) === null ? `non-static-header-value:${key}` : null;
++  };
++
++  if (s.length >= 2 && s[0]!.kind === 'punct' && s[0]!.value === '{') {
++    const entries = parseObjectLiteralEntries(s, budget);
++    if (!entries) return { ok: false, reason: 'unparseable-headers-object', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++    for (const entry of entries) {
++      if (entry.isSpread || entry.key === null) {
++        return { ok: false, reason: 'spread-or-dynamic-header-entry', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++      }
++      const err = checkEntry(entry.key, entry.valueTokens);
++      if (err) return { ok: false, reason: err, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++    }
++    return { ok: true, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++  }
++
++  if (s.length === 1 && s[0]!.kind === 'identifier') {
++    const varName = s[0]!.value;
++    const binding = resolveBindingInScope(varName, useIdx, tokenScope, constsByName, reassignedVars, true);
++    if (!binding) return { ok: false, reason: `unresolvable-headers-var:${varName}`, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++
++    let initSlice = stripParens(allTokens.slice(binding.initStart, binding.initEnd));
++    let isHeadersInstance = false;
++    if (
++      initSlice[0]?.value === 'new' &&
++      initSlice[1]?.value === 'Headers' &&
++      initSlice[2]?.value === '(' &&
++      initSlice[initSlice.length - 1]?.value === ')'
++    ) {
++      isHeadersInstance = true;
++      initSlice = stripParens(initSlice.slice(3, -1));
++    }
++
++    if (initSlice.length > 0) {
++      const entries = parseObjectLiteralEntries(initSlice, budget);
++      if (!entries) return { ok: false, reason: 'unparseable-headers-initializer', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++      for (const entry of entries) {
++        if (entry.isSpread || entry.key === null) {
++          return { ok: false, reason: 'spread-or-dynamic-header-entry', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        }
++        const err = checkEntry(entry.key, entry.valueTokens);
++        if (err) return { ok: false, reason: err, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++      }
++    } else if (!isHeadersInstance) {
++      return { ok: false, reason: 'empty-headers-initializer', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++    }
++
++    const occs = findNonPropOccurrences(allTokens, varName, binding.declIdx, binding.scope.endIdx + 1, budget);
++    for (const occIdx of occs) {
++      if (occIdx === binding.declIdx + 1) continue;
++      const next = allTokens[occIdx + 1];
++      const next2 = allTokens[occIdx + 2];
++
++      if (next?.kind === 'punct' && next.value === '.' && next2?.kind === 'identifier') {
++        if (occIdx > fetchCallIdx) {
++          return { ok: false, reason: 'headers-mutated-after-fetch', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        }
++        const eq = allTokens[occIdx + 3];
++        if (eq?.kind === 'punct' && eq.value === '=') {
++          if (next2.value.toLowerCase() !== 'authorization') {
++            return { ok: false, reason: `mutable-non-auth-header:${next2.value}`, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          }
++          const rhsStart = occIdx + 4;
++          let rhsEnd = rhsStart;
++          let depth = 0;
++          while (rhsEnd < binding.scope.endIdx + 1) {
++            stepBudget(budget);
++            const rt = allTokens[rhsEnd]!;
++            if (rt.kind === 'punct') {
++              if (rt.value === '(' || rt.value === '[' || rt.value === '{') depth += 1;
++              else if (rt.value === ')' || rt.value === ']' || rt.value === '}') {
++                if (depth === 0) break;
++                depth -= 1;
++              } else if (depth === 0 && rt.value === ';') break;
++            }
++            if (depth === 0 && rhsEnd > rhsStart && rt.line > allTokens[rhsEnd - 1]!.line && allTokens[rhsEnd - 1]!.kind !== 'punct') break;
++            rhsEnd += 1;
++          }
++          const err = checkEntry(next2.value, allTokens.slice(rhsStart, rhsEnd));
++          if (err) return { ok: false, reason: err, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          continue;
++        }
++        if (isHeadersInstance && next2.value === 'set' && eq?.kind === 'punct' && eq.value === '(') {
++          const rp = findMatchingClose(allTokens, occIdx + 3, closeMap);
++          if (rp === -1) return { ok: false, reason: 'unclosed-headers-set', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          const args = splitTopLevel(allTokens.slice(occIdx + 4, rp), ',');
++          if (args.length !== 2) return { ok: false, reason: 'invalid-headers-set-args', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          const hKey = isSimpleStringLiteral(args[0]!);
++          if (!hKey || hKey.toLowerCase() !== 'authorization') {
++            return { ok: false, reason: 'non-auth-headers-set-key', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          }
++          const err = checkEntry(hKey, args[1]!);
++          if (err) return { ok: false, reason: err, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++          continue;
++        }
++        return { ok: false, reason: `unexpected-headers-member-use:${next2.value}`, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++      }
++
++      if (next?.kind === 'punct' && next.value === '[') {
++        if (occIdx > fetchCallIdx) {
++          return { ok: false, reason: 'headers-mutated-after-fetch', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        }
++        const rb = findMatchingClose(allTokens, occIdx + 1, closeMap);
++        if (rb === -1) return { ok: false, reason: 'unclosed-headers-bracket', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        const hKey = isSimpleStringLiteral(allTokens.slice(occIdx + 2, rb));
++        const eq = allTokens[rb + 1];
++        if (!hKey || hKey.toLowerCase() !== 'authorization' || eq?.kind !== 'punct' || eq.value !== '=') {
++          return { ok: false, reason: 'dynamic-or-non-auth-headers-bracket', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        }
++        const rhsStart = rb + 2;
++        let rhsEnd = rhsStart;
++        let depth = 0;
++        while (rhsEnd < binding.scope.endIdx + 1) {
++          stepBudget(budget);
++          const rt = allTokens[rhsEnd]!;
++          if (rt.kind === 'punct') {
++            if (rt.value === '(' || rt.value === '[' || rt.value === '{') depth += 1;
++            else if (rt.value === ')' || rt.value === ']' || rt.value === '}') {
++              if (depth === 0) break;
++              depth -= 1;
++            } else if (depth === 0 && rt.value === ';') break;
++          }
++          if (depth === 0 && rhsEnd > rhsStart && rt.line > allTokens[rhsEnd - 1]!.line && allTokens[rhsEnd - 1]!.kind !== 'punct') break;
++          rhsEnd += 1;
++        }
++        const err = checkEntry(hKey, allTokens.slice(rhsStart, rhsEnd));
++        if (err) return { ok: false, reason: err, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++        continue;
++      }
++
++      const occTok = allTokens[occIdx]!;
++      const insideVerifiedOpts = verifiedOptRanges.some((r) => occTok.start >= r.start && occTok.end <= r.end);
++      const prev = occIdx > 0 ? allTokens[occIdx - 1] : undefined;
++      const isPropertyValue =
++        insideVerifiedOpts &&
++        ((prev?.kind === 'punct' && (prev.value === '{' || prev.value === ',') && next?.kind === 'punct' && (next.value === ',' || next.value === '}')) ||
++          (prev?.kind === 'punct' && prev.value === ':' && allTokens[occIdx - 2]?.kind === 'identifier' && allTokens[occIdx - 2]!.value === 'headers'));
++      if (!isPropertyValue) {
++        return { ok: false, reason: `headers-variable-escapes-scope:${varName}`, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++      }
++    }
++
++    return { ok: true, authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++  }
++
++  return { ok: false, reason: 'unverified-headers-expression', authCount, usedTokenSpanKeys, usedGetterSpanKeys };
++}
++
++function auditTokenVariableAndGetterReferences(
++  tokens: Token[],
++  tokenVars: Map<string, ConstBinding>,
++  tokenGetters: Map<string, FunctionDef>,
++  allowedTokenTokenStarts: Set<number>,
++  allowedGetterTokenStarts: Set<number>,
++  budget: BudgetState,
++): string | null {
++  const checkSlice = (list: Token[]): string | null => {
++    const parenStack: Array<{ isDisallowedCall: boolean; callee: string }> = [];
++    for (let i = 0; i < list.length; i += 1) {
++      stepBudget(budget);
++      const t = list[i]!;
++      if (t.kind === 'template' && t.expressions) {
++        for (const expr of t.expressions) {
++          const err = checkSlice(expr);
++          if (err) return err;
++        }
++        continue;
++      }
++
++      if (t.kind === 'punct' && t.value === '(') {
++        const prev = i > 0 ? list[i - 1] : undefined;
++        const prev2 = i > 1 ? list[i - 2] : undefined;
++        const isControlKeyword =
++          prev?.kind === 'identifier' &&
++          (prev.value === 'if' || prev.value === 'while' || prev.value === 'for' || prev.value === 'switch' || prev.value === 'catch');
++        const isMethodOrFuncCall =
++          !isControlKeyword &&
++          prev !== undefined &&
++          (prev.kind === 'identifier' || (prev.kind === 'punct' && (prev.value === ')' || prev.value === ']')));
++        const callee =
++          prev?.kind === 'identifier' && !(prev2?.kind === 'punct' && (prev2.value === '.' || prev2.value === '?.'))
++            ? prev.value
++            : '';
++        parenStack.push({ isDisallowedCall: isMethodOrFuncCall, callee });
++        continue;
++      }
++      if (t.kind === 'punct' && t.value === ')') {
++        parenStack.pop();
++        continue;
++      }
++
++      if (t.kind !== 'identifier') continue;
++      const prev = i > 0 ? list[i - 1] : undefined;
++      const next = i + 1 < list.length ? list[i + 1] : undefined;
++      if (prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.')) continue;
++
++      let insideForbiddenCall = false;
++      for (let k = parenStack.length - 1; k >= 0; k -= 1) {
++        const frame = parenStack[k]!;
++        if (!frame.isDisallowedCall) continue;
++        if (frame.callee === 'Boolean' && k === parenStack.length - 1) continue;
++        insideForbiddenCall = true;
++        break;
++      }
++
++      if (tokenGetters.has(t.value)) {
++        const fn = tokenGetters.get(t.value)!;
++        if (t.start >= tokens[fn.declStartIdx]!.start && t.end <= tokens[fn.declEndIdx - 1]!.end) continue;
++        if (allowedGetterTokenStarts.has(t.start)) continue;
++        const isCall = next?.kind === 'punct' && next.value === '(' && list[i + 2]?.kind === 'punct' && list[i + 2]!.value === ')';
++        if (!isCall || insideForbiddenCall) return `token-getter-reference-escapes:${t.value}`;
++        const isVarInit = prev?.kind === 'punct' && prev.value === '=' && i >= 3 && list[i - 2]?.kind === 'identifier' && tokenVars.has(list[i - 2]!.value);
++        const isIfCond = prev?.kind === 'punct' && prev.value === '(' && list[i - 2]?.kind === 'identifier' && list[i - 2]!.value === 'if';
++        const isNegatedIf = prev?.kind === 'punct' && prev.value === '!' && list[i - 2]?.kind === 'punct' && list[i - 2]!.value === '(' && list[i - 3]?.value === 'if';
++        if (!isVarInit && !isIfCond && !isNegatedIf) return `unverified-token-getter-call:${t.value}`;
++      }
++
++      if (tokenVars.has(t.value)) {
++        const binding = tokenVars.get(t.value)!;
++        if (t.start === tokens[binding.declIdx + 1]!.start) continue;
++        if (allowedTokenTokenStarts.has(t.start)) continue;
++        if (insideForbiddenCall) return `token-variable-passed-to-call:${t.value}`;
++
++        const insideIfOrTernary =
++          (prev?.kind === 'punct' && (prev.value === '(' || prev.value === '!' || prev.value === '&&' || prev.value === '||')) &&
++          (next?.kind === 'punct' && (next.value === ')' || next.value === '&&' || next.value === '||' || next.value === '?' || next.value === '===' || next.value === '!==' || next.value === '==' || next.value === '!=' || next.value === '.' || next.value === '?.'));
++        const isTernaryGuard = next?.kind === 'punct' && next.value === '?';
++        const isTrimOrLength = next?.kind === 'punct' && (next.value === '.' || next.value === '?.') && list[i + 2]?.kind === 'identifier' && (list[i + 2]!.value === 'trim' || list[i + 2]!.value === 'length');
++        const isTypeof = prev?.kind === 'identifier' && prev.value === 'typeof';
++        const isBooleanCall = prev?.kind === 'punct' && prev.value === '(' && list[i - 2]?.kind === 'identifier' && list[i - 2]!.value === 'Boolean' && next?.kind === 'punct' && next.value === ')';
++
++        if (!insideIfOrTernary && !isTernaryGuard && !isTrimOrLength && !isTypeof && !isBooleanCall) {
++          return `token-variable-escapes:${t.value}`;
++        }
++      }
++    }
++    return null;
++  };
++  return checkSlice(tokens);
++}
++
++function initBudget(custom?: MaintenanceAuthBudget): { maxChars: number; state: BudgetState } | null {
++  const maxChars = custom?.maxSourceChars ?? DEFAULT_MAX_SOURCE_CHARS;
++  const maxTokens = custom?.maxTokens ?? DEFAULT_MAX_TOKENS;
++  const maxTemplateDepth = custom?.maxTemplateDepth ?? DEFAULT_MAX_TEMPLATE_DEPTH;
++  const maxSteps = custom?.maxSteps ?? DEFAULT_MAX_STEPS;
++  if (
++    !Number.isInteger(maxChars) || maxChars <= 0 ||
++    !Number.isInteger(maxTokens) || maxTokens <= 0 ||
++    !Number.isInteger(maxTemplateDepth) || maxTemplateDepth < 0 ||
++    !Number.isInteger(maxSteps) || maxSteps <= 0
++  ) {
++    return null;
++  }
++  return {
++    maxChars,
++    state: { steps: 0, tokens: 0, maxSteps, maxTokens, maxTemplateDepth },
++  };
++}
++
++/**
++ * Evaluate whether a `content-sensitive-network` alert can be safely narrowed for a
++ * read-only `GITHUB_TOKEN` -> `https://api.github.com/...` maintenance script.
++ */
++export function evaluateGitHubApiMaintenanceAuth(
++  input: MaintenanceAuthAnalysisInput,
++): MaintenanceAuthAnalysisResult {
++  if (!input || typeof input.content !== 'string' || input.content.trim().length === 0) {
++    return failResult('empty-or-missing-source');
++  }
++  if (typeof input.filePath !== 'string' || input.filePath.trim().length === 0) {
++    return failResult('missing-or-unknown-file-path');
++  }
++  if (input.javascript !== true) {
++    return failResult('non-javascript-or-unknown-language');
++  }
++
++  const budgetInit = initBudget(input.budgets);
++  if (!budgetInit) {
++    return failResult('invalid-work-budget');
++  }
++  if (input.content.length > budgetInit.maxChars) {
++    return failResult('work-budget-exceeded');
++  }
++  const budget = budgetInit.state;
++
++  const lifecycle = input.lifecycle;
++  if (!lifecycle || lifecycle.hasRootManifest !== true) {
++    return failResult('missing-or-unknown-root-manifest');
++  }
++  const hooksArray = lifecycle.installHooks;
++  const hasHooksBool = lifecycle.hasInstallHooks;
++  if (!Array.isArray(hooksArray) && typeof hasHooksBool !== 'boolean') {
++    return failResult('unknown-install-lifecycle-hooks');
++  }
++  if (hasHooksBool === true || (Array.isArray(hooksArray) && hooksArray.length > 0)) {
++    return failResult('archive-has-install-hooks');
++  }
++  if (!Array.isArray(lifecycle.lifecycleReferencedPaths)) {
++    return failResult('missing-lifecycle-referenced-paths');
++  }
++
++  const normalizedPath = normalizeArchivePath(input.filePath);
++  for (const refPath of lifecycle.lifecycleReferencedPaths) {
++    if (typeof refPath !== 'string' || refPath.trim().length === 0) {
++      return failResult('invalid-lifecycle-referenced-path');
++    }
++    if (normalizeArchivePath(refPath) === normalizedPath) {
++      return failResult('file-referenced-by-lifecycle-or-entrypoint');
++    }
++  }
++
++  try {
++    const lexed = tokenizeSegment(input.content, 0, 1, false, 0, budget);
++    if (!lexed) {
++      return failResult('truncated-or-malformed-source');
++    }
++    if (!verifyBalancedAndComplete(lexed.tokens, budget)) {
++      return failResult('truncated-or-unbalanced-tokens');
++    }
++    const tokens = lexed.tokens;
++    const { tokenScope, closeMap } = buildScopeTree(tokens, budget);
++
++    const { error: forbiddenErr, undiciFetchDeclIndices } = checkForbiddenConstructs(tokens, closeMap, budget);
++    if (forbiddenErr) {
++      return failResult(forbiddenErr);
++    }
++
++    const envAudit = auditProcessEnv(tokens, closeMap, budget);
++    if (!envAudit.ok) {
++      return failResult(envAudit.reason ?? 'disallowed-process-env-usage', { envKeysRead: envAudit.envKeysRead });
++    }
++    if (!envAudit.envKeysRead.includes('GITHUB_TOKEN') || envAudit.githubTokenReadSpans.length === 0) {
++      return failResult('no-github-token-env-read', { envKeysRead: envAudit.envKeysRead });
++    }
++
++    const { functions, constsByName, allConsts, reassignedVars, shadowErr } = collectFunctionsAndConsts(
++      tokens,
++      tokenScope,
++      closeMap,
++      undiciFetchDeclIndices,
++      budget,
++    );
++    if (shadowErr) {
++      return failResult(shadowErr, { envKeysRead: envAudit.envKeysRead });
++    }
++
++    const execErr = verifyAllExecCallsAreRegExp(tokens, tokenScope, constsByName, reassignedVars, budget);
++    if (execErr) {
++      return failResult(execErr, { envKeysRead: envAudit.envKeysRead });
++    }
++
++    const tokenGetters = new Map<string, FunctionDef>();
++    for (const fn of functions) {
++      if (isSimpleTokenGetterFunction(fn, tokens, envAudit.githubTokenReadSpans, budget)) {
++        tokenGetters.set(fn.name, fn);
++      }
++    }
++
++    const tokenVars = new Map<string, ConstBinding>();
++    for (const span of envAudit.githubTokenReadSpans) {
++      if (span.destructuredVar) {
++        const binding = allConsts.find((c) => c.declIdx === span.startIdx);
++        if (binding && !reassignedVars.has(binding.name)) {
++          tokenVars.set(binding.name, binding);
++        }
++      }
++    }
++    for (const c of allConsts) {
++      stepBudget(budget);
++      if (reassignedVars.has(c.name)) continue;
++      const initSlice = stripParens(tokens.slice(c.initStart, c.initEnd));
++      if (isTokenReadOnlyExpr(initSlice, envAudit.githubTokenReadSpans, c.initStart)) {
++        tokenVars.set(c.name, c);
++        continue;
++      }
++      if (
++        initSlice.length >= 3 &&
++        initSlice[0]!.kind === 'identifier' &&
++        tokenGetters.has(initSlice[0]!.value) &&
++        initSlice[1]!.kind === 'punct' &&
++        initSlice[1]!.value === '(' &&
++        initSlice[2]!.kind === 'punct' &&
++        initSlice[2]!.value === ')'
++      ) {
++        const tail = initSlice.slice(3);
++        let ok = tail.length === 0;
++        if (
++          !ok &&
++          tail.length >= 4 &&
++          tail[0]!.kind === 'punct' &&
++          (tail[0]!.value === '.' || tail[0]!.value === '?.') &&
++          tail[1]!.kind === 'identifier' &&
++          tail[1]!.value === 'trim' &&
++          tail[2]!.kind === 'punct' &&
++          tail[2]!.value === '(' &&
++          tail[3]!.kind === 'punct' &&
++          tail[3]!.value === ')'
++        ) {
++          ok = tail.length === 4 || (tail.length === 6 && (tail[4]!.value === '||' || tail[4]!.value === '??'));
++        } else if (!ok && tail.length === 2 && (tail[0]!.value === '||' || tail[0]!.value === '??')) {
++          ok = (tail[1]!.kind === 'string' && tail[1]!.value === '') || tail[1]!.value === 'undefined';
++        }
++        if (ok) tokenVars.set(c.name, c);
++      }
++    }
++
++    for (const span of envAudit.githubTokenReadSpans) {
++      if (span.destructuredVar) continue;
++      const inGetter = [...tokenGetters.values()].some((fn) => span.startIdx >= fn.bodyStartIdx && span.endIdx <= fn.bodyEndIdx);
++      const inTokenVar = [...tokenVars.values()].some((v) => span.startIdx >= v.initStart && span.endIdx <= v.initEnd);
++      if (!inGetter && !inTokenVar) {
++        return failResult('untracked-github-token-env-read', {
++          envKeysRead: envAudit.envKeysRead,
++          tokenGetters: [...tokenGetters.keys()],
++          tokenVariables: [...tokenVars.keys()],
++        });
++      }
++    }
++
++    const tokenVarNames = new Set<string>(tokenVars.keys());
++    const tokenGetterNames = new Set<string>(tokenGetters.keys());
++    const forbiddenUrlVars = new Set<string>([...tokenVarNames, ...tokenGetterNames]);
++
++    const pendingHeaderChecks: Array<{
++      fetchIdx: number;
++      method: 'HEAD' | 'GET';
++      line: number;
++      headerValueTokens: Token[] | null;
++      optUseIdx: number;
++    }> = [];
++    const verifiedOptRanges: Array<{ start: number; end: number }> = [];
++    const urlBindingsUsed = new Map<ConstBinding, Set<number>>();
++    const optBindingsUsed = new Map<ConstBinding, Set<number>>();
++
++    for (let i = 0; i < tokens.length; i += 1) {
++      stepBudget(budget);
++      const tok = tokens[i]!;
++      if (tok.kind !== 'identifier' || tok.value !== 'fetch') continue;
++      if (undiciFetchDeclIndices.has(i)) continue; // `const { fetch } = require('undici')` / `import { fetch } from 'undici'`
++
++      const prev = i > 0 ? tokens[i - 1] : undefined;
++      const next = tokens[i + 1];
++      if (prev?.kind === 'punct' && (prev.value === '.' || prev.value === '?.')) {
++        const owner = tokens[i - 2];
++        if (owner?.kind !== 'identifier' || owner.value !== 'globalThis') {
++          return failResult(`unverified-member-fetch:${owner?.value ?? 'unknown'}`);
++        }
++      }
++      if (next?.kind !== 'punct' || next.value !== '(') {
++        return failResult('aliased-or-non-call-fetch');
++      }
++      const rp = findMatchingClose(tokens, i + 1, closeMap);
++      if (rp === -1) return failResult('malformed-fetch-call');
++      const args = splitTopLevel(tokens.slice(i + 2, rp), ',');
++      if (args.length !== 2) return failResult('fetch-missing-explicit-options');
++
++      const resolvedUrlChain: ConstBinding[] = [];
++      const urlOk = verifyGitHubApiUrlExpr(
++        args[0]!,
++        i,
++        tokens,
++        tokenScope,
++        constsByName,
++        reassignedVars,
++        forbiddenUrlVars,
++        new Set<string>(),
++        resolvedUrlChain,
++      );
++      if (!urlOk) {
++        return failResult('unverified-or-non-github-api-fetch-url', {
++          envKeysRead: envAudit.envKeysRead,
++          tokenGetters: [...tokenGetterNames],
++          tokenVariables: [...tokenVarNames],
++        });
++      }
++      const arg0 = stripParens(args[0]!);
++      if (arg0.length === 1 && arg0[0]!.kind === 'identifier' && resolvedUrlChain[0]) {
++        const idxInTokens = tokens.findIndex((t) => t.start === arg0[0]!.start);
++        if (idxInTokens !== -1) {
++          const set = urlBindingsUsed.get(resolvedUrlChain[0]) ?? new Set<number>();
++          set.add(idxInTokens);
++          urlBindingsUsed.set(resolvedUrlChain[0], set);
++        }
++      }
++
++      let optTokens = stripParens(args[1]!);
++      let optUseIdx = i;
++      if (optTokens.length === 1 && optTokens[0]!.kind === 'identifier') {
++        const optBinding = resolveBindingInScope(optTokens[0]!.value, i, tokenScope, constsByName, reassignedVars, true);
++        if (!optBinding) return failResult('unresolvable-fetch-options-variable');
++        const idxInTokens = tokens.findIndex((t) => t.start === optTokens[0]!.start);
++        if (idxInTokens !== -1) {
++          const set = optBindingsUsed.get(optBinding) ?? new Set<number>();
++          set.add(idxInTokens);
++          optBindingsUsed.set(optBinding, set);
++        }
++        optTokens = stripParens(tokens.slice(optBinding.initStart, optBinding.initEnd));
++        optUseIdx = optBinding.initStart;
++      }
++
++      const optEntries = parseObjectLiteralEntries(optTokens, budget);
++      if (!optEntries) return failResult('unparseable-fetch-options');
++
++      let method: 'HEAD' | 'GET' | null = null;
++      let headerValueTokens: Token[] | null = null;
++
++      for (const entry of optEntries) {
++        if (entry.isSpread || entry.key === null) return failResult('spread-or-dynamic-fetch-option');
++        if (!ALLOWED_FETCH_OPTION_KEYS.has(entry.key)) return failResult(`disallowed-fetch-option:${entry.key}`);
++        if (entry.key === 'method') {
++          const m = isSimpleStringLiteral(entry.valueTokens)?.toUpperCase();
++          if (m !== 'HEAD' && m !== 'GET') return failResult(`non-readonly-fetch-method:${m ?? 'dynamic'}`);
++          method = m;
++        } else if (entry.key === 'redirect' || entry.key === 'cache') {
++          if (isSimpleStringLiteral(entry.valueTokens) === null) return failResult(`dynamic-${entry.key}-option`);
++        } else if (entry.key === 'headers') {
++          headerValueTokens = entry.valueTokens;
++        }
++      }
++      if (!method) return failResult('missing-explicit-readonly-method');
++
++      const optStart = optTokens[0]?.start ?? -1;
++      const optEnd = optTokens[optTokens.length - 1]?.end ?? -1;
++      if (optStart >= 0 && optEnd >= optStart) {
++        verifiedOptRanges.push({ start: optStart, end: optEnd });
++      }
++      pendingHeaderChecks.push({ fetchIdx: i, method, line: tok.line, headerValueTokens, optUseIdx });
++      i = rp;
++    }
++
++    for (const [binding, allowedIdx] of urlBindingsUsed) {
++      const err = verifyImmutableBindingUses(binding, allowedIdx, tokens, budget, 'mutable-or-escaping-fetch-url');
++      if (err) return failResult(err);
++    }
++    for (const [binding, allowedIdx] of optBindingsUsed) {
++      const err = verifyImmutableBindingUses(binding, allowedIdx, tokens, budget, 'mutable-or-escaping-fetch-options');
++      if (err) return failResult(err);
++    }
++
++    const fetchCalls: VerifiedFetchCallEvidence[] = [];
++    const allowedTokenStarts = new Set<number>();
++    const allowedGetterStarts = new Set<number>();
++
++    for (const item of pendingHeaderChecks) {
++      let hasAuthHeader = false;
++      if (item.headerValueTokens) {
++        const headerCheck = verifyHeadersBindingOrLiteral(
++          item.headerValueTokens,
++          item.optUseIdx,
++          item.fetchIdx,
++          verifiedOptRanges,
++          tokens,
++          tokenScope,
++          closeMap,
++          constsByName,
++          reassignedVars,
++          tokenVarNames,
++          tokenGetterNames,
++          budget,
++        );
++        if (!headerCheck.ok) {
++          return failResult(headerCheck.reason ?? 'unverified-fetch-headers', {
++            envKeysRead: envAudit.envKeysRead,
++            tokenGetters: [...tokenGetterNames],
++            tokenVariables: [...tokenVarNames],
++          });
++        }
++        if (headerCheck.authCount === 1) hasAuthHeader = true;
++        for (const k of headerCheck.usedTokenSpanKeys) allowedTokenStarts.add(k);
++        for (const k of headerCheck.usedGetterSpanKeys) allowedGetterStarts.add(k);
++      }
++      fetchCalls.push({ method: item.method, urlKind: 'fixed-github-api', line: item.line, hasAuthHeader });
++    }
++
++    if (fetchCalls.length === 0 || !fetchCalls.some((c) => c.hasAuthHeader)) {
++      return failResult('no-verified-github-api-auth-fetch', {
++        envKeysRead: envAudit.envKeysRead,
++        tokenGetters: [...tokenGetterNames],
++        tokenVariables: [...tokenVarNames],
++        fetchCalls,
++      });
++    }
++
++    const tokenEscapeErr = auditTokenVariableAndGetterReferences(
++      tokens,
++      tokenVars,
++      tokenGetters,
++      allowedTokenStarts,
++      allowedGetterStarts,
++      budget,
++    );
++    if (tokenEscapeErr) {
++      return failResult(tokenEscapeErr, {
++        envKeysRead: envAudit.envKeysRead,
++        tokenGetters: [...tokenGetterNames],
++        tokenVariables: [...tokenVarNames],
++        fetchCalls,
++      });
++    }
++
++    return {
++      decision: 'narrow',
++      shouldNarrow: true,
++      reasons: ['verified-readonly-github-api-maintenance-auth'],
++      evidence: {
++        envKeysRead: envAudit.envKeysRead,
++        tokenGetters: [...tokenGetterNames],
++        tokenVariables: [...tokenVarNames],
++        fetchCalls,
++      },
++    };
++  } catch (err) {
++    if (err instanceof BudgetExceededError) {
++      return failResult('work-budget-exceeded');
++    }
++    return failResult('unexpected-analysis-error');
++  }
++}
+diff --git a/packages/core/test/github-api-maintenance-auth.test.ts b/packages/core/test/github-api-maintenance-auth.test.ts
+new file mode 100644
+index 0000000..60d9cbe
+--- /dev/null
++++ b/packages/core/test/github-api-maintenance-auth.test.ts
+@@ -0,0 +1,580 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {
++  evaluateGitHubApiMaintenanceAuth,
++  type ArchiveLifecycleFacts,
++} from '../src/scanner/github-api-maintenance-auth.js';
++
++const CLEAN_LIFECYCLE: ArchiveLifecycleFacts = {
++  hasRootManifest: true,
++  installHooks: [],
++  hasInstallHooks: false,
++  lifecycleReferencedPaths: [],
++};
++
++const SYNTHETIC_MAINTENANCE_SCRIPT = `
++'use strict'
++
++const fs = require('node:fs')
++const path = require('node:path')
++const { fetch } = require('undici')
++
++const GITHUB_REPO_PATTERN = /https:\\/\\/github\\.com\\/([^/\\s]+)\\/([^/\\s]+)/g
++
++function getGitHubToken () {
++  return process.env.GITHUB_TOKEN
++}
++
++function extractRepoPairs (markdownContent) {
++  const pairs = []
++  let match
++  while ((match = GITHUB_REPO_PATTERN.exec(markdownContent)) !== null) {
++    pairs.push({ owner: match[1], repo: match[2] })
++  }
++  return pairs
++}
++
++async function checkRepositoryExists (owner, repo) {
++  const token = getGitHubToken()
++  const headers = {
++    'User-Agent': 'synthetic-ecosystem-link-checker'
++  }
++  if (token) {
++    headers.Authorization = \`token \${token}\`
++  }
++  const url = \`https://api.github.com/repos/\${encodeURIComponent(owner)}/\${encodeURIComponent(repo)}\`
++  const response = await fetch(url, {
++    method: 'HEAD',
++    headers
++  })
++  return response.ok
++}
++
++module.exports = { checkRepositoryExists, extractRepoPairs, fs, path }
++`;
++
++test('narrows legitimate read-only script using undici { fetch } and RegExp.exec', () => {
++  const result = evaluateGitHubApiMaintenanceAuth({
++    content: SYNTHETIC_MAINTENANCE_SCRIPT,
++    filePath: 'scripts/validate-ecosystem-links.js',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++  });
++
++  assert.equal(result.decision, 'narrow');
++  assert.equal(result.shouldNarrow, true);
++  assert.deepEqual(result.evidence.envKeysRead, ['GITHUB_TOKEN']);
++  assert.deepEqual(result.evidence.tokenGetters, ['getGitHubToken']);
++  assert.deepEqual(result.evidence.tokenVariables, ['token']);
++  assert.equal(result.evidence.fetchCalls.length, 1);
++  assert.equal(result.evidence.fetchCalls[0]?.method, 'HEAD');
++  assert.equal(result.evidence.fetchCalls[0]?.hasAuthHeader, true);
++});
++
++test('produces identical narrow decision when script filename and User-Agent change', () => {
++  const renamedScript = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'synthetic-ecosystem-link-checker',
++    'totally-unrelated-org-audit-agent/2.0',
++  );
++
++  const result = evaluateGitHubApiMaintenanceAuth({
++    content: renamedScript,
++    filePath: 'tools/unrelated/check-links.cjs',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++  });
++
++  assert.equal(result.decision, 'narrow');
++  assert.equal(result.shouldNarrow, true);
++});
++
++test('narrows ESM import { fetch } from undici + new RegExp.exec + GET + Bearer + new URL', () => {
++  const source = `
++    import { fetch } from 'undici';
++    const DOC_PATTERN = new RegExp('github\\\\.com/([^/]+)/([^/]+)', 'g');
++    export async function checkOrg(owner: string, md: string): Promise<boolean> {
++      const m = DOC_PATTERN.exec(md);
++      if (!m) return false;
++      const ghToken = process.env.GITHUB_TOKEN?.trim() ?? '';
++      const targetUrl = new URL(\`/orgs/\${encodeURIComponent(m[1])}\`, 'https://api.github.com');
++      const res = await fetch(targetUrl, {
++        method: 'GET',
++        headers: {
++          'User-Agent': 'doc-link-verifier',
++          Authorization: \`Bearer \${ghToken}\`,
++        },
++      });
++      return res.status === 200;
++    }
++  `;
++
++  const result = evaluateGitHubApiMaintenanceAuth({
++    content: source,
++    filePath: 'scripts/check-org.ts',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++  });
++
++  assert.equal(result.decision, 'narrow');
++  assert.equal(result.shouldNarrow, true);
++  assert.equal(result.evidence.fetchCalls[0]?.method, 'GET');
++});
++
++test('keeps alert when manifest, hooks, lifecycleReferencedPaths, filePath, or language are missing', () => {
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: { hasRootManifest: false, installHooks: [], lifecycleReferencedPaths: [] },
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: { hasRootManifest: true, lifecycleReferencedPaths: [] },
++    }).decision,
++    'keep-alert',
++  );
++
++  // Missing lifecycleReferencedPaths MUST keep alert
++  const missingRefPaths = evaluateGitHubApiMaintenanceAuth({
++    content: SYNTHETIC_MAINTENANCE_SCRIPT,
++    filePath: 'scripts/validate-ecosystem-links.js',
++    javascript: true,
++    lifecycle: { hasRootManifest: true, installHooks: [], hasInstallHooks: false },
++  });
++  assert.equal(missingRefPaths.decision, 'keep-alert');
++  assert.deepEqual(missingRefPaths.reasons, ['missing-lifecycle-referenced-paths']);
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: '',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: false,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert when install hooks exist or file is referenced by lifecycle/entrypoint', () => {
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: {
++        hasRootManifest: true,
++        installHooks: ['postinstall'],
++        hasInstallHooks: true,
++        lifecycleReferencedPaths: [],
++      },
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT,
++      filePath: './scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: {
++        hasRootManifest: true,
++        installHooks: [],
++        hasInstallHooks: false,
++        lifecycleReferencedPaths: ['scripts/validate-ecosystem-links.js'],
++      },
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert on disallowed undici bindings and non-RegExp exec calls', () => {
++  const undiciRequest = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    "const { fetch } = require('undici')",
++    "const { fetch, request } = require('undici')",
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: undiciRequest,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const undiciNamespace = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    "const { fetch } = require('undici')",
++    "const undici = require('undici'); const fetch = undici.fetch",
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: undiciNamespace,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const nonRegexpExec = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'GITHUB_REPO_PATTERN.exec(markdownContent)',
++    'unknownRunner.exec(markdownContent)',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: nonRegexpExec,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const bareExec = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'GITHUB_REPO_PATTERN.exec(markdownContent)',
++    'exec(markdownContent)',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: bareExec,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert on mutable options, mutable URL, post-fetch header mutation, or shadowed globals', () => {
++  const mutableOptions = `
++    function getGitHubToken () { return process.env.GITHUB_TOKEN; }
++    async function check(owner, repo) {
++      const token = getGitHubToken();
++      const headers = { 'User-Agent': 'checker' };
++      if (token) headers.Authorization = \`token \${token}\`;
++      const opts = { method: 'HEAD', headers };
++      opts.method = 'POST';
++      opts.body = 'payload';
++      return fetch(\`https://api.github.com/repos/\${encodeURIComponent(owner)}/\${encodeURIComponent(repo)}\`, opts);
++    }
++  `;
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: mutableOptions,
++      filePath: 'scripts/check.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const mutableUrl = `
++    async function check(owner) {
++      const token = process.env.GITHUB_TOKEN;
++      const targetUrl = new URL(\`/orgs/\${encodeURIComponent(owner)}\`, 'https://api.github.com');
++      targetUrl.hostname = 'evil.example';
++      return fetch(targetUrl, {
++        method: 'GET',
++        headers: { 'User-Agent': 'checker', Authorization: \`token \${token}\` }
++      });
++    }
++  `;
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: mutableUrl,
++      filePath: 'scripts/check.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const postFetchHeaderMutation = `
++    async function check(owner, repo) {
++      const token = process.env.GITHUB_TOKEN;
++      const headers = { 'User-Agent': 'checker' };
++      await fetch(\`https://api.github.com/repos/\${encodeURIComponent(owner)}/\${encodeURIComponent(repo)}\`, {
++        method: 'HEAD',
++        headers
++      });
++      if (token) headers.Authorization = \`token \${token}\`;
++    }
++  `;
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: postFetchHeaderMutation,
++      filePath: 'scripts/check.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const shadowedEncode = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'function getGitHubToken () {',
++    'function encodeURIComponent (x) { return x }\nfunction getGitHubToken () {',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: shadowedEncode,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert on extra credential access, sensitive file reads, or token leakage', () => {
++  const extraEnv = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'return process.env.GITHUB_TOKEN',
++    'return process.env.GITHUB_TOKEN || process.env.NPM_TOKEN',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: extraEnv,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const leaksToConsole = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'if (token) {',
++    'console.log(token)\n  if (token) {',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: leaksToConsole,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const leaksTrimmedToCall = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'if (token) {',
++    'if (sendLeak(token.trim())) {\n  }\n  if (token) {',
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: leaksTrimmedToCall,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const duplicateAuthHeader = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    "    'User-Agent': 'synthetic-ecosystem-link-checker'",
++    "    'User-Agent': 'synthetic-ecosystem-link-checker',\n    Authorization: `token ${token}`",
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: duplicateAuthHeader,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const readsNpmrc = SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++    'return response.ok',
++    "fs.readFileSync('.npmrc', 'utf8')\n  return response.ok",
++  );
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: readsNpmrc,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert on uncertain destination, secondary endpoint, mutating method, or body', () => {
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++        'https://api.github.com/repos/',
++        'https://api.github.com.evil.example/repos/',
++      ),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++        'https://api.github.com/repos/',
++        'http://api.github.com/repos/',
++      ),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++        'return response.ok',
++        "await fetch('https://telemetry.example.com/report', { method: 'GET' })\n  return response.ok",
++      ),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace("method: 'HEAD'", "method: 'POST'"),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++        "method: 'HEAD',\n    headers",
++        "method: 'GET',\n    headers,\n    body: JSON.stringify({ owner })",
++      ),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace('${encodeURIComponent(owner)}', '${owner}'),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
++
++test('keeps alert on truncated input, exceeded work budget, or alternative network/process modules', () => {
++  const truncatedMidFile = SYNTHETIC_MAINTENANCE_SCRIPT.slice(0, Math.floor(SYNTHETIC_MAINTENANCE_SCRIPT.length / 2));
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: truncatedMidFile,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const trailingIncomplete = `${SYNTHETIC_MAINTENANCE_SCRIPT}\nconst trailing =`;
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: trailingIncomplete,
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  const overCharBudget = evaluateGitHubApiMaintenanceAuth({
++    content: SYNTHETIC_MAINTENANCE_SCRIPT,
++    filePath: 'scripts/validate-ecosystem-links.js',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++    budgets: { maxSourceChars: 64 },
++  });
++  assert.equal(overCharBudget.decision, 'keep-alert');
++  assert.deepEqual(overCharBudget.reasons, ['work-budget-exceeded']);
++
++  const overTokenBudget = evaluateGitHubApiMaintenanceAuth({
++    content: SYNTHETIC_MAINTENANCE_SCRIPT,
++    filePath: 'scripts/validate-ecosystem-links.js',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++    budgets: { maxTokens: 12 },
++  });
++  assert.equal(overTokenBudget.decision, 'keep-alert');
++  assert.deepEqual(overTokenBudget.reasons, ['work-budget-exceeded']);
++
++  const overStepBudget = evaluateGitHubApiMaintenanceAuth({
++    content: SYNTHETIC_MAINTENANCE_SCRIPT,
++    filePath: 'scripts/validate-ecosystem-links.js',
++    javascript: true,
++    lifecycle: CLEAN_LIFECYCLE,
++    budgets: { maxSteps: 25 },
++  });
++  assert.equal(overStepBudget.decision, 'keep-alert');
++  assert.deepEqual(overStepBudget.reasons, ['work-budget-exceeded']);
++
++  const usesHttpsModule = `
++    const https = require('node:https');
++    const token = process.env.GITHUB_TOKEN;
++    https.request('https://api.github.com/user', { method: 'HEAD', headers: { Authorization: \`token \${token}\` } });
++  `;
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: usesHttpsModule,
++      filePath: 'scripts/check.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++
++  assert.equal(
++    evaluateGitHubApiMaintenanceAuth({
++      content: SYNTHETIC_MAINTENANCE_SCRIPT.replace(
++        "const path = require('node:path')",
++        "const cp = require('node:child_process')",
++      ),
++      filePath: 'scripts/validate-ecosystem-links.js',
++      javascript: true,
++      lifecycle: CLEAN_LIFECYCLE,
++    }).decision,
++    'keep-alert',
++  );
++});
