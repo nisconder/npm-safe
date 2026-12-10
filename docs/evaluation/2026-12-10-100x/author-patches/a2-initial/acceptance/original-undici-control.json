@@ -1,0 +1,20 @@
+{
+  "originalModuleSha256": "83645e388de78f9833b4a9712836410ba87b9e59df08f7486400e2b5d24248b0",
+  "controlScope": "One public import replaced with a comment; same source text otherwise. Non-scoring input only.",
+  "decisions": [
+    {
+      "id": "original",
+      "decision": "keep-alert",
+      "reasons": [
+        "forbidden-module:undici"
+      ]
+    },
+    {
+      "id": "one-import-replaced",
+      "decision": "keep-alert",
+      "reasons": [
+        "forbidden-sink-call:exec"
+      ]
+    }
+  ]
+}
