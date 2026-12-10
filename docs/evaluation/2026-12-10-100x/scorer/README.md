@@ -1,6 +1,6 @@
-# Offline Evaluation Scorer (`agy-eval`)
+# Offline Evaluation Scorer (`agy-eval-r1`)
 
-Independent offline evaluation scorer using only the Python standard library.
+Independent offline evaluation scorer using only the Python standard library (revision `A4R1`).
 
 ## Input Schema
 
@@ -10,12 +10,14 @@ JSON array where each object must contain:
 - `name` (non-empty string)
 - `version` (non-empty string)
 - `label` (`"malicious"` | `"benign"`)
-- `baseline` (non-empty string; scored alongside `candidate` when values are in `malicious|safe|unknown|error`)
+- `baseline` (`"malicious"` | `"safe"` | `"unknown"` | `"error"`)
 - `candidate` (`"malicious"` | `"safe"` | `"unknown"` | `"error"`)
 - `origin` (non-empty string)
 - `sourceFingerprint` (non-empty string)
 - `indexBefore` (boolean)
 - `releaseTime` (ISO-8601 date/datetime string)
+
+Invalid `baseline` or `candidate` values fail validation and exit with code `2`.
 
 ## Scoring & Deduplication Rules
 
@@ -35,9 +37,9 @@ JSON array where each object must contain:
   3. `same_origin`: `indexBefore == false` and `origin` is explicitly `same`/`same_origin` or matches `--known-origins` (or origins observed with `indexBefore == true` when `--known-origins` is omitted)
   4. `cross_origin`: all remaining `indexBefore == false` known origins
 - **Deduplication & overlap**:
-  - Within-panel duplicate `(name, version)` rows are collapsed deterministically so duplicate versions are never counted as independent samples.
-  - Global metrics deduplicate by `(name, version)` across all panels.
-  - Cross-panel and cross-origin overlaps are reported by both `(name, version)` and `sourceFingerprint` (ignoring sentinel `"unknown"`/`"n/a"` fingerprints).
+  - Cross-panel and cross-origin overlaps are built from **all raw validated observations** across `(name, version)` and `sourceFingerprint` (ignoring sentinel `"unknown"`/`"n/a"` fingerprints), so distinct fingerprints observed on duplicate `(name, version)` rows are never lost.
+  - Scoring metrics deduplicate deterministically by `(name, version)` within each panel and globally so duplicate versions are never counted as independent samples.
+  - `--strict-no-overlap` exits with code `3` when cross-panel `(name, version)` or `sourceFingerprint` overlap is detected.
 
 ## Usage
 

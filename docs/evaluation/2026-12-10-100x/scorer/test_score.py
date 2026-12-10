@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit and end-to-end tests for score.py using only Python stdlib."""
+"""Unit and end-to-end tests for revised score.py using only Python stdlib."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import json
 import random
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -59,15 +60,32 @@ class ScorerTests(unittest.TestCase):
         with self.assertRaises(score.ValidationError):
             score.score_records([make_row(origin="   ")])
 
+    def test_rejects_invalid_baseline_with_exit_code_2(self) -> None:
+        rows = [make_row(baseline="maybe")]
+        with self.assertRaises(score.ValidationError):
+            score.score_records(rows)
+
+        script = Path(__file__).resolve().parent / "score.py"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_path = Path(tmpdir) / "bad_baseline.json"
+            bad_path.write_text(json.dumps(rows), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(script), str(bad_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(proc.returncode, 2)
+        err_payload = json.loads(proc.stderr)
+        self.assertIn("baseline", err_payload["error"])
+
     def test_hand_calculated_metrics_and_undecided_vs_safe(self) -> None:
         """Verify TP/FP/FN/TN, benign undecided != TN, malicious undecided/error -> FN, and denominators."""
         rows = [
-            # Malicious: 1 TP, 1 safe->FN, 1 unknown->FN, 1 error->FN  => malicious_total=4, TP=1, FN=3
             make_row(name="m1", label="malicious", candidate="malicious"),
             make_row(name="m2", label="malicious", candidate="safe"),
             make_row(name="m3", label="malicious", candidate="unknown"),
             make_row(name="m4", label="malicious", candidate="error"),
-            # Benign: 1 TN, 1 FP, 2 unknown->benign_undecided (NOT TN!), 1 error->benign_error (NOT TN!)
             make_row(name="b1", label="benign", candidate="safe"),
             make_row(name="b2", label="benign", candidate="malicious"),
             make_row(name="b3", label="benign", candidate="unknown"),
@@ -138,12 +156,87 @@ class ScorerTests(unittest.TestCase):
         self.assertEqual(p1["metrics"]["counts"]["tn"], 1)
         self.assertEqual(p1["metrics"]["denominators"]["total_samples"], 2)
 
+    def test_raw_observations_detect_fingerprint_overlap_on_duplicate_version_and_strict_exits_3(self) -> None:
+        """Duplicate name@version in reference panel with fingerprints A and B; holdout has another pkg with B."""
+        rows = [
+            make_row(
+                panel="reference",
+                name="ref-pkg",
+                version="1.0.0",
+                label="malicious",
+                baseline="malicious",
+                candidate="malicious",
+                origin="origin-ref",
+                sourceFingerprint="A",
+                indexBefore=True,
+                releaseTime="2026-10-01T00:00:00Z",
+            ),
+            make_row(
+                panel="reference",
+                name="ref-pkg",
+                version="1.0.0",
+                label="malicious",
+                baseline="malicious",
+                candidate="malicious",
+                origin="origin-ref",
+                sourceFingerprint="B",
+                indexBefore=True,
+                releaseTime="2026-10-01T01:00:00Z",
+            ),
+            make_row(
+                panel="holdout",
+                name="holdout-pkg",
+                version="2.0.0",
+                label="malicious",
+                baseline="safe",
+                candidate="malicious",
+                origin="origin-holdout",
+                sourceFingerprint="B",
+                indexBefore=False,
+                releaseTime="2026-10-02T00:00:00Z",
+            ),
+        ]
+
+        report = score.score_records(rows)
+        # Scoring still deduplicates strictly by (name, version) -> 2 independent samples total
+        self.assertEqual(report["overall"]["raw_row_count"], 3)
+        self.assertEqual(report["overall"]["global_independent_sample_count"], 2)
+        self.assertEqual(report["panels"]["reference"]["independent_sample_count"], 1)
+        self.assertEqual(report["panels"]["holdout"]["independent_sample_count"], 1)
+
+        # Fingerprint/origin overlap inventory uses all raw validated observations so B is preserved
+        ov = report["overlaps"]
+        self.assertEqual(ov["cross_panel_package_version_overlap_count"], 0)
+        self.assertEqual(ov["cross_panel_source_family_overlap_count"], 1)
+        self.assertEqual(ov["cross_panel_source_family_overlaps"][0]["sourceFingerprint"], "B")
+        self.assertEqual(ov["cross_panel_source_family_overlaps"][0]["panels"], ["holdout", "reference"])
+        self.assertEqual(ov["cross_origin_source_family_overlap_count"], 1)
+        self.assertEqual(ov["cross_origin_source_family_overlaps"][0]["sourceFingerprint"], "B")
+        self.assertEqual(ov["cross_origin_source_family_overlaps"][0]["origins"], ["origin-holdout", "origin-ref"])
+        self.assertEqual(
+            report["panels"]["reference"]["overlap_markers"]["cross_panel_source_family_overlap_samples"], 1
+        )
+        self.assertEqual(
+            report["panels"]["holdout"]["overlap_markers"]["cross_panel_source_family_overlap_samples"], 1
+        )
+
+        script = Path(__file__).resolve().parent / "score.py"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            in_path = Path(tmpdir) / "overlap_b.json"
+            in_path.write_text(json.dumps(rows), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(script), str(in_path), "--strict-no-overlap"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(proc.returncode, 3)
+
     def test_provenance_and_cross_group_overlaps(self) -> None:
         fixture_path = Path(__file__).resolve().parent / "fixtures" / "synthetic_eval.json"
         rows = json.loads(fixture_path.read_text(encoding="utf-8"))
         report = score.score_records(rows)
 
-        # Reference origin inferred from indexBefore=True -> "corpus-seed"
         self.assertEqual(report["provenance_config"]["reference_origins"], ["corpus-seed"])
 
         alpha = report["panels"]["panel-alpha"]
@@ -164,11 +257,6 @@ class ScorerTests(unittest.TestCase):
             "malicious_misclassified_safe": 1,
         })
 
-        # Provenance breakdown in panel-alpha (8 unique samples):
-        # existing_index: synth-mal-tp (1 TP)
-        # same_origin: synth-mal-safe-fn (1 FN), synth-benign-tn (1 TN)
-        # cross_origin: synth-mal-unknown-fn (1 FN), synth-benign-fp (1 FP), synth-benign-undecided (1 benign_undecided)
-        # unknown_origin: synth-mal-error-fn (1 FN), synth-benign-error (1 benign_error)
         prov = alpha["provenance_breakdown"]
         self.assertEqual(prov["existing_index"]["counts"]["tp"], 1)
         self.assertEqual(prov["same_origin"]["counts"]["fn"], 1)
@@ -179,10 +267,6 @@ class ScorerTests(unittest.TestCase):
         self.assertEqual(prov["unknown_origin"]["counts"]["fn"], 1)
         self.assertEqual(prov["unknown_origin"]["counts"]["benign_error"], 1)
 
-        # Cross-panel overlaps:
-        # 1) synth-mal-tp@1.0.0 is in both panel-alpha and panel-beta
-        # 2) fam-alpha-01 and fam-alpha-02 appear in both panel-alpha and panel-beta
-        #    Note: "unknown" sourceFingerprint must NOT create a false overlap!
         ov = report["overlaps"]
         self.assertEqual(ov["cross_panel_package_version_overlap_count"], 1)
         self.assertEqual(ov["cross_panel_package_version_overlaps"][0]["name"], "synth-mal-tp")
@@ -190,13 +274,12 @@ class ScorerTests(unittest.TestCase):
         overlap_fams = {x["sourceFingerprint"] for x in ov["cross_panel_source_family_overlaps"]}
         self.assertEqual(overlap_fams, {"fam-alpha-01", "fam-alpha-02"})
 
-        # Global deduplication removes both the within-panel duplicate and the cross-panel duplicate of synth-mal-tp@1.0.0
         overall = report["overall"]
         self.assertEqual(overall["raw_row_count"], 12)
         self.assertEqual(overall["panel_deduplicated_sample_sum"], 11)
         self.assertEqual(overall["global_independent_sample_count"], 10)
-        self.assertEqual(overall["metrics"]["counts"]["tp"], 2)  # synth-mal-tp + synth-mal-family-clone
-        self.assertEqual(overall["metrics"]["counts"]["tn"], 2)  # synth-benign-tn + synth-benign-beta-tn
+        self.assertEqual(overall["metrics"]["counts"]["tp"], 2)
+        self.assertEqual(overall["metrics"]["counts"]["tn"], 2)
         self.assertEqual(overall["metrics"]["denominators"]["total_samples"], 10)
 
     def test_repeatability_across_shuffled_input_order(self) -> None:

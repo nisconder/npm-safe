@@ -6,7 +6,8 @@ per-panel and deduplicated global metrics (TP/FP/FN/TN, benign undecided,
 run failures, with malicious undecided and errors counted as FN/misses),
 distinguishes undecided from safe, reports explicit denominators, classifies
 provenance (existing_index, same_origin, cross_origin, unknown_origin), and
-flags cross-group overlaps by (name, version) and sourceFingerprint.
+flags cross-group overlaps across all raw validated observations by
+(name, version) and sourceFingerprint.
 """
 
 from __future__ import annotations
@@ -95,7 +96,7 @@ def validate_records(records: Any) -> list[dict[str, Any]]:
             continue
 
         row_errors: list[str] = []
-        for str_field in ("panel", "name", "version", "baseline", "origin", "sourceFingerprint"):
+        for str_field in ("panel", "name", "version", "origin", "sourceFingerprint"):
             val = row[str_field]
             if not isinstance(val, str) or not val.strip():
                 row_errors.append(f"{str_field} must be a non-empty string")
@@ -103,6 +104,10 @@ def validate_records(records: Any) -> list[dict[str, Any]]:
         label = row["label"]
         if not isinstance(label, str) or label not in VALID_LABELS:
             row_errors.append(f"label must be one of {VALID_LABELS}, got {label!r}")
+
+        baseline = row["baseline"]
+        if not isinstance(baseline, str) or baseline not in VALID_VERDICTS:
+            row_errors.append(f"baseline must be one of {VALID_VERDICTS}, got {baseline!r}")
 
         candidate = row["candidate"]
         if not isinstance(candidate, str) or candidate not in VALID_VERDICTS:
@@ -131,7 +136,7 @@ def validate_records(records: Any) -> list[dict[str, Any]]:
                 "name": row["name"].strip(),
                 "version": row["version"].strip(),
                 "label": label,
-                "baseline": row["baseline"].strip(),
+                "baseline": baseline,
                 "candidate": candidate,
                 "origin": row["origin"].strip(),
                 "sourceFingerprint": row["sourceFingerprint"].strip(),
@@ -308,8 +313,8 @@ def _deduplicate_records(
     return deduped, duplicate_groups, conflicts
 
 
-def _build_overlap_report(deduped_panel_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Detect cross-panel and cross-origin overlaps by (name, version) and sourceFingerprint."""
+def _build_overlap_report(raw_validated_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Detect cross-panel and cross-origin overlaps across all raw validated observations."""
     pkg_panels: dict[tuple[str, str], set[str]] = defaultdict(set)
     pkg_origins: dict[tuple[str, str], set[str]] = defaultdict(set)
     fam_panels: dict[str, set[str]] = defaultdict(set)
@@ -317,7 +322,7 @@ def _build_overlap_report(deduped_panel_rows: list[dict[str, Any]]) -> dict[str,
     fam_packages: dict[str, set[str]] = defaultdict(set)
     panel_families: dict[tuple[str, str], set[str]] = defaultdict(set)
 
-    for row in deduped_panel_rows:
+    for row in raw_validated_rows:
         pkg_key = (row["name"], row["version"])
         pkg_str = f"{row['name']}@{row['version']}"
         panel = row["panel"]
@@ -422,6 +427,23 @@ def score_records(
         enriched["provenance"] = _classify_provenance(row, reference_origins)
         annotated.append(enriched)
 
+    # Build cross-group overlap inventory from ALL raw validated observations before
+    # version deduplication, so distinct fingerprints on duplicate (name, version) rows
+    # are never dropped from overlap detection.
+    overlap_report = _build_overlap_report(annotated)
+
+    # Map each (panel, name, version) and each (panel) to all raw observed non-sentinel fingerprints
+    panel_pkg_all_fingerprints: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    panel_all_fingerprints: dict[str, set[str]] = defaultdict(set)
+    global_all_fingerprints: set[str] = set()
+    for row in annotated:
+        fp = row["sourceFingerprint"]
+        if fp.lower() not in SENTINEL_FINGERPRINTS:
+            panel_pkg_all_fingerprints[(row["panel"], row["name"], row["version"])].add(fp)
+            panel_all_fingerprints[row["panel"]].add(fp)
+            global_all_fingerprints.add(fp)
+
+    # Scoring remains strictly deduplicated by (name, version) within-panel and globally.
     panel_deduped, within_panel_dups, within_panel_conflicts = _deduplicate_records(
         annotated,
         key_fn=lambda r: (r["panel"], r["name"], r["version"]),
@@ -432,7 +454,6 @@ def score_records(
         key_fn=lambda r: (r["name"], r["version"]),
     )
 
-    overlap_report = _build_overlap_report(panel_deduped)
     overlapping_pkg_keys = {
         (item["name"], item["version"]) for item in overlap_report["cross_panel_package_version_overlaps"]
     }
@@ -456,22 +477,25 @@ def score_records(
             by_provenance[bucket] = compute_verdict_metrics(bucket_rows)
 
         pkg_overlap_rows = [r for r in p_rows if (r["name"], r["version"]) in overlapping_pkg_keys]
-        fam_overlap_rows = [r for r in p_rows if r["sourceFingerprint"] in overlapping_families]
+        fam_overlap_rows = [
+            r
+            for r in p_rows
+            if panel_pkg_all_fingerprints[(panel_name, r["name"], r["version"])] & overlapping_families
+        ]
         unique_to_panel_rows = [
             r
             for r in p_rows
             if (r["name"], r["version"]) not in overlapping_pkg_keys
-            and r["sourceFingerprint"] not in overlapping_families
+            and not (panel_pkg_all_fingerprints[(panel_name, r["name"], r["version"])] & overlapping_families)
         ]
 
-        panel_entry: dict[str, Any] = {
+        panels_report[panel_name] = {
             "raw_row_count": raw_panel_counts[panel_name],
             "independent_sample_count": len(p_rows),
             "duplicate_rows_collapsed": raw_panel_counts[panel_name] - len(p_rows),
-            "unique_source_families": len(
-                {r["sourceFingerprint"] for r in p_rows if r["sourceFingerprint"].lower() not in SENTINEL_FINGERPRINTS}
-            ),
+            "unique_source_families": len(panel_all_fingerprints[panel_name]),
             "metrics": compute_verdict_metrics(p_rows, verdict_field="candidate"),
+            "baseline_metrics": compute_verdict_metrics(p_rows, verdict_field="baseline"),
             "provenance_breakdown": by_provenance,
             "overlap_markers": {
                 "cross_panel_package_version_overlap_samples": len(pkg_overlap_rows),
@@ -480,9 +504,6 @@ def score_records(
                 "non_overlapping_metrics": compute_verdict_metrics(unique_to_panel_rows, verdict_field="candidate"),
             },
         }
-        if all(r["baseline"] in VALID_VERDICTS for r in p_rows):
-            panel_entry["baseline_metrics"] = compute_verdict_metrics(p_rows, verdict_field="baseline")
-        panels_report[panel_name] = panel_entry
 
     global_provenance = {
         bucket: compute_verdict_metrics([r for r in global_deduped if r["provenance"] == bucket])
@@ -498,19 +519,12 @@ def score_records(
         "panel_deduplicated_sample_sum": len(panel_deduped),
         "global_independent_sample_count": len(global_deduped),
         "total_duplicate_rows_collapsed_globally": len(annotated) - len(global_deduped),
-        "global_unique_source_families": len(
-            {
-                r["sourceFingerprint"]
-                for r in global_deduped
-                if r["sourceFingerprint"].lower() not in SENTINEL_FINGERPRINTS
-            }
-        ),
+        "global_unique_source_families": len(global_all_fingerprints),
         "metrics": compute_verdict_metrics(global_deduped, verdict_field="candidate"),
+        "baseline_metrics": compute_verdict_metrics(global_deduped, verdict_field="baseline"),
         "provenance_breakdown": global_provenance,
         "baseline_value_counts": dict(sorted(baseline_dist.items())),
     }
-    if all(r["baseline"] in VALID_VERDICTS for r in global_deduped):
-        overall["baseline_metrics"] = compute_verdict_metrics(global_deduped, verdict_field="baseline")
 
     return {
         "schema_version": "1.0",
