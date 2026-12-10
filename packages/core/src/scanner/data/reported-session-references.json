@@ -1,7 +1,73 @@
 {
   "schema": 1,
-  "revision": "ff08dd82542ec24e3e45fe62c79f0855823f26377fa63315d891493c28361641",
+  "revision": "c45813787d095672031a1aa96a614a5cc2e3b06669f9bd65c90b403840cc9c10",
   "references": [
+    {
+      "release": "davexbaileys@2.5.27",
+      "advisory": "MAL-2026-20950",
+      "published": "2026-11-27T18:41:46Z",
+      "recordSha256": "45d1f80c411926427cd4a8f60985cd3d1e260a57ec334f359538f617273544a4",
+      "archiveSha256": "9abb12f6d22cc32864416eed223cce425dbf139ca1ea14b1eae7ad015e8d17e6",
+      "routingSha256": "ca52e479bac66fb31a647a4c5a1ebb3a32bc10759d29ede5019086d352ef3b30",
+      "line": 63,
+      "files": [
+        {
+          "path": "lib/Socket/newsletter.js",
+          "sha256": "024385fced81c2124c59c21eaf284c600b38b5ab257c2facd73532a7a3e9e84a",
+          "bytes": 7943
+        },
+        {
+          "path": "lib/Socket/messages-send.js",
+          "sha256": "ec1f72ed750a2b6dae36758df7f3f78bda36f4901f72f77e23b34db80f0b08c1",
+          "bytes": 74776
+        },
+        {
+          "path": "lib/Socket/messages-recv.js",
+          "sha256": "107cf9bccb29364db2a2d58db508078f32b1fa5906c8141b6c358a99e2aa10b2",
+          "bytes": 94083
+        },
+        {
+          "path": "lib/Socket/business.js",
+          "sha256": "174bce3843be52a171c2f1c96350d55209ee3bfc064c12d114b3bd3361bc9508",
+          "bytes": 12750
+        },
+        {
+          "path": "lib/Socket/communities.js",
+          "sha256": "4373420f06ff8c9b7f1f7edddb7aa9598038bc82e8344f9de2e0d3ed26977d8f",
+          "bytes": 19221
+        },
+        {
+          "path": "lib/Socket/index.js",
+          "sha256": "e8e89a1c41f0a153cdea99975a7af106e5854e02ee6efd606b40a13821e8b57c",
+          "bytes": 388
+        },
+        {
+          "path": "lib/Defaults/index.js",
+          "sha256": "a3de21c5871e4f3fd686d35815a27149b21bd42f48a554eeb947242cbfdba4b9",
+          "bytes": 6026
+        },
+        {
+          "path": "lib/index.js",
+          "sha256": "ae8f926f878243d04ec989c0031a3b1ffdf2810f7ae472b864f7bbca811c774c",
+          "bytes": 380
+        },
+        {
+          "path": "lib/Socket/mex.js",
+          "sha256": "d8dfefd98c5cc7b4e2d1e8c1cf4430dd42d8f4be2fa0f7ad965950310e4609e1",
+          "bytes": 1771
+        },
+        {
+          "path": "lib/Types/Mex.js",
+          "sha256": "a1b9ee5a216ae659ae3edd5e64fc0822a77d2065ba738b087a6360c11bbf07d3",
+          "bytes": 2020
+        },
+        {
+          "path": "lib/Types/index.js",
+          "sha256": "9c6ea1695f31bb56dc6caa4944c922e9ce11149a55bd624a25308b5356351976",
+          "bytes": 1472
+        }
+      ]
+    },
     {
       "release": "@udmodz0/baileys@7.0.1",
       "advisory": "MAL-2026-21620",
