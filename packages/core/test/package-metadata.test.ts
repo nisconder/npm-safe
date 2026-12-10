@@ -69,8 +69,10 @@ describe('published package metadata', () => {
     assert.strictEqual(desktopManifest.version, manifest.version);
   });
 
-  it('publishes only runtime, type, and explicit skill assets', () => {
-    assert.deepStrictEqual(manifest.files, ['dist', 'skill']);
+  it('ships the advisory index builder alongside the runtime, types and skill', () => {
+    const builder = 'scripts/build-malware-index.py';
+    assert.deepStrictEqual(manifest.files, ['dist', builder, 'skill']);
+    assert.ok(fs.statSync(path.join(packageRoot, builder)).isFile());
     assert.deepStrictEqual(manifest.bin, {
       'npm-safe': './dist/cli/cli.js',
     });
