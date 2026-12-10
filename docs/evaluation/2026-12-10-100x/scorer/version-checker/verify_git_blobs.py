@@ -2,7 +2,8 @@
 """Read-only Git blob SHA-256 verifier using only the Python standard library.
 
 Reads regular-file blobs directly from a local Git repository's object database
-at immutable full commit object IDs without checking out or modifying the repo.
+at immutable full commit object IDs without checking out, consulting replace
+refs, performing lazy fetches, or modifying the repository.
 """
 
 from __future__ import annotations
@@ -18,9 +19,32 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-FULL_HEX_RE = re.compile(r"^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$")
+HEX_CHARS_RE = re.compile(r"^[0-9a-fA-F]+$")
 SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 REGULAR_BLOB_MODES = frozenset({"100644", "100755"})
+OBJECT_FORMAT_LENGTHS = {"sha1": 40, "sha256": 64}
+
+STRIPPED_GIT_ENV_VARS = frozenset(
+    {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_QUARANTINE_PATH",
+        "GIT_NAMESPACE",
+        "GIT_SUPER_PREFIX",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_ENV",
+        "GIT_EXEC_PATH",
+        "GIT_REPLACE_REF_BASE",
+        "GIT_SHALLOW_FILE",
+        "GIT_IMPLICIT_WORK_TREE",
+    }
+)
 
 
 class VerifierInputError(ValueError):
@@ -28,17 +52,32 @@ class VerifierInputError(ValueError):
 
 
 def _git_env() -> dict[str, str]:
-    """Build an isolated read-only Git environment independent of user/system configs."""
-    env = dict(os.environ)
+    """Build a sanitized read-only Git environment independent of inherited repo/config overrides."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in STRIPPED_GIT_ENV_VARS and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+    }
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_NO_LAZY_FETCH"] = "1"
     return env
 
 
 def _run_git_bytes(repo: Path, args: list[str]) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
-        ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo), *args],
+        [
+            "git",
+            "--no-pager",
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "--literal-pathspecs",
+            "-C",
+            str(repo),
+            *args,
+        ],
         capture_output=True,
         text=False,
         env=_git_env(),
@@ -46,13 +85,26 @@ def _run_git_bytes(repo: Path, args: list[str]) -> subprocess.CompletedProcess[b
     )
 
 
-def ensure_git_repo(repo: Path) -> None:
+def detect_repo_object_format(repo: Path) -> tuple[str, int]:
+    """Validate that repo is a Git repository and return (storage_object_format, hex_len)."""
     if not repo.exists() or not repo.is_dir():
         raise VerifierInputError(f"Repository directory does not exist: {repo}")
     proc = _run_git_bytes(repo, ["rev-parse", "--git-dir"])
     if proc.returncode != 0:
         msg = proc.stderr.decode("utf-8", errors="replace").strip()
         raise VerifierInputError(f"Not a valid Git repository ({repo}): {msg}")
+
+    fmt_proc = _run_git_bytes(repo, ["rev-parse", "--show-object-format=storage"])
+    if fmt_proc.returncode != 0:
+        fmt_proc = _run_git_bytes(repo, ["rev-parse", "--show-object-format"])
+    if fmt_proc.returncode != 0:
+        msg = fmt_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise VerifierInputError(f"Failed to determine storage object format ({repo}): {msg}")
+
+    obj_format = fmt_proc.stdout.decode("utf-8", errors="replace").strip().lower()
+    if obj_format not in OBJECT_FORMAT_LENGTHS:
+        raise VerifierInputError(f"Unsupported Git storage object format: {obj_format!r}")
+    return obj_format, OBJECT_FORMAT_LENGTHS[obj_format]
 
 
 def validate_git_relpath(path: Any) -> str | None:
@@ -125,7 +177,7 @@ def _lookup_regular_blob(
 
 def verify_manifest(repo: Path, manifest_data: Any) -> dict[str, Any]:
     """Verify every manifest item against raw Git blob bytes in repo."""
-    ensure_git_repo(repo)
+    obj_format, expected_oid_len = detect_repo_object_format(repo)
     if not isinstance(manifest_data, list) or len(manifest_data) == 0:
         raise VerifierInputError("Manifest JSON root must be a non-empty array of objects.")
 
@@ -168,9 +220,15 @@ def verify_manifest(repo: Path, manifest_data: Any) -> dict[str, Any]:
             "ok": False,
         }
 
-        if not isinstance(raw_commit, str) or not FULL_HEX_RE.fullmatch(raw_commit):
+        if (
+            not isinstance(raw_commit, str)
+            or len(raw_commit) != expected_oid_len
+            or not HEX_CHARS_RE.fullmatch(raw_commit)
+        ):
             base_record["status"] = "invalid_commit_id"
-            base_record["error"] = f"commit must be a full 40- or 64-hex commit OID, got {raw_commit!r}"
+            base_record["error"] = (
+                f"commit must be a full {expected_oid_len}-hex {obj_format} OID, got {raw_commit!r}"
+            )
             results.append(base_record)
             continue
 
@@ -248,8 +306,10 @@ def verify_manifest(repo: Path, manifest_data: Any) -> dict[str, Any]:
     status_counts = dict(sorted(Counter(item["status"] for item in results).items()))
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "repo": str(repo),
+        "object_format": obj_format,
+        "commit_oid_length": expected_oid_len,
         "ok": failed_count == 0 and len(results) > 0,
         "summary": {
             "total_entries": len(results),
@@ -263,7 +323,7 @@ def verify_manifest(repo: Path, manifest_data: Any) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Read-only Git commit blob SHA-256 verifier (no checkout, no repo writes)."
+        description="Read-only Git commit blob SHA-256 verifier (no checkout, no replace refs, no lazy fetch)."
     )
     parser.add_argument("--repo", required=True, help="Path to local Git repository.")
     parser.add_argument("--manifest", required=True, help="Path to JSON array manifest [{commit, path, sha256}].")
