@@ -3,6 +3,12 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## Unreleased
+
+- Deep scans now link the published default configuration and protocol files to an advisory-backed subscription finding in one additional release.
+- Local-first checks of exact public npm versions retain explicit malware advisories after a release is withdrawn. Lockfile CI shows the affected version, advisory and incomplete scan. A valid takedown notice with only package-wide evidence returns an unknown verdict for the requested version.
+- Added a paired scanner evaluation and a standalone offline scorer. The [December 10 evaluation](docs/evaluation/2026-12-10-100x/README.md) records the historical baseline, throughput, model costs and the limits of the available malicious sample panels.
+
 ## 2.0.4 - 2026-12-04
 
 - DeepSeek Flash source reviews default to 65,536 output tokens and five
