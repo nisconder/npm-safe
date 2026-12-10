@@ -1,0 +1,327 @@
+{
+  "freezeSha256": "5acdd8dd119e5db2a4d39bfa80cb8e1df02febee5a2e3c850565be096726be9c",
+  "acquisition": "four official npm version metadata documents and their four exact bounded SRI-checked official archives",
+  "indexSha256": "e45ebcd925316eb62c9322ea90519054245c7ea480a5ff3632207bc76cedcf82",
+  "compiledProductManifestSha256": "6f4c042a6760f8928d3e17394219cdcd82c25270c2041b5ee51d0f1b6092264a",
+  "packageExecution": 0,
+  "modelRequests": 0,
+  "packageSpecifiedExternalRequests": 0,
+  "rows": [
+    {
+      "label": "MAL",
+      "csvRow": 19,
+      "arm": "before",
+      "name": "ng-ui-library",
+      "version": "1.0.986",
+      "tarball": "https://registry.npmjs.org/ng-ui-library/-/ng-ui-library-1.0.986.tgz",
+      "officialIntegrity": "sha512-APMD/QZhatXHjh3LaZV6OEFH+AfyTlGpgHKGeeID4NhrN0CI/Cthqfydzgapg9hQ3+xAvmQ2sepQRqmxOkskkg==",
+      "officialSha1": "9cbc3a3129a4ea96758791ab30948ae9165552f9",
+      "currentVersionMetadataSha256": "151c98c06a8af791c4831531a8eb1c5533db95ae5c5f17158b147f35238bdc6f",
+      "size": 53992,
+      "archiveSha256": "5de5f2ffcbe803cf466af3fbb145b455da34bb44e85f0c9c2b5fda18ded1fe6f",
+      "readableCodeFiles": 85,
+      "publishedDomainOrEndpointMatches": [],
+      "identity": {
+        "archiveBytes": 53992,
+        "archiveSha256": "5de5f2ffcbe803cf466af3fbb145b455da34bb44e85f0c9c2b5fda18ded1fe6f",
+        "sourceFingerprint": "2ecabf828defa11a80b4aa2b935ceaaf348f340ebf3bf933e478066a74c35e2c",
+        "entriesWithData": 142
+      },
+      "product": {
+        "name": "ng-ui-library",
+        "version": "1.0.986",
+        "archiveSha256": "5de5f2ffcbe803cf466af3fbb145b455da34bb44e85f0c9c2b5fda18ded1fe6f",
+        "advisory": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "exact": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "arms": {
+          "staticOnly": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": null,
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          },
+          "localFirst": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": {
+              "status": "no-match",
+              "advisories": [],
+              "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+            },
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          }
+        },
+        "modelRequests": 0,
+        "externalRequests": 0
+      }
+    },
+    {
+      "label": "MAL",
+      "csvRow": 19,
+      "arm": "after",
+      "name": "ng-ui-library",
+      "version": "1.0.987",
+      "tarball": "https://registry.npmjs.org/ng-ui-library/-/ng-ui-library-1.0.987.tgz",
+      "officialIntegrity": "sha512-zwgn+X3sr8rRR4bm/CFiunTixOG3crLhkUo77gE/b2E1bVW4AnzbUIzhGvUeqB/vuptGFCFIq9AGg4XQOobm/A==",
+      "officialSha1": "1aa4bb97b5360cb158ae98eefc443ced95a5b6e5",
+      "currentVersionMetadataSha256": "348774c9330c1c0b0b8304657cd6bcb8c6d0de950fa5d65e7f8b93ea1eab67b9",
+      "size": 57004,
+      "archiveSha256": "5915a59e34e91b880845ee196b26a44cf8f9617dce180b2d2b8750db9725f6db",
+      "readableCodeFiles": 85,
+      "publishedDomainOrEndpointMatches": [],
+      "identity": {
+        "archiveBytes": 57004,
+        "archiveSha256": "5915a59e34e91b880845ee196b26a44cf8f9617dce180b2d2b8750db9725f6db",
+        "sourceFingerprint": "07a03a2c4c1ac7d6e4a403471e83b0fabd3b7e37e9eb603d4f1e1120e120392c",
+        "entriesWithData": 142
+      },
+      "product": {
+        "name": "ng-ui-library",
+        "version": "1.0.987",
+        "archiveSha256": "5915a59e34e91b880845ee196b26a44cf8f9617dce180b2d2b8750db9725f6db",
+        "advisory": {
+          "status": "matched",
+          "advisories": [
+            "GHSA-2xw5-3767-qxvm"
+          ],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "exact": {
+          "status": "matched",
+          "advisories": [
+            "GHSA-2xw5-3767-qxvm"
+          ],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "arms": {
+          "staticOnly": {
+            "level": "safe",
+            "score": 91,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": null,
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              }
+            ],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          },
+          "localFirst": {
+            "level": "dangerous",
+            "score": 91,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": {
+              "status": "matched",
+              "advisories": [
+                "GHSA-2xw5-3767-qxvm"
+              ],
+              "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+            },
+            "findings": [
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              },
+              {
+                "rule": "suspicious-build-metadata",
+                "severity": "low",
+                "category": "informational"
+              }
+            ],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          }
+        },
+        "modelRequests": 0,
+        "externalRequests": 0
+      }
+    },
+    {
+      "label": "BEN",
+      "csvRow": 364,
+      "arm": "before",
+      "name": "async",
+      "version": "3.2.3",
+      "tarball": "https://registry.npmjs.org/async/-/async-3.2.3.tgz",
+      "officialIntegrity": "sha512-spZRyzKL5l5BZQrr/6m/SqFdBN0q3OCI0f9rjfBzCMBIP4p75P620rR3gTmaksNOhmzgdxcaxdNfMy6anrbM0g==",
+      "officialSha1": "ac53dafd3f4720ee9e8a160628f18ea91df196c9",
+      "currentVersionMetadataSha256": "3e9ea6938e853e374f842a54850b4be08ffeee80e536e1e37c26c0159a6aa69f",
+      "size": 154787,
+      "archiveSha256": "df448f7fbfbb699f5d8e18dbfb1e24746941c9b1323f6a5a0f874d5ab33981fc",
+      "readableCodeFiles": 132,
+      "publishedDomainOrEndpointMatches": [],
+      "identity": {
+        "archiveBytes": 154787,
+        "archiveSha256": "df448f7fbfbb699f5d8e18dbfb1e24746941c9b1323f6a5a0f874d5ab33981fc",
+        "sourceFingerprint": "b6c6939785129124c858f9f18bd6da927a5fd228a15bb6ec52cf5444f9c0e2dc",
+        "entriesWithData": 137
+      },
+      "product": {
+        "name": "async",
+        "version": "3.2.3",
+        "archiveSha256": "df448f7fbfbb699f5d8e18dbfb1e24746941c9b1323f6a5a0f874d5ab33981fc",
+        "advisory": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "exact": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "arms": {
+          "staticOnly": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": null,
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          },
+          "localFirst": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": {
+              "status": "no-match",
+              "advisories": [],
+              "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+            },
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          }
+        },
+        "modelRequests": 0,
+        "externalRequests": 0
+      }
+    },
+    {
+      "label": "BEN",
+      "csvRow": 364,
+      "arm": "after",
+      "name": "async",
+      "version": "2.6.4",
+      "tarball": "https://registry.npmjs.org/async/-/async-2.6.4.tgz",
+      "officialIntegrity": "sha512-mzo5dfJYwAn29PeiJ0zvwTo04zj8HDJj0Mn8TD7sno7q12prdbnasKJHhkm2c1LgrhlJ0teaea8860oxi51mGA==",
+      "officialSha1": "706b7ff6084664cd7eae713f6f965433b5504221",
+      "currentVersionMetadataSha256": "ae824b01156e9271f4f30002e0388a61b0e4b0c6e01a861061d706d6f866ba75",
+      "size": 122921,
+      "archiveSha256": "11b43882ef638afb066cc87a298cf085d6ca4184b62471a511b3ed0af991f8e6",
+      "readableCodeFiles": 127,
+      "publishedDomainOrEndpointMatches": [],
+      "identity": {
+        "archiveBytes": 122921,
+        "archiveSha256": "11b43882ef638afb066cc87a298cf085d6ca4184b62471a511b3ed0af991f8e6",
+        "sourceFingerprint": "dbb75160bba1a79dccc78295e8b0fec249b67f3c7dcadf01b9e8637c01a0a07d",
+        "entriesWithData": 133
+      },
+      "product": {
+        "name": "async",
+        "version": "2.6.4",
+        "archiveSha256": "11b43882ef638afb066cc87a298cf085d6ca4184b62471a511b3ed0af991f8e6",
+        "advisory": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "exact": {
+          "status": "no-match",
+          "advisories": [],
+          "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+        },
+        "arms": {
+          "staticOnly": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": null,
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          },
+          "localFirst": {
+            "level": "safe",
+            "score": 100,
+            "coverage": "complete",
+            "verified": true,
+            "advisory": {
+              "status": "no-match",
+              "advisories": [],
+              "sourceSha256": "5369395178228ca015194bbb89673b468f709006789a6acd1cb6b7bf167804b0"
+            },
+            "findings": [],
+            "packumentCalls": 1,
+            "archiveCalls": 1
+          }
+        },
+        "modelRequests": 0,
+        "externalRequests": 0
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "name": "ng-ui-library",
+      "before": "1.0.986",
+      "after": "1.0.987",
+      "newCodeFiles": 0,
+      "removedCodeFiles": 0,
+      "changedCodeFiles": 2,
+      "sourceOnlyHistoricalArchiveDigestProvidedByAuthors": false,
+      "bitwiseIdentityWithHistoricalAttackArchive": "unverified"
+    },
+    {
+      "name": "async",
+      "before": "3.2.3",
+      "after": "2.6.4",
+      "newCodeFiles": 6,
+      "removedCodeFiles": 11,
+      "changedCodeFiles": 121,
+      "sourceOnlyHistoricalArchiveDigestProvidedByAuthors": false,
+      "bitwiseIdentityWithHistoricalAttackArchive": "unverified"
+    }
+  ]
+}

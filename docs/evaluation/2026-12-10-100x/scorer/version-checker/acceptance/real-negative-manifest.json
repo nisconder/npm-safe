@@ -1,0 +1,32 @@
+[
+  {
+    "commit": "b980719233ec6899284006df0b29353375647c2d",
+    "path": "docs/evaluation/2026-12-10-100x/scorer/score.py",
+    "sha256": "64a575a8fca261e06cfc8dee19c31f88f3a722cd6427b0b1b0df88b736b74913"
+  },
+  {
+    "commit": "e652fa16023386e2e0f2cbda744115d1c6693a70",
+    "path": "docs/evaluation/2026-12-10-100x/scorer/score.py",
+    "sha256": "a4edf95283ae2cd5e9d07fcf0d74656c0063616950b283412c43946d8ab4c18d"
+  },
+  {
+    "commit": "37225bfca6ae480819db540951c88d19260fba07",
+    "path": "docs/evaluation/2026-12-10-100x/author-patches/a2-initial/fastify-auth.patch",
+    "sha256": "67d9cc5801ca1623206fa0a91d00b97a2d72bf571033b0c8755f9a3c4742bd40"
+  },
+  {
+    "commit": "20bdfdeeaf4b63e9dc0ce625220407d33503dc01",
+    "path": "packages/core/src/scanner/github-api-maintenance-auth.ts",
+    "sha256": "67d9cc5801ca1623206fa0a91d00b97a2d72bf571033b0c8755f9a3c4742bd40"
+  },
+  {
+    "commit": "b980719233ec6899284006df0b29353375647c2d",
+    "path": "docs/evaluation/2026-12-10-100x/scorer/missing-file-check.py",
+    "sha256": "a4edf95283ae2cd5e9d07fcf0d74656c0063616950b283412c43946d8ab4c18d"
+  },
+  {
+    "commit": "e652fa160233",
+    "path": "docs/evaluation/2026-12-10-100x/scorer/score.py",
+    "sha256": "64a575a8fca261e06cfc8dee19c31f88f3a722cd6427b0b1b0df88b736b74913"
+  }
+]
