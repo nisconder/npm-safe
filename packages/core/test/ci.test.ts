@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { registryMetadata as metadata, runOfflineCli } from './helpers/run-cli.js';
 
 type Fixture = Record<string, unknown>;
@@ -10,7 +11,11 @@ interface CiReport {
   dependencyCount: number;
   failed: boolean;
   summary: Record<string, number>;
-  packages: Array<{ name: string; version: string; level: string; score: number; findingCount: number; error?: string }>;
+  packages: Array<{
+    name: string; version: string; exists: boolean; level: string; score: number; findingCount: number;
+    staticScan?: null; deepScanStatus?: string; error?: string;
+    malwareAdvisories?: { status: string; advisories: string[]; sourceSha256?: string };
+  }>;
 }
 
 const DEFAULT_PACKAGES = {
@@ -126,6 +131,63 @@ describe('CLI ci (offline registry fixtures)', () => {
       assert.equal(report.failed, true);
       assert.match(report.packages[0].error ?? '', /no published version matching/);
     });
+  });
+
+  it('reports the advisory for a removed locked release in JSON and text without claiming a content scan', () => {
+    const name = 'removed-ci-fixture', version = '1.0.0', missing = 'missing-ci-fixture';
+    const id = 'MAL-2026-123', sourceSha256 = 'a'.repeat(64);
+    const lock = { lockfileVersion: 3, packages: {
+      '': {}, [`node_modules/${name}`]: { version }, [`node_modules/${missing}`]: { version },
+    } };
+    project({}, (dir) => {
+      const indexPath = path.join(dir, 'malware-index.sqlite');
+      const index = new Database(indexPath);
+      try {
+        index.exec('PRAGMA application_id=0x4E534D49; PRAGMA user_version=1; CREATE TABLE metadata(key,value);' +
+          'CREATE TABLE versions(name,version,id); CREATE TABLE ranges(name,id,events);');
+        index.prepare('INSERT INTO metadata VALUES(?,?)').run('sha256', sourceSha256);
+        index.prepare('INSERT INTO versions VALUES(?,?,?)').run(name, version, id);
+      } finally { index.close(); }
+
+      const previousIndex = process.env.NPM_SAFE_MALWARE_INDEX;
+      process.env.NPM_SAFE_MALWARE_INDEX = indexPath;
+      try {
+        const packages = { [name]: metadata(name, ['2.0.0']) };
+        const flags = ['--lockfile', '--local-first', '--fail-level', 'unknown'];
+        const json = runCi(dir, [...flags, '--json'], packages);
+        assert.equal(json.status, 2, json.stderr);
+        const report = JSON.parse(json.stdout) as CiReport;
+        assert.equal(report.failed, true);
+        assert.deepEqual(report.summary, { safe: 0, suspicious: 0, dangerous: 1, unknown: 1, errors: 0, deepIncomplete: 1 });
+        const removed = report.packages.find(pkg => pkg.name === name)!;
+        assert.equal(removed.version, version);
+        assert.equal(removed.exists, false);
+        assert.equal(removed.level, 'dangerous');
+        assert.equal(removed.findingCount, 1);
+        assert.equal(removed.staticScan, null);
+        assert.equal(removed.deepScanStatus, undefined);
+        assert.equal(removed.error, undefined);
+        assert.equal(removed.malwareAdvisories?.status, 'matched');
+        assert.deepEqual(removed.malwareAdvisories?.advisories, [id]);
+        assert.equal(removed.malwareAdvisories?.sourceSha256, sourceSha256);
+        const control = report.packages.find(pkg => pkg.name === missing)!;
+        assert.equal(control.exists, false);
+        assert.equal(control.level, 'unknown');
+        assert.match(control.error ?? '', /not found on the registry/);
+        assert.equal(control.malwareAdvisories, undefined);
+        assert.deepEqual([...new Set(json.requests)].sort(), [name, missing].sort());
+
+        const text = runCi(dir, flags, packages);
+        assert.equal(text.status, 2, text.stderr);
+        assert.ok(text.stdout.split('\n').some(line => line.includes(`[dangerous] ${name}@${version}`) && line.includes('not found on the registry')));
+        assert.ok(text.stdout.includes(id));
+        assert.ok(text.stdout.includes(`[error] ${missing}`));
+        assert.deepEqual([...new Set(text.requests)].sort(), [name, missing].sort());
+      } finally {
+        if (previousIndex === undefined) delete process.env.NPM_SAFE_MALWARE_INDEX;
+        else process.env.NPM_SAFE_MALWARE_INDEX = previousIndex;
+      }
+    }, lock);
   });
 
   it('fails closed on unsupported manifest sources before any registry request', () => {

@@ -15,6 +15,8 @@ export function resolvePackageVersion(meta: PackageMetadata, requested = 'latest
     const version = meta['dist-tags'][requested];
     if (hasVersion(version)) return version;
   } else if (semver.valid(requested)) {
+    // semver.valid drops build metadata. Prefer the published literal when present.
+    if (hasVersion(requested)) return requested;
     const version = semver.valid(requested)!;
     if (hasVersion(version)) return version;
   } else if (semver.validRange(requested)) {

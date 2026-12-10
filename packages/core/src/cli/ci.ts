@@ -26,6 +26,7 @@ interface PackageResult {
   readonly level: string;
   readonly score: number;
   readonly findingCount: number;
+  readonly staticScan?: null;
   readonly deepScanStatus?: "complete" | "partial" | "failed";
   readonly sourceReview?: import('../llm/source-review.js').SourceReviewReport;
   readonly malwareAdvisories?: import('../scanner/malware-index.js').MalwareAdvisoryResult;
@@ -118,7 +119,8 @@ export function registerCiCommand(program: Command): void {
           try {
             await limiter.consume();
             const result = await engine.checkPackage(dep.name, { version: dep.version, deep, localFirst:options.localFirst });
-            if (!result.exists) {
+            const { unavailableRelease } = result;
+            if (!result.exists && !unavailableRelease) {
               results.push({
                 name: dep.name,
                 exists: false,
@@ -131,8 +133,9 @@ export function registerCiCommand(program: Command): void {
               summary.unknown++;
               continue;
             }
-            if (options.lockfile && dep.version && result.latestVersion !== dep.version) {
-              throw new Error(`Version mismatch: requested ${dep.name}@${dep.version}, scanned ${result.latestVersion}.`);
+            const version = unavailableRelease?.version ?? result.latestVersion;
+            if ((unavailableRelease || (options.lockfile && dep.version)) && version !== dep.version) {
+              throw new Error(`Version mismatch: requested ${dep.name}@${dep.version}, scanned ${version}.`);
             }
             const level = result.security.overallLevel;
             criticalDetected ||= result.security.malwareAdvisories?.status === 'matched' || [
@@ -143,13 +146,14 @@ export function registerCiCommand(program: Command): void {
             const deepScanStatus = result.security.staticScan?.contentScan?.status;
             results.push({
               name: dep.name,
-              exists: true,
-              version: result.latestVersion,
+              exists: result.exists,
+              version,
               level,
               score: result.security.overallScore,
               findingCount: (result.security.staticScan?.findings.length ?? 0) + (result.security.sourceReview?.findings.length ?? 0) +
                 malwareAdvisoryCount(result.security.malwareAdvisories),
               deepScanStatus,
+              ...(unavailableRelease ? { staticScan: null } : {}),
               ...(result.security.sourceReview ? { sourceReview: result.security.sourceReview } : {}),
               ...(result.security.malwareAdvisories ? { malwareAdvisories: result.security.malwareAdvisories } : {}),
             });
@@ -220,14 +224,14 @@ export function registerCiCommand(program: Command): void {
           if (r.error) {
             console.log(`  [error] ${r.name} — ${r.error}`);
           } else if (!r.exists) {
-            console.log(`  [${r.level}] ${r.name} — ${t("ci.notFound")}`);
+            console.log(`  [${r.level}] ${r.name}@${r.version} — ${t("ci.notFound")}`);
           } else {
             console.log(
               `  [${r.level}] ${r.name}@${r.version} — ${r.score}/100 (${r.findingCount} ${t("ci.findings")})${r.deepScanStatus ? ` [${t("ci.deepStatus", { status: r.deepScanStatus })}]` : ""}`,
             );
-            if (r.malwareAdvisories) console.log('    ' + formatMalwareAdvisories(r.malwareAdvisories));
-            if (r.sourceReview) console.log(`    ${t('check.label.sourceReview')}: ${r.sourceReview.status} / ${r.sourceReview.verdict}. ${t('check.sourceScoreNote')}`);
           }
+          if (r.malwareAdvisories) console.log('    ' + formatMalwareAdvisories(r.malwareAdvisories));
+          if (r.sourceReview) console.log(`    ${t('check.label.sourceReview')}: ${r.sourceReview.status} / ${r.sourceReview.verdict}. ${t('check.sourceScoreNote')}`);
         }
         const summaryLine = Object.entries(summary)
           .filter(([, count]) => count > 0)

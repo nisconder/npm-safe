@@ -44,7 +44,7 @@ import {
   parsePluginSource,
 } from './dsh/plugin-risk.js';
 import type { InstallRiskAssessment, InstallRiskTargetKind } from './dsh/plugin-risk.js';
-import { assertExactReleaseVersion, compareReleaseSnapshots } from './release-diff.js';
+import { assertExactReleaseVersion, compareReleaseSnapshots, isExactReleaseVersion } from './release-diff.js';
 import type { ReleaseDiffReport, ReleaseSnapshot } from './release-diff.js';
 
 // ============================================================================
@@ -125,11 +125,14 @@ export interface CheckResult {
   /** Name of the checked package. */
   readonly packageName: string;
 
-  /** Whether the package exists on the registry. */
+  /** Whether the selected package release is available on the registry. */
   readonly exists: boolean;
 
   /** The selected version (latest by default), or empty when `exists` is false. */
   readonly latestVersion: string;
+
+  /** An unavailable exact release explicitly listed by the local public npm malware index. */
+  readonly unavailableRelease?: { readonly version: string };
 
   /** Security assessment of the package. */
   readonly security: {
@@ -311,10 +314,9 @@ export class NpmSafeEngine {
    * Check a package by name, returning cached data if still fresh, or fetching
    * from the registry, running static analysis, and caching the result.
    *
-   * When the package does not exist on the registry (HTTP 404) the returned
-   * {@link CheckResult.exists} is `false` and the security / registry info
-   * fields are empty. All other errors (network failure, timeout, …) are
-   * rethrown so the caller can handle them appropriately.
+   * A registry metadata 404 returns {@link CheckResult.exists} as `false`.
+   * Local-first checks can retain advisory evidence for a requested exact
+   * release confirmed unavailable by the registry. Network errors are rethrown.
    *
    * @param name - Fully-qualified package name (scope included when scoped).
    * @returns A promise that resolves to the check result.
@@ -328,6 +330,7 @@ export class NpmSafeEngine {
     options.signal?.throwIfAborted();
     // Try cached reports only under the current scanner/rule identity.
     const localFirst = options.localFirst === true;
+    const exactVersion = localFirst && isExactReleaseVersion(options.version) ? options.version : undefined;
     const deep = localFirst || options.deep === true;
     const sourceRequested = this.sourceReviewEnabled && deep;
     // Keep authenticated archive bytes local to this check. Source reviews are
@@ -350,7 +353,8 @@ export class NpmSafeEngine {
     };
     const cached = options.forceRefresh ? null : await this.cache.getPackage(name);
     let cachedVersion: string | undefined;
-    if (cached !== null) {
+    if (cached !== null && (!exactVersion ||
+      (isJsonObject(cached.versions) && Object.hasOwn(cached.versions, exactVersion)))) {
       try {
         cachedVersion = resolvePackageVersion(cached, options.version);
       } catch {
@@ -371,35 +375,32 @@ export class NpmSafeEngine {
     }
 
     // 2. Cache miss or stale — fetch from the registry.
+    let meta: PackageMetadata;
     try {
-      const meta = await this.client.getPackageMetadata(name, { signal: options.signal });
-      options.signal?.throwIfAborted();
-      const latestVersion = resolvePackageVersion(meta, options.version);
-
-      // Persist the fresh metadata before running analysis so the cache is
-      // updated even if analysis fails downstream.
-      await this.cache.setPackage(meta);
-
-      const report = await this.createStaticReport(meta, latestVersion, deep, options.signal, captureArchive);
-
-      await this.cache.setSecurityReport(report);
-      return await finish(meta, latestVersion, report, new Date().toISOString());
+      meta = await this.client.getPackageMetadata(name, { signal: options.signal });
     } catch (err) {
-      // A 404 from the registry means the package simply does not exist —
-      // return a graceful "not found" result instead of throwing.
+      options.signal?.throwIfAborted();
       if (err instanceof NpmRegistryError && err.statusCode === 404) {
-        return this.buildCheckResult(
-          name,
-          false,
-          '',
-          null,
-          undefined,
-          null,
-          null,
-        );
+        return await this.checkUnavailableRelease(name, exactVersion)
+          ?? this.buildCheckResult(name, false, '', null, undefined, null, null);
       }
       throw err;
     }
+    options.signal?.throwIfAborted();
+    const missing = exactVersion ? unavailableReleaseKind(meta, name, exactVersion) : undefined;
+    if (missing) {
+      const unavailable = await this.checkUnavailableRelease(name, exactVersion, missing === 'unpublished');
+      if (unavailable) return unavailable;
+      if (missing === 'missing-version') {
+        throw new Error(`Package "${name}" has no published version matching "${exactVersion}".`);
+      }
+    }
+    const latestVersion = resolvePackageVersion(meta, options.version);
+    // Keep the fresh metadata even if analysis fails downstream.
+    await this.cache.setPackage(meta);
+    const report = await this.createStaticReport(meta, latestVersion, deep, options.signal, captureArchive);
+    await this.cache.setSecurityReport(report);
+    return finish(meta, latestVersion, report, new Date().toISOString());
   }
 
   /** Compare two exact releases using one registry snapshot and the same static rules. */
@@ -967,9 +968,20 @@ export class NpmSafeEngine {
     }
   }
 
-  /**
-   * Assemble a {@link CheckResult} from its constituent parts.
-   */
+  private async checkUnavailableRelease(
+    name: string, version: string | undefined, unpublished = false,
+  ): Promise<CheckResult | undefined> {
+    if (!version) return undefined;
+    const evidence = lookupMalwareIndex(this.malwareIndexPath, this.registryUrl, name, version, { exactOnly: true });
+    const matched = evidence.status === 'matched';
+    if (!matched && (!unpublished || evidence.status === 'not-applicable')) return undefined;
+    await this.cache.expirePackage(name);
+    const result = this.buildCheckResult(name, false, '', null, undefined, null, null, undefined,
+      matched ? evidence : undefined);
+    return matched ? { ...result, unavailableRelease: { version } } : result;
+  }
+
+  /** Assemble a {@link CheckResult} from its constituent parts. */
   private buildCheckResult(
     packageName: string,
     exists: boolean,
@@ -1133,6 +1145,35 @@ export class NpmSafeEngine {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+/** Accept a named packument's version inventory or npm's package unpublish tombstone. */
+function unavailableReleaseKind(meta: unknown, name: string, version: string): 'missing-version' | 'unpublished' | undefined {
+  if (!isJsonObject(meta) || meta.name !== name) return undefined;
+  const versions = meta.versions;
+  const tags = meta['dist-tags'];
+  if (isJsonObject(versions)) {
+    if (Object.hasOwn(versions, version)) return undefined;
+    const releases = Object.entries(versions);
+    if (releases.length > 0) {
+      return isJsonObject(tags)
+        && Object.values(tags).every(target => typeof target === 'string' && Object.hasOwn(versions, target))
+        && releases.every(([published, manifest]) =>
+          isJsonObject(manifest) && manifest.name === name && manifest.version === published)
+        ? 'missing-version' : undefined;
+    }
+  } else if (versions !== undefined) {
+    return undefined;
+  }
+  // A tombstone can omit both maps. Invalid or nonempty maps cannot attest to a takedown.
+  if (tags !== undefined && (!isJsonObject(tags) || Object.keys(tags).length > 0)) return undefined;
+  const unpublished = isJsonObject(meta.time) ? meta.time.unpublished : undefined;
+  if (!isJsonObject(unpublished) || typeof unpublished.time !== 'string') return undefined;
+  const timestamp = unpublished.time;
+  const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+  if (!isoTimestamp.test(timestamp) || !Number.isFinite(Date.parse(timestamp))) return undefined;
+  const date = timestamp.slice(0, 10);
+  return new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) === date ? 'unpublished' : undefined;
+}
 
 interface GitHubPluginSource {
   readonly manifest: Readonly<Record<string, unknown>>;

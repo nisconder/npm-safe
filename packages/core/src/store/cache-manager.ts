@@ -148,6 +148,16 @@ export class CacheManager {
   }
 
   /**
+   * Expire an existing packument after a fresh response contradicts its availability.
+   * Keep the package row and its associated reports and subscriptions.
+   */
+  async expirePackage(name: string): Promise<void> {
+    this.db.prepare<[string]>(
+      "UPDATE packages SET ttl_until = datetime('now', '-1 second') WHERE name = ? AND ttl_until >= strftime('%Y-%m-%d %H:%M:%f', 'now')",
+    ).run(name);
+  }
+
+  /**
    * Upserts a package metadata row, stamping it with a fresh TTL computed as
    * `now + cacheTtlMs`. The full packument is serialized into the
    * `registry_data` JSON column; the scalar columns (`latest_version`,
