@@ -109,6 +109,21 @@ describe('advisory evidence for a requested unavailable release', () => {
     await assert.rejects(engine.checkPackage(name, { version, localFirst: true }), /no published version matching/);
   });
 
+  it('returns an unavailable result for a valid public tombstone with only a package-wide advisory', async () => {
+    db.exec('DELETE FROM versions');
+    db.prepare('INSERT INTO datadog VALUES(?,?)').run(name, '');
+    response = () => Response.json({ name, time: { unpublished: {
+      time: '2025-11-12T11:11:22.522Z', versions: ['0.0.1-security.0'],
+    } } });
+    const result = await engine.checkPackage(name, { version, localFirst: true });
+    assert.equal(result.exists, false);
+    assert.equal(result.latestVersion, '');
+    assert.equal(result.security.overallLevel, SecurityLevel.Unknown);
+    assert.equal(result.security.staticScan, null);
+    assert.equal(result.security.malwareAdvisories, undefined);
+    assert.equal(result.unavailableRelease, undefined);
+  });
+
   it('preserves unmatched selectors, the default mode, private registries, and upstream failures', async () => {
     for (const requested of ['latest', '^1.0.0', '9.0.0']) {
       const result = await engine.checkPackage(name, { version: requested, localFirst: true });

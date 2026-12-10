@@ -387,8 +387,9 @@ export class NpmSafeEngine {
       throw err;
     }
     options.signal?.throwIfAborted();
-    if (exactVersion && registryConfirmsVersionMissing(meta, name, exactVersion)) {
-      const unavailable = await this.checkUnavailableRelease(name, exactVersion);
+    const missing = exactVersion ? unavailableReleaseKind(meta, name, exactVersion) : undefined;
+    if (missing) {
+      const unavailable = await this.checkUnavailableRelease(name, exactVersion, missing === 'unpublished');
       if (unavailable) return unavailable;
     }
     const latestVersion = resolvePackageVersion(meta, options.version);
@@ -964,15 +965,17 @@ export class NpmSafeEngine {
     }
   }
 
-  private async checkUnavailableRelease(name: string, version: string | undefined): Promise<CheckResult | undefined> {
+  private async checkUnavailableRelease(
+    name: string, version: string | undefined, unpublished = false,
+  ): Promise<CheckResult | undefined> {
     if (!version) return undefined;
     const evidence = lookupMalwareIndex(this.malwareIndexPath, this.registryUrl, name, version, { exactOnly: true });
-    if (evidence.status !== 'matched') return undefined;
+    const matched = evidence.status === 'matched';
+    if (!matched && (!unpublished || evidence.status === 'not-applicable')) return undefined;
     await this.cache.expirePackage(name);
-    return {
-      ...this.buildCheckResult(name, false, '', null, undefined, null, null, undefined, evidence),
-      unavailableRelease: { version },
-    };
+    const result = this.buildCheckResult(name, false, '', null, undefined, null, null, undefined,
+      matched ? evidence : undefined);
+    return matched ? { ...result, unavailableRelease: { version } } : result;
   }
 
   /** Assemble a {@link CheckResult} from its constituent parts. */
@@ -1141,31 +1144,32 @@ export class NpmSafeEngine {
 // ============================================================================
 
 /** Accept a named packument's version inventory or npm's package unpublish tombstone. */
-function registryConfirmsVersionMissing(meta: unknown, name: string, version: string): boolean {
-  if (!isJsonObject(meta) || meta.name !== name) return false;
+function unavailableReleaseKind(meta: unknown, name: string, version: string): 'missing-version' | 'unpublished' | undefined {
+  if (!isJsonObject(meta) || meta.name !== name) return undefined;
   const versions = meta.versions;
   const tags = meta['dist-tags'];
   if (isJsonObject(versions)) {
-    if (Object.hasOwn(versions, version)) return false;
+    if (Object.hasOwn(versions, version)) return undefined;
     const releases = Object.entries(versions);
     if (releases.length > 0) {
       return isJsonObject(tags)
         && Object.values(tags).every(target => typeof target === 'string' && Object.hasOwn(versions, target))
         && releases.every(([published, manifest]) =>
-          isJsonObject(manifest) && manifest.name === name && manifest.version === published);
+          isJsonObject(manifest) && manifest.name === name && manifest.version === published)
+        ? 'missing-version' : undefined;
     }
   } else if (versions !== undefined) {
-    return false;
+    return undefined;
   }
   // A tombstone can omit both maps. Invalid or nonempty maps cannot attest to a takedown.
-  if (tags !== undefined && (!isJsonObject(tags) || Object.keys(tags).length > 0)) return false;
+  if (tags !== undefined && (!isJsonObject(tags) || Object.keys(tags).length > 0)) return undefined;
   const unpublished = isJsonObject(meta.time) ? meta.time.unpublished : undefined;
-  if (!isJsonObject(unpublished) || typeof unpublished.time !== 'string') return false;
+  if (!isJsonObject(unpublished) || typeof unpublished.time !== 'string') return undefined;
   const timestamp = unpublished.time;
   const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-  if (!isoTimestamp.test(timestamp) || !Number.isFinite(Date.parse(timestamp))) return false;
+  if (!isoTimestamp.test(timestamp) || !Number.isFinite(Date.parse(timestamp))) return undefined;
   const date = timestamp.slice(0, 10);
-  return new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) === date;
+  return new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) === date ? 'unpublished' : undefined;
 }
 
 interface GitHubPluginSource {

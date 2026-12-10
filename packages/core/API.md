@@ -138,7 +138,7 @@ interface PackageCheckOptions {
 }
 ```
 
-A registry 404 normally returns `exists: false` and an unknown security level. With `localFirst: true` and an exact version, an explicit advisory for that version can still be reported when the public registry no longer serves the release. In that case, `unavailableRelease.version` identifies the requested version, `security.overallLevel` is `dangerous`, and `security.malwareAdvisories` supplies the evidence. The selected version is empty and both the static report and registry metadata are null. Network failures and timeouts propagate to the caller.
+A registry 404 normally returns `exists: false` and an unknown security level. With `localFirst: true` and an exact version, an explicit advisory for that version can still be reported when the public registry no longer serves the release. In that case, `unavailableRelease.version` identifies the requested version, `security.overallLevel` is `dangerous`, and `security.malwareAdvisories` supplies the evidence. The selected version is empty and both the static report and registry metadata are null. A verified public registry takedown with only a package-wide warning returns an unknown security level for the requested release. Network failures and timeouts propagate to the caller.
 
 #### assessInstallRisk
 
