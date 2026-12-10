@@ -1,5 +1,7 @@
 import { downloadSyntax, literal, type DownloadSyntax, type Range } from './download-syntax.js';
+import { secretSyntax, type SecretBinding } from './secret-flow-syntax.js';
 import { topLevelRanges } from './source-binding-patterns.js';
+import { globalReferenceCheck } from './source-bindings.js';
 import type { SourceToken } from './source-tokens.js';
 import { FindingCategory, Severity, type ScanFinding } from './types.js';
 
@@ -26,9 +28,11 @@ function resolveUnitName(input: string | undefined, strings: ReadonlyMap<string,
   if (value && /^[\w.@-]+$/.test(value)) return `${value}.service`;
 }
 
-function unitPath(content: string, syntax: DownloadSyntax, valueRange: Range, modules: ReadonlySet<string>, dirs: ReadonlySet<string>): string | undefined {
+type Imported = (name: string, at: number, method?: string) => boolean;
+
+function unitPath(content: string, syntax: DownloadSyntax, valueRange: Range, imported: Imported, dirs: ReadonlySet<string>): string | undefined {
   const call = syntax.call(valueRange.start);
-  if (!call || !modules.has(call.name) || syntax.modules.get(call.name) !== 'path' ||
+  if (!call || !imported(call.name, call.start, 'join') || syntax.modules.get(call.name) !== 'path' ||
       call.method !== 'join' || call.close !== valueRange.end - 1 || call.args.length > 16) return textAtom(content, syntax, valueRange);
   return call.args.map(part => {
     const token = syntax.tokens[part.start];
@@ -37,20 +41,33 @@ function unitPath(content: string, syntax: DownloadSyntax, valueRange: Range, mo
   }).join('/');
 }
 
-/** Require the whole initializer to be the builtin module, including simple destructured methods. */
-function directImport(syntax: DownloadSyntax, start: number): string | undefined {
+/** Accept a complete builtin import, preserving which exported function each local name denotes. */
+function directImports(syntax: DownloadSyntax, start: number, isGlobal: (index: number, name: string) => boolean): string[] {
   const { tokens, pairs } = syntax;
-  let name = tokens[start]?.value, equals = start + 1;
-  if (name === '{') {
-    const close = pairs.get(start);
-    if (close !== start + 2 && !(close === start + 4 && tokens[start + 2].value === ':')) return;
-    name = tokens[close - 1].value;
-    equals = close + 1;
-  }
-  if (!syntax.modules.has(name) || tokens[equals]?.value !== '=' || tokens[equals + 1]?.value !== 'require' ||
-      tokens[equals + 2]?.value !== '(' || pairs.get(equals + 2) !== equals + 4) return;
+  const destructured = tokens[start]?.value === '{';
+  const end = destructured ? pairs.get(start) : start;
+  if (end === undefined) return [];
+  const equals = end + 1;
+  if (tokens[equals]?.value !== '=' || tokens[equals + 1]?.value !== 'require' || !isGlobal(equals + 1, 'require') ||
+      tokens[equals + 2]?.value !== '(' || pairs.get(equals + 2) !== equals + 4 || tokens[equals + 3]?.kind !== 'string') return [];
   const next = tokens[equals + 5];
-  if (!next || next.value === ';' || next.value === 'const') return name;
+  if (next && next.value !== ';' && next.value !== 'const') return [];
+  const spec = tokens[equals + 3].value.replace(/^node:/, '');
+  if (!destructured) {
+    const name = tokens[start];
+    return name?.kind === 'identifier' && ['path', 'fs', 'child_process'].includes(spec) &&
+      syntax.modules.get(name.value) === (spec === 'child_process' ? 'process' : spec) ? [name.value] : [];
+  }
+  if (spec !== 'child_process') return [];
+  const names: string[] = [];
+  for (const part of topLevelRanges(tokens, pairs, start + 1, end)) {
+    if (part.start === part.end && part.end === end) continue;
+    const key = tokens[part.start], local = tokens[part.end - 1];
+    if (key?.kind !== 'identifier' || local?.kind !== 'identifier' || !(part.end === part.start + 1 ||
+      (part.end === part.start + 3 && tokens[part.start + 1].value === ':'))) return [];
+    if (['execSync', 'exec'].includes(key.value) && syntax.modules.get(local.value) === key.value) names.push(local.value);
+  }
+  return names;
 }
 
 function unitProgram(content: string, syntax: DownloadSyntax, data: Range): string | undefined {
@@ -91,7 +108,14 @@ export function findServicePersistence(content: string, filePath: string, tokens
   // Exclude local Buffer bindings. Only direct Buffer.from uses are supported.
   if (tokens.some((token, i) => token.kind === 'identifier' && token.value === 'Buffer' &&
     (tokens[i + 1]?.value !== '.' || tokens[i + 2]?.value !== 'from'))) return;
-  const constants = new Set<string>(), names = new Set<string>(), unitNames = new Map<string, string>(), modules = new Set<string>();
+  const scopes = secretSyntax(content, tokens);
+  const isGlobal = globalReferenceCheck(tokens, syntax.pairs, ['require']);
+  const modules = new Set<SecretBinding>();
+  const imported: Imported = (name, at, method) => {
+    const binding = scopes.binding(name, at);
+    return !!binding && modules.has(binding) && !scopes.mutated(name, at, method);
+  };
+  const constants = new Set<string>(), names = new Set<string>(), unitNames = new Map<string, string>();
   const strings = new Map<string, string>(), unitDirs = new Set<string>();
   const newBlock = () => ({ programs: new Set<string>(), units: new Map<string, string>() });
   const blocks = [newBlock()];
@@ -110,8 +134,10 @@ export function findServicePersistence(content: string, filePath: string, tokens
     const block = blocks[blocks.length - 1];
     if (token.kind !== 'identifier') continue;
     if (token.value === 'const') {
-      const binding = directImport(syntax, i + 1);
-      if (binding) modules.add(binding);
+      for (const name of directImports(syntax, i + 1, isGlobal)) {
+        const binding = scopes.binding(name, i);
+        if (binding && binding.values.length === (tokens[i + 1].value === '{' ? 0 : 1)) modules.add(binding);
+      }
     }
     if (tokens[i - 1]?.value === 'const' && !syntax.ambiguousValues.has(token.value)) {
       const assigned = syntax.assignment(i);
@@ -120,15 +146,15 @@ export function findServicePersistence(content: string, filePath: string, tokens
       const text = literal(syntax, assigned.value);
       if (text) strings.set(token.value, text);
       if (/^[A-Za-z0-9+/]{8,}={0,2}$/.test(text ?? '')) constants.add(token.value);
-      const path = unitPath(content, syntax, assigned.value, modules, unitDirs);
+      const path = unitPath(content, syntax, assigned.value, imported, unitDirs);
       if (path && /(?:^|\/)systemd\/user$/.test(path)) unitDirs.add(token.value);
       const unit = resolveUnitName(path && /(?:^|\/)systemd\/user\/([^/]+)$/.exec(path)?.[1], strings);
       if (unit) unitNames.set(token.value, unit);
     }
-    if (!modules.has(token.value) || ![';', '{', '}'].includes(tokens[i - 1]?.value)) continue;
-    const module = syntax.modules.get(token.value)!;
+    const module = syntax.modules.get(token.value);
+    if (!module || ![';', '{', '}'].includes(tokens[i - 1]?.value)) continue;
     const call = syntax.call(i);
-    if (!call) continue;
+    if (!call || !imported(call.name, i, call.method)) continue;
     const [destination, data] = call.args;
     if (module === 'fs' && call.method === 'writeFileSync' && destination && data && destination.end === destination.start + 1 &&
         tokens[destination.start].kind === 'identifier' && data.end - data.start <= 256) {

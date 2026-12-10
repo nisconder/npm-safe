@@ -32,6 +32,23 @@ export interface SecretSyntax {
   readonly functionForCall: (key: string, index: number) => SecretFunction | undefined;
 }
 
+/** Resolve a method receiver to its single visible, unmodified CommonJS import. */
+export function requiredModuleAt(syntax: SecretSyntax, at: number, method: string,
+  global: (index: number, name: string) => boolean): string | undefined {
+  const { tokens, pairs } = syntax;
+  const receiver = tokens[at];
+  if (receiver?.kind !== 'identifier' || tokens[at - 1]?.value === '.' ||
+      syntax.mutated(receiver.value, at, method)) return;
+  const binding = syntax.binding(receiver.value, at);
+  if (!binding || binding.values.length !== 1) return;
+  const value = binding.values[0];
+  if (value.at >= at || !syntax.visible(value.scope, at) || value.end !== value.start + 4 ||
+      tokens[value.start]?.value !== 'require' || !global(value.start, 'require') ||
+      tokens[value.start + 1]?.value !== '(' || tokens[value.start + 2]?.kind !== 'string' ||
+      pairs.get(value.start + 1) !== value.end - 1) return;
+  return tokens[value.start + 2].value.replace(/^node:/, '');
+}
+
 /** Lexical scope/assignment index, not a parser; unsupported bindings stay unknown. */
 export function secretSyntax(content: string, tokens: readonly SourceToken[]): SecretSyntax {
   const pairs = delimiterPairs(tokens);

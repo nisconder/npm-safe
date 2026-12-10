@@ -12,6 +12,7 @@ export interface NetworkExecutionSignal {
 const PROCESS_METHODS = new Set(['exec', 'execSync', 'spawn', 'spawnSync', 'execFile', 'execFileSync']);
 
 export interface ProcessCommandCall {
+  readonly firstToken: number;
   readonly start: number;
   readonly end: number;
   readonly method: string;
@@ -256,7 +257,7 @@ export function findProcessCommand<T>(
     if (close === undefined || close - index > 256) continue;
     const args = topLevelRanges(tokens, pairs, open + 1, close);
     if (!args.length) continue;
-    const result = inspect({ method, args, start: tokens[start].start, end: tokens[close].end,
+    const result = inspect({ method, args, firstToken: start, start: tokens[start].start, end: tokens[close].end,
       value: range => value(range.start, range.end), constant });
     if (result !== undefined) return result;
   }

@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 import { CONTENT_SCAN_RULES, NpmSafeEngine } from "../src/index.js";
-import { StaticAnalyzer } from "../src/scanner/static-rules.js";
+import { BUILTIN_RULES, StaticAnalyzer } from "../src/scanner/static-rules.js";
 import { RuleConfigManager } from "../src/scanner/rule-config.js";
 import { FindingCategory, Severity } from "../src/scanner/types.js";
 
@@ -121,7 +121,7 @@ describe("NpmSafeEngine rule API", () => {
     });
 
     const builtin = engine.listRules().filter((r) => r.source === "builtin");
-    assert.strictEqual(builtin.length, 10 + CONTENT_SCAN_RULES.length);
+    assert.strictEqual(builtin.length, BUILTIN_RULES.length + CONTENT_SCAN_RULES.length);
 
     engine.registerRule({
       id: "engine-custom",

@@ -1,11 +1,12 @@
 import { Command } from "commander";
 import { readFileSync } from "node:fs";
-import { createEngine } from "./shared.js";
+import { createEngine, formatMalwareAdvisories, malwareAdvisoryCount } from "./shared.js";
 import { t } from "./i18n.js";
 import { loadLastBatch, saveLastBatch } from "./batch-history.js";
 import { TelemetryManager } from "../telemetry/telemetry.js";
 import type { CheckResult, BatchPackageResult } from "../index.js";
 import { formatSourceReview } from './source-review-format.js';
+import { shouldFailCi } from '../scanner/security-policy.js';
 
 export interface RunCheckOptions {
   readonly json?: boolean;
@@ -14,6 +15,7 @@ export interface RunCheckOptions {
   readonly proxy?: string;
   readonly concurrency?: number;
   readonly deep?: boolean;
+  readonly localFirst?: boolean;
 }
 
 function formatFinding(result: CheckResult, idx: number): string {
@@ -43,9 +45,7 @@ function formatFinding(result: CheckResult, idx: number): string {
 
 /** Output format must not change whether a check fails. */
 function checkFailed(result: CheckResult): boolean {
-  return !result.exists ||
-    result.security.overallLevel === "dangerous" ||
-    result.security.overallLevel === "unknown";
+  return !result.exists || shouldFailCi(result.security.overallLevel, undefined, [], result.security.staticScan?.contentScan);
 }
 
 /** Print the detailed single-package report. */
@@ -95,6 +95,8 @@ function printSingleResult(result: CheckResult, packageName: string): void {
     }
   }
 
+  const intel = result.security.malwareAdvisories;
+  if (intel) lines.push(formatMalwareAdvisories(intel));
   if (result.security.sourceReview) lines.push('', formatSourceReview(result.security.sourceReview));
   console.log(lines.join("\n"));
 }
@@ -107,7 +109,7 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
 
   const engine = await createEngine(options.db, options.proxy);
   try {
-    if (options.refresh && names.length > 0) {
+    if (options.refresh && !options.localFirst) {
       for (const name of names) {
         await engine.refreshPackage(name);
       }
@@ -115,7 +117,7 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
 
     if (single) {
       const name = names[0];
-      const result = await engine.checkPackage(name, { deep: options.deep });
+      const result = await engine.checkPackage(name, { deep: options.deep, localFirst: options.localFirst });
       await engine.recordCheckHistory(result);
       recordTelemetry("check", [{ name, ok: true, result }], startedAt);
       if (checkFailed(result)) process.exitCode = 1;
@@ -130,6 +132,8 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
     const results = await engine.checkPackages(names, {
       concurrency: options.concurrency,
       deep: options.deep,
+      localFirst: options.localFirst,
+      forceRefresh: options.localFirst && options.refresh,
     });
     saveLastBatch(results);
     for (const entry of results) {
@@ -156,10 +160,13 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
         console.log(`  [${t("check.notFoundShort")}] ${entry.name}`);
         continue;
       }
-      const count = (r.security.staticScan?.findings.length ?? 0) + (r.security.sourceReview?.findings.length ?? 0);
+      const intel = r.security.malwareAdvisories;
+      const count = (r.security.staticScan?.findings.length ?? 0) + (r.security.sourceReview?.findings.length ?? 0) +
+        malwareAdvisoryCount(intel);
       console.log(
         `  [${r.security.overallLevel}] ${r.packageName}@${r.latestVersion} — ${r.security.overallScore}/100 (${count} ${t("check.findings")})`,
       );
+      if (intel) console.log('    ' + formatMalwareAdvisories(intel));
       if (r.security.sourceReview) {
         console.log(`    ${t('check.label.sourceReview')}: ${r.security.sourceReview.status} / ${r.security.sourceReview.verdict}. ${t('check.sourceScoreNote')}`);
       }
@@ -222,7 +229,8 @@ export function registerCheckCommand(program: Command): void {
     .option("-f, --file <path>", "Read package names from a file (one per line)")
     .option("--concurrency <n>", "Max concurrent checks for batch mode (default: 5)")
     .option("--deep", "Download and inspect published package contents")
-    .action(async (packageName: string[] = [], options: { json?: boolean; refresh?: boolean; file?: string; concurrency?: string; deep?: boolean }) => {
+    .option("--local-first", "Use deep static inspection and local npm malware advisories first")
+    .action(async (packageName: string[] = [], options: { json?: boolean; refresh?: boolean; file?: string; concurrency?: string; deep?: boolean; localFirst?: boolean }) => {
       const opts = program.opts<{ db?: string; proxy?: string; json?: boolean }>();
       const runOptions: RunCheckOptions = {
         db: opts.db,
@@ -230,6 +238,7 @@ export function registerCheckCommand(program: Command): void {
         json: options.json ?? opts.json,
         refresh: options.refresh,
         deep: options.deep,
+        localFirst: options.localFirst,
         concurrency: options.concurrency ? parseInt(options.concurrency, 10) : undefined,
       };
 
@@ -270,20 +279,13 @@ export function registerCheckCommand(program: Command): void {
         process.exitCode = 1;
         return;
       }
-      const concurrency = options.concurrency ? parseInt(options.concurrency, 10) : undefined;
+      const concurrency = runOptions.concurrency;
       if (concurrency !== undefined && (Number.isNaN(concurrency) || concurrency < 1)) {
         console.error(t("check.invalidConcurrency", { value: options.concurrency ?? "" }));
         process.exitCode = 1;
         return;
       }
-      await runCheck(names, {
-        db: opts.db,
-        proxy: opts.proxy,
-        json: options.json ?? opts.json,
-        refresh: options.refresh,
-        deep: options.deep,
-        concurrency: options.concurrency ? parseInt(options.concurrency, 10) : undefined,
-      });
+      await runCheck(names, runOptions);
     });
 }
 

@@ -16,6 +16,12 @@ export function assignedValue(syntax: SecretSyntax, name: string, index: number)
   }
 }
 
+/** Follow a single visible local initializer when later assignments cannot change its meaning. */
+export function singleAssignedValue(syntax: SecretSyntax, name: string, index: number): BindingRange | undefined {
+  const binding = syntax.binding(name, index);
+  if (binding && !binding.parameter && binding.values.length === 1) return assignedValue(syntax, name, index);
+}
+
 function sourceCall(syntax: SecretSyntax, path: string, at: number): boolean {
   const name = path.split('.').at(-1);
   if (['generatePrivateKey', 'randomPrivateKey', 'generateMnemonic', 'mnemonicToSeed', 'mnemonicToSeedSync'].includes(name ?? '')) return true;
@@ -35,13 +41,18 @@ interface ObjectFields {
 }
 
 /** Resolve final data properties in source order without evaluating object code. */
-export function objectFields(syntax: SecretSyntax, range: BindingRange | undefined, depth = 0): ObjectFields | undefined {
-  if (!range || depth > 8 || range.end - range.start > 512) return;
+export function objectFields(
+  syntax: SecretSyntax,
+  range: BindingRange | undefined,
+  depth = 0,
+  budget?: { remaining: number },
+): ObjectFields | undefined {
+  if (!range || depth > 8 || range.end - range.start > 512 || (budget && --budget.remaining < 0)) return;
   const { tokens, pairs } = syntax;
   if (range.end === range.start + 1 && tokens[range.start]?.kind === 'identifier') {
     const name = tokens[range.start].value;
     if (syntax.mutated(name, range.start)) return;
-    return objectFields(syntax, assignedValue(syntax, name, range.start), depth + 1);
+    return objectFields(syntax, assignedValue(syntax, name, range.start), depth + 1, budget);
   }
   if (tokens[range.start]?.value !== '{' || pairs.get(range.start) !== range.end - 1) return;
   const fields = new Map<string, BindingRange | undefined>();
@@ -49,7 +60,8 @@ export function objectFields(syntax: SecretSyntax, range: BindingRange | undefin
   for (const field of topLevelRanges(tokens, pairs, range.start + 1, range.end - 1)) {
     if (field.start === field.end) continue;
     if (tokens[field.start]?.value === '.' && tokens[field.start + 1]?.value === '.' && tokens[field.start + 2]?.value === '.') {
-      const spread = objectFields(syntax, { start: field.start + 3, end: field.end }, depth + 1);
+      const spread = objectFields(syntax, { start: field.start + 3, end: field.end }, depth + 1, budget);
+      if (budget && budget.remaining < 0) return;
       if (!spread || spread.unknown) { fields.clear(); unknown = true; }
       for (const [name, value] of spread?.fields ?? []) fields.set(name, value);
       continue;

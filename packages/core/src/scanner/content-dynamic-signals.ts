@@ -2,6 +2,7 @@ import type { SourceToken } from './source-tokens.js';
 import { delimiterPairs } from './network-flow-expression.js';
 import { topLevelRanges } from './source-binding-patterns.js';
 import { globalReferenceCheck } from './source-bindings.js';
+import { secretSyntax, type SecretSyntax } from './secret-flow-syntax.js';
 
 // Emoji and ideographs can each have a selector. A contiguous run has no
 // intervening base characters and can carry data hidden from a source viewer.
@@ -74,17 +75,53 @@ function encodedArgument(
   return selectors ? 'selectors' : undefined;
 }
 
-/**
- * Recognize encoded literals/decoder calls in eval's first or Function's last
- * argument. This bounded lexical heuristic does not follow variable bindings,
- * arbitrary transforms or runtime control flow, and does not prove execution.
- */
+/** Follow one local constant only when its entire value is a built-in decoder's UTF-8 text. */
+function isDecodedConstant(
+  scope: SecretSyntax,
+  use: number,
+  sink: string,
+  isGlobal: (at: number, name: string) => boolean,
+): boolean {
+  const {tokens, pairs} = scope;
+  const binding = scope.binding(tokens[use].value, use);
+  if (!binding || binding.parameter || binding.values.length !== 1) return false;
+  const {at, start, end, scope: declarationScope} = binding.values[0];
+  if (at >= use || tokens[at - 1]?.value !== 'const' || !scope.visible(declarationScope, use) ||
+      scope.owner(at) !== scope.owner(use) || end - start > 256) return false;
+  if (tokens[start]?.kind !== 'identifier' || tokens[start].value !== 'Buffer' || !isGlobal(start, 'Buffer') ||
+      tokens[start + 1]?.value !== '.' || tokens[start + 2]?.value !== 'from' || tokens[start + 3]?.value !== '(') return false;
+  const close = pairs.get(start + 3);
+  if (close === undefined || tokens[close + 1]?.value !== '.' || tokens[close + 2]?.value !== 'toString' ||
+      tokens[close + 3]?.value !== '(' || pairs.get(close + 3) !== end - 1) return false;
+  const args = topLevelRanges(tokens, pairs, start + 4, close);
+  if (args.length !== 2 || args[1].end !== args[1].start + 1) return false;
+  const encoding = tokens[args[1].start], output = tokens[close + 4];
+  if (encoding.kind !== 'string' || !/^(?:base64|base64url|hex)$/i.test(encoding.value) ||
+      !(end === close + 5 || (end === close + 6 && output.kind === 'string' && /^utf-?8$/i.test(output.value)))) return false;
+  // A loop or catch may shadow the constant without assigning another value.
+  const name = tokens[use].value;
+  if (tokens.slice(end, use).some(t => t.kind === 'identifier' && t.value === name)) {
+    const afterDeclaration = tokens.slice(at + 1);
+    const visible = globalReferenceCheck(afterDeclaration, delimiterPairs(afterDeclaration), [name]);
+    if (!visible(use - at - 1, name)) return false;
+  }
+  // An alias, replacement or property write can change which decoder is called.
+  return !tokens.some((token, i) => {
+    if (token.kind !== 'identifier' || (token.value !== 'Buffer' && token.value !== sink) ||
+        !isGlobal(i, token.value) || tokens[i - 1]?.value === 'typeof') return false;
+    return token.value === sink ? tokens[i + 1]?.value !== '(' :
+      !(tokens[i + 1]?.value === '.' && tokens[i + 2]?.kind === 'identifier' && tokens[i + 3]?.value === '(');
+  });
+}
+
+/** Recognize an encoded code-body argument directly or through one immutable decoder binding. */
 export function findDynamicExecution(
   content: string,
   tokens: readonly SourceToken[],
 ): { line: number; snippet: string } | null {
   const pairs = delimiterPairs(tokens);
   let isGlobal: ReturnType<typeof globalReferenceCheck> | undefined;
+  let bindings: SecretSyntax | undefined;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
     if (token.kind !== 'identifier' || !['eval', 'Function'].includes(token.value)) continue;
@@ -96,10 +133,18 @@ export function findDynamicExecution(
       !/[\r\n\u2028\u2029]/.test(content.slice(tokens[close].end, tokens[close + 1].start))) continue;
     const args = topLevelRanges(tokens, pairs, index + 2, close).filter(arg => arg.end > arg.start);
     const body = token.value === 'eval' ? args[0] : args.at(-1);
-    const evidence = body && encodedArgument(content, tokens, pairs, body.start, body.end);
-    if (!evidence) continue;
+    if (!body) continue;
+    const evidence = encodedArgument(content, tokens, pairs, body.start, body.end);
+    if (!evidence) {
+      if (body.end !== body.start + 1 || tokens[body.start].kind !== 'identifier' ||
+          tokens.length > 4096 || !content.includes('Buffer') || !content.includes('toString')) continue;
+      isGlobal ??= globalReferenceCheck(tokens, pairs, ['eval', 'Function', 'Buffer']);
+      if (!isGlobal(index, token.value)) continue;
+      bindings ??= secretSyntax(content, tokens);
+      if (!isDecodedConstant(bindings, body.start, token.value, isGlobal)) continue;
+    }
     if (evidence === 'selectors' || evidence === 'percent-packed') {
-      isGlobal ??= globalReferenceCheck(tokens, pairs, ['eval', 'Function']);
+      isGlobal ??= globalReferenceCheck(tokens, pairs, ['eval', 'Function', 'Buffer']);
       if (!isGlobal(index, token.value)) continue;
     }
     const lineStart = content.lastIndexOf('\n', token.start - 1) + 1;

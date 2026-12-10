@@ -25,6 +25,12 @@ export function hasSecretFlowCandidate(content: string): boolean {
  */
 export function findSecretExfiltration(content: string, suppliedTokens?: readonly SourceToken[]): SecretExfiltrationSignal | undefined {
   const tokens = suppliedTokens ?? tokenizeSource(content);
+  // Helper summaries originate at a lexical fetch call, so without one there is no flow to trace.
+  if (!tokens.some((token, index) => token.kind === 'identifier' &&
+    token.value === 'fetch' && tokens[index + 1]?.value === '(')) return;
+  // A confirmed sink must ultimately resolve to a literal destination and a transmitted option.
+  if (!tokens.some(token => token.kind === 'string' && /^https?:\/\//i.test(token.value)) ||
+      !tokens.some(token => token.value === 'body' || token.value === 'headers')) return;
   const syntax = secretSyntax(content, tokens);
   const global = globalReferenceCheck(tokens, syntax.pairs);
   const summaries = new Map<number, { mask: number; start: number; end: number }>();

@@ -9,8 +9,11 @@ export interface FlowContext {
 }
 const METHODS = new Set(['exec', 'execSync', 'spawn', 'spawnSync', 'execFile', 'execFileSync']);
 const MAX_EXPRESSION_TOKENS = 256;
+const pairsByTokens = new WeakMap<readonly SourceToken[], ReadonlyMap<number, number>>();
 
 export function delimiterPairs(tokens: readonly SourceToken[]): ReadonlyMap<number, number> {
+  const cached = pairsByTokens.get(tokens);
+  if (cached) return cached;
   const pairs = new Map<number, number>();
   const stack: number[] = [];
   const opening: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' };
@@ -24,6 +27,7 @@ export function delimiterPairs(tokens: readonly SourceToken[]): ReadonlyMap<numb
       else stack.length = 0;
     }
   }
+  pairsByTokens.set(tokens, pairs);
   return pairs;
 }
 

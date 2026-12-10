@@ -343,6 +343,17 @@ describe("typosquatting rule", () => {
     assert.ok(finding.message.includes("commander"));
   });
 
+  it("retains cross-scope short-name hints without raising an alert on that evidence alone", () => {
+    for (const name of ["@octokit/rest", "@tools/cue", "@example/jestx"]) {
+      const report = analyzer.analyze("", { name });
+      const hint = report.findings.find(f => f.ruleId === "typosquatting");
+      assert.equal(hint?.severity, Severity.Medium, name);
+      assert.ok(hint.message.includes(name));
+      assert.equal(report.overallLevel, SecurityLevel.Safe);
+    }
+    assert.equal(analyzer.analyze("", { name: "rest" }).overallLevel, SecurityLevel.Suspicious);
+  });
+
   it("does not flag exact match of popular package", () => {
     const pkg = { name: "lodash", version: "1.0.0" };
     const report = analyzer.analyze("", pkg);

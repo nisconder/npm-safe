@@ -27,14 +27,17 @@ npm-safe is designed to surface early warning signals from:
 The default scan inspects public registry metadata, the selected version's
 manifest, and its README. With `--deep`, npm-safe additionally downloads a
 same-origin tarball, verifies npm integrity metadata when present, and parses
-the archive in memory. It applies bounded high-confidence text and archive
+the archive in bounded chunks. It applies bounded high-confidence text and archive
 rules to JavaScript, TypeScript, shell scripts, native files, and binaries.
 
 Deep scanning does **not** extract files to disk, build a complete AST, execute
 the package, follow runtime imports, or observe runtime behavior. Its default
-limits are 20 MiB compressed, 50 MiB unpacked, 5,000 entries, 4 MiB per text
-file, and 8 MiB total inspected text. A limit produces a visible partial scan;
-CI deep mode treats partial or failed scans as a failed gate.
+limits are 32 MiB compressed, 96 MiB unpacked, 5,000 entries, 4 MiB per text
+file, and 8 MiB total inspected text. Each tarball attempt has 10 seconds for
+response headers and up to 60 seconds for a body that keeps making progress.
+Ten seconds without body data ends that attempt. Unavailable downloads and limits reached
+during inspection are reported in the scan summary. CI deep mode fails the gate
+on partial or failed scans.
 
 For JavaScript, `content-obfuscated-exec` looks for encoded quoted literals or
 recognized decoder calls inside `eval`'s first argument or `Function`'s body
@@ -44,6 +47,18 @@ heuristic, not data-flow proof: values passed through bindings, arbitrary
 transforms, aliases, templates or larger expressions may be missed; shadowed
 names and incidental decoder calls inside arguments may still cause alerts.
 Other text formats retain their broader same-file heuristic.
+
+`content-socket-shell` reports a local flow linking a TCP connection to both
+input and output of the same spawned shell. It checks the Node module bindings
+and the identity of each stream endpoint. The rule covers direct lexical forms
+within one file.
+
+`content-install-stream-launch` follows a direct CommonJS install hook through
+an HTTP response, the file stream receiving that response, and the stream's
+`finish` callback. It reports a launch when the child process receives the same
+concrete path and the callback starts it directly. The finding includes the
+hook file and launch line so the publisher's download and integrity checks
+can be reviewed.
 
 Optional LLM analysis receives a bounded subset of the same README and manifest
 data. It is disabled by default and only runs after the user configures a

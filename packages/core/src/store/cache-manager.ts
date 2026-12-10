@@ -238,7 +238,7 @@ export class CacheManager {
     return {
       packageName: row.package_name,
       version: row.version,
-      overallLevel: classifySecurity(row.overall_score, findings, !contentScan || contentScan.status === 'complete'),
+      overallLevel: classifySecurity(row.overall_score, findings, contentScan),
       scannerFingerprint,
       score: row.overall_score,
       findings,

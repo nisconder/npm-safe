@@ -1,5 +1,5 @@
 import type {ManifestContext, SourceCandidate, SourceSignals, RankedSource} from './types.js';
-import { posix } from 'node:path';
+import type { traceSourceReferences } from './source-references.js';
 
 const SOURCE = /\.(?:[cm]?[jt]sx?|sh|bash|zsh|fish|ps1|cmd|bat|py|rb|pl)$/i;
 const README = /(?:^|\/)readme(?:\.(?:md|txt|markdown))?$/i;
@@ -80,38 +80,8 @@ export function signalPositions(text: string): SourceSignals {
     priorityPositions: [...new Set(priorityPositions)].sort((a, b) => a - b) };
 }
 
-export function rankSources(files: SourceCandidate[], manifest: Record<string, unknown>, archivePaths: string[]): {context: ManifestContext; ranked: RankedSource[]; declaredEntries: string[]; referencedFiles: number} {
-  const context = manifestContext(manifest), byPath = new Map(files.map(file => [file.path, file]));
-  const packageManifest = archivePaths.includes('package/package.json') ? 'package/package.json' : archivePaths.filter(path => /(?:^|\/)package\.json$/.test(path)).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
-  const root = packageManifest ? posix.dirname(packageManifest) : 'package';
-  const resolve = (from: string, request: string): string | undefined => {
-    const path = posix.normalize(posix.join(from, request.replace(/\\/g, '/')));
-    if (path.startsWith('../') || posix.isAbsolute(path) || (root !== '.' && path !== root && !path.startsWith(root + '/'))) return undefined;
-    return [path, ...['.js', '.cjs', '.js', '.ts', '.tsx', '.jsx', '/index.js', '/index.cjs', '/index.js', '/index.ts', '/index.tsx'].map(ext => path + ext)].find(candidate => byPath.has(candidate));
-  };
-  const entryPaths = new Set<string>();
-  for (const request of context.declaredEntryPaths) {
-    const path = resolve(root, request);
-    if (path) entryPaths.add(path);
-  }
-  for (const script of Object.values(context.lifecycleScripts)) {
-    for (const match of script.matchAll(/(?:^|\s|["'])([\w./@-]+\.(?:[cm]?[jt]s|sh|bash|ps1|py))(?=$|\s|["';&])/g)) {
-      const path = resolve(root, match[1]);
-      if (path) entryPaths.add(path);
-    }
-  }
-  if (!entryPaths.size) { const path = resolve(root, 'index'); if (path) entryPaths.add(path); }
-  const reachable = new Set(entryPaths), queue = [...entryPaths].sort();
-  for (let index = 0; index < queue.length && index < 512; index++) {
-    const source = byPath.get(queue[index])!;
-    let count = 0;
-    for (const match of source.text.matchAll(/(?:\brequire\s*\(|\bimport\s*\(|\bimport\s+|\bfrom\s+)\s*['"](\.[^'"\r\n]{1,500})['"]/g)) {
-      if (++count > 512) break;
-      const path = resolve(posix.dirname(source.path), match[1]);
-      if (path && !reachable.has(path)) { reachable.add(path); queue.push(path); }
-    }
-  }
-  const ranked = files.map(file => {
+export function rankSources(files: SourceCandidate[], {entryPaths, reachable, resources, possibleResources}: ReturnType<typeof traceSourceReferences>): RankedSource[] {
+  return files.map(file => {
     const signal = signalPositions(file.text);
     const reasons: string[] = [], declaration = isDeclaration(file.path);
     const structural = signal.contextKinds.some(kind => ['dynamic-execution-context', 'dynamic-worker-context', 'encoded-payload-context'].includes(kind));
@@ -120,9 +90,12 @@ export function rankSources(files: SourceCandidate[], manifest: Record<string, u
     // Types remain available as context, but cannot displace runtime evidence.
     let tier = declaration ? 100 : 400;
     if (entryPaths.has(file.path)) { tier = declaration ? 200 : 900; reasons.push('declared-entry-or-lifecycle'); }
+    else if (resources.has(file.path) || (file.resource && reachable.has(file.path))) { tier = 850; reasons.push('runtime-file-reference'); }
+    else if (possibleResources.has(file.path)) { tier = 750; reasons.push('possible-runtime-file-reference'); }
     else if (reachable.has(file.path)) { tier = declaration ? 100 : structural ? 800 : 600; reasons.push('relative-source-reference'); }
     else if (!declaration && structural) tier = 700;
     if (declaration) reasons.push('type-declaration-context');
+    if (file.resource) reasons.push('referenced-text-resource');
     if (!file.readme && signal.kinds.length) reasons.push(...signal.kinds);
     if (!file.readme && !declaration) reasons.push(...signal.contextKinds);
     if (file.readme) { tier = 0; reasons.push('documentation-context'); }
@@ -131,5 +104,4 @@ export function rankSources(files: SourceCandidate[], manifest: Record<string, u
     const priority = tier + (!file.readme && !declaration ? signal.kinds.length : 0);
     return { ...file, ...signal, declaration, priority, reasons };
   }).sort((a, b) => b.priority - a.priority || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { context, ranked, declaredEntries: [...entryPaths].sort(), referencedFiles: reachable.size };
 }

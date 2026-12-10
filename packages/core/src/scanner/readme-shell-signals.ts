@@ -1,14 +1,24 @@
 /** Narrow literal decoder-to-interpreter checks; never execute decoded bytes. */
 interface ShellToken { readonly value: string; readonly quoted: boolean; readonly operator: boolean }
+export interface PositionedShellToken extends ShellToken {
+  readonly start: number;
+  readonly end: number;
+}
 const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh']);
 const INTERPRETERS = new Set(['node', 'python', 'python3', 'perl', 'ruby']);
 const commandName = (token?: ShellToken): string => token?.value.replace(/^.*[\\/]/, '') ?? '';
 
-function shellTokens(text: string): ShellToken[] {
-  const tokens: ShellToken[] = [];
+export function shellTokens(text: string, newlineSeparatesCommands = false): PositionedShellToken[] {
+  const tokens: PositionedShellToken[] = [];
   let index = 0;
   while (index < text.length && tokens.length < 1024) {
-    if (/\s/.test(text[index])) { index++; continue; }
+    if (/\s/.test(text[index])) {
+      if (newlineSeparatesCommands && text[index] === '\n') {
+        tokens.push({ value: ';', quoted: false, operator: true, start: index, end: index + 1 });
+      }
+      index++;
+      continue;
+    }
     if (text[index] === '#' && (!index || /\s/.test(text[index - 1]))) return tokens;
     const start = index, quote = text[index];
     if (quote === "'" || quote === '"') {
@@ -22,14 +32,14 @@ function shellTokens(text: string): ShellToken[] {
         else value += char;
       }
       if (!closed) return [];
-      tokens.push({ value, quoted: true, operator: false });
+      tokens.push({ value, quoted: true, operator: false, start, end: index });
     } else if ('|;&<>'.includes(quote)) {
       index++;
       while (index < text.length && text[index] === quote && index - start < 3) index++;
-      tokens.push({ value: text.slice(start, index), quoted: false, operator: true });
+      tokens.push({ value: text.slice(start, index), quoted: false, operator: true, start, end: index });
     } else {
       while (index < text.length && !/[\s'"|;&<>]/.test(text[index])) index++;
-      tokens.push({ value: text.slice(start, index), quoted: false, operator: false });
+      tokens.push({ value: text.slice(start, index), quoted: false, operator: false, start, end: index });
     }
   }
   return index < text.length ? [] : tokens;

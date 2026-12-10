@@ -3,13 +3,15 @@ import { findProcessCommand } from './content-network-signals.js';
 import { delimiterPairs } from './network-flow-expression.js';
 import { topLevelRanges, type BindingRange } from './source-binding-patterns.js';
 import { tokenizeSource, type SourceToken } from './source-tokens.js';
+import { hasFileDownloadCommand, launchesDownloadedFile } from './shell-file-launch.js';
 
 export const REMOTE_SHELL_PATTERN =
   /(?:\b(?:curl|wget)\b[^\r\n]{0,400}(?:\||&&|;)\s*(?:sudo\s+)?(?:sh|bash|zsh|powershell|pwsh|cmd)\b|(?:Invoke-WebRequest|DownloadString|WebClient)[^\r\n]{0,500}(?:Invoke-Expression|\biex\b|Start-Process))/i;
 
 /** A necessary lexical gate, including statically concealed module/command strings. */
 export function hasRemoteShellCandidate(content: string): boolean {
-  return REMOTE_SHELL_PATTERN.test(content) || /[+\\]/.test(content);
+  return REMOTE_SHELL_PATTERN.test(content) || /[+\\]/.test(content) ||
+    (content.includes('child_process') && hasFileDownloadCommand(content));
 }
 
 export interface RemoteShellExecutionSignal {
@@ -32,7 +34,8 @@ export function findRemoteShellExecution(
     const command = constant(args[0]);
     if (command === undefined) return;
     const signal = { start, end };
-    if (['exec', 'execSync'].includes(method) && REMOTE_SHELL_PATTERN.test(command)) return signal;
+    const launchesRemoteContent = (text: string): boolean => REMOTE_SHELL_PATTERN.test(text) || launchesDownloadedFile(text);
+    if (['exec', 'execSync'].includes(method) && launchesRemoteContent(command)) return signal;
 
     const array = args[1];
     const argv = array && tokens[array.start]?.value === '[' && pairs.get(array.start) === array.end - 1
@@ -50,7 +53,7 @@ export function findRemoteShellExecution(
       if (flag === undefined || flag === '--' || /^(?:-file|--file)$/i.test(flag)) break;
       if (commandFlag(flag)) {
         const source = constant(argv[index + 1]);
-        if (source !== undefined && REMOTE_SHELL_PATTERN.test(source)) return signal;
+        if (source !== undefined && launchesRemoteContent(source)) return signal;
         break;
       }
       // Once a script/file is selected, subsequent argv is data for that file.
@@ -89,7 +92,7 @@ export function findRemoteShellExecution(
       const argumentsText = argv.map(argument => constant(argument));
       if (argumentsText.every((value): value is string => value !== undefined)) {
         const source = [command, ...argumentsText].join(' ');
-        if (source.length <= 4096 && REMOTE_SHELL_PATTERN.test(source)) return signal;
+        if (source.length <= 4096 && launchesRemoteContent(source)) return signal;
       }
     }
     return;

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifySecurity, SECURITY_LEVEL_RANK, shouldFailCi } from '../src/scanner/security-policy.js';
 import { StaticAnalyzer } from '../src/scanner/static-rules.js';
-import { FindingCategory, SecurityLevel, Severity, type ScanFinding } from '../src/scanner/types.js';
+import { FindingCategory, SecurityLevel, Severity, type ContentScanSummary, type ScanFinding } from '../src/scanner/types.js';
 
 function critical(index = 0): ScanFinding {
   return {
@@ -65,6 +65,27 @@ describe('shared security classification and CI policy', () => {
     assert.equal(report.overallLevel, SecurityLevel.Suspicious);
     assert.equal(shouldFailCi(report.overallLevel), false);
     assert.equal(shouldFailCi(report.overallLevel, SecurityLevel.Suspicious), true);
+  });
+
+  it('keeps an authenticated positive finding and incomplete coverage independently enforceable', () => {
+    const filePath = 'package/display.js', fileSha256 = 'a'.repeat(64), referenceSha256 = 'b'.repeat(64);
+    const high = { ...critical(), ruleId: 'content-source-reference', severity: Severity.High, filePath,
+      sourceReference: { fileSha256, sha256: referenceSha256, advisory: 'display-fixture', release: 'fixture@1',
+        matchedAnchors: 40, totalAnchors: 45 } };
+    const receipt = { ruleId: high.ruleId, filePath, fileSha256, referenceSha256 };
+    const coverage: ContentScanSummary = { status: 'partial', filesScanned: 2, filesSkipped: 1, archiveBytes: 128,
+      unpackedBytes: 768, truncated: true, integrityVerified: true, verifiedSourceReferences: [receipt] };
+    assert.equal(classifySecurity(85, [high], coverage), SecurityLevel.Suspicious);
+    assert.ok(shouldFailCi(SecurityLevel.Suspicious, SecurityLevel.Dangerous, [high], coverage));
+    assert.equal(shouldFailCi(SecurityLevel.Suspicious, SecurityLevel.Dangerous, [high], { status: 'complete' }), false);
+    assert.equal(classifySecurity(85, [{ ...high, severity: Severity.Medium }], coverage), SecurityLevel.Unknown);
+    assert.equal(classifySecurity(85, [], coverage), SecurityLevel.Unknown);
+    for (const invalid of [{ ...coverage, status: 'failed' as const }, { ...coverage, integrityVerified: false },
+      { ...coverage, verifiedSourceReferences: undefined },
+      ...[{ filePath: 'package/other.js' }, { ruleId: 'different' }, { fileSha256: referenceSha256 },
+        { referenceSha256: fileSha256 }].map(fields => ({ ...coverage, verifiedSourceReferences: [{ ...receipt, ...fields }] }))]) {
+      assert.equal(classifySecurity(85, [high], invalid), SecurityLevel.Unknown);
+    }
   });
 
   it('honors each configured threshold while retaining fail-closed unknown results', () => {

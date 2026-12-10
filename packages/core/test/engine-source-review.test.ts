@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { NpmSafeEngine, SecurityLevel, Severity, FindingCategory, type NpmSafeEngineOptions } from '../src/index.js';
 import { LlmConfigManager } from '../src/llm/llm-config.js';
 import type { SourcePacket, SourceReview } from '../src/llm/source/types.js';
@@ -74,6 +75,43 @@ describe('optional source review through the production engine', () => {
   afterEach(() => {
     engine.close(); globalThis.fetch = originalFetch;
     rmSync(directory, {recursive: true, force: true});
+  });
+
+  it('uses local-first routing on fresh and cached metadata and sees a refreshed advisory index', async () => {
+    engine.close();
+    const index = path.join(directory, 'advisories.sqlite');
+    engine = new NpmSafeEngine({ ...options(), malwareIndexPath: index });
+    configure();
+    const before = await engine.checkPackage(name, { localFirst: true });
+    assert.equal(before.security.malwareAdvisories?.status, 'unavailable');
+    assert.equal(before.security.sourceReview?.verdict, 'benign');
+    assert.equal(sourceCalls, 1);
+    engine.setLlmConfig({ enabled: false, sourceReview: false });
+    assert.equal((await engine.checkPackage(name, { localFirst: true })).security.overallLevel, SecurityLevel.Unknown);
+    const db = new Database(index);
+    try {
+      db.exec('PRAGMA application_id=0x4E534D49; PRAGMA user_version=1; CREATE TABLE metadata(key, value);' +
+        'CREATE TABLE versions(name,version,id); CREATE TABLE ranges(name,id,events);');
+      db.prepare('INSERT INTO metadata VALUES(?,?)').run('sha256', '1'.repeat(64));
+      configure();
+      const complete = await engine.checkPackage(name, { localFirst: true });
+      assert.equal(complete.security.staticScan?.contentScan?.status, 'complete');
+      assert.equal(complete.security.overallLevel, SecurityLevel.Safe);
+      assert.equal(complete.security.malwareAdvisories?.status, 'no-match');
+      assert.equal(complete.security.sourceReview, undefined);
+      db.prepare('INSERT INTO versions VALUES(?,?,?)').run(name, '1.0.0', 'MAL-2026-123');
+      metadata = { ...metadata, versions: { '1.0.0': { name, version: '1.0.0' } } };
+      const matched = await engine.checkPackage(name, { forceRefresh: true, localFirst: true });
+      assert.deepEqual(matched.security.malwareAdvisories?.advisories, ['MAL-2026-123']);
+      assert.equal(matched.security.overallLevel, SecurityLevel.Dangerous);
+      assert.equal(matched.security.sourceReview, undefined);
+      assert.equal(sourceCalls, 1);
+      assert.equal(metadataCalls, 0);
+      db.exec('DELETE FROM versions;');
+      const missingSource = await engine.checkPackage(name, { forceRefresh: true, localFirst: true });
+      assert.equal(missingSource.security.overallLevel, SecurityLevel.Unknown);
+      assert.equal(missingSource.security.sourceReview?.calls, 0);
+    } finally { db.close(); }
   });
 
   it('defaults off, including migration from a legacy enabled config without the source flag', async () => {

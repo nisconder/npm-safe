@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "revision": "ff08dd82542ec24e3e45fe62c79f0855823f26377fa63315d891493c28361641",
+  "references": [
+    {
+      "release": "@udmodz0/baileys@7.0.1",
+      "advisory": "MAL-2026-21620",
+      "published": "2026-12-07T07:35:39Z",
+      "recordSha256": "8f7533eee3a39155fe961d971509a0004da4771de36e9574b836090e5204024c",
+      "archiveSha256": "280e13f46345ace0f3b75fbd1609f09465c5aa347dc071395d3260a302d48497",
+      "routingSha256": "ca52e479bac66fb31a647a4c5a1ebb3a32bc10759d29ede5019086d352ef3b30",
+      "line": 56,
+      "files": [
+        {
+          "path": "lib/Socket/newsletter.js",
+          "bytes": 22152,
+          "sha256": "1571d4af977a23a0ff51a3f34b00ccf6ca1a5364735e8336cb3e4f59c73799cb"
+        },
+        {
+          "path": "lib/Socket/messages-send.js",
+          "bytes": 77188,
+          "sha256": "71eba970f6941f1797b06e1422f342b3bfdf1fa3f135ec3c7d34f1b0fba36fa9"
+        },
+        {
+          "path": "lib/Socket/messages-recv.js",
+          "bytes": 92069,
+          "sha256": "1b12c69c2e1a3206156cac783f42e1d7cc5355d0ef2ea31fec3420521a826b53"
+        },
+        {
+          "path": "lib/Socket/business.js",
+          "bytes": 12750,
+          "sha256": "174bce3843be52a171c2f1c96350d55209ee3bfc064c12d114b3bd3361bc9508"
+        },
+        {
+          "path": "lib/Socket/communities.js",
+          "bytes": 18403,
+          "sha256": "25dd8d85c66f28d850bb1c8583fd4c014b79a4e228cc7ba3e2fe936009def062"
+        },
+        {
+          "path": "lib/Socket/index.js",
+          "bytes": 2107,
+          "sha256": "3dd88a8931c37355d0a30b9972b0611fdaf8a62edd742336a9e806ad6fc86997"
+        },
+        {
+          "path": "lib/index.js",
+          "bytes": 470,
+          "sha256": "abfa9bc75ca62e4cafe9c5875b27e0f649de09f52a99e0cce7f935e47721246f"
+        }
+      ]
+    },
+    {
+      "release": "@gwnshop/baileys@1.0.7-rc.2",
+      "advisory": "MAL-2026-21622",
+      "published": "2026-12-06T01:30:16Z",
+      "recordSha256": "6f752ad32dc6ded50b8a026a1b47e012b23d24fbe122f395882f844834cbc39a",
+      "archiveSha256": "4eb79634bd9f0249d65f15b36b4ee8859c142ba7c0b7eca4693917933a368d73",
+      "routingSha256": "b1ef0966c3650083e03995550d3bf299565ab40afcf9e24021e47cc9f5c5f630",
+      "line": 26,
+      "files": [
+        {
+          "path": "lib/Utils/auto-follow.js",
+          "bytes": 1400,
+          "sha256": "19114ad348113440fd688f4bf0f5f3b05dc4c26e2f8e7e95e510fd495f794b9f"
+        },
+        {
+          "path": "lib/Socket/index.js",
+          "bytes": 3471,
+          "sha256": "d56888d887f82c25c468721b04608c8053a1f33da8fc07616cf13c336c54d645"
+        },
+        {
+          "path": "lib/index.js",
+          "bytes": 3099,
+          "sha256": "5a34d9889b3312e94b2e34f460001d13a7ad022cda71e3b7caaaad67138867f7"
+        }
+      ]
+    }
+  ]
+}

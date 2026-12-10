@@ -45,6 +45,7 @@ export interface SourceCandidate {
   bytes: number;
   readme: boolean;
   manifest: boolean;
+  resource: boolean;
 }
 export interface SourceSignals {
   kinds: string[];
@@ -73,6 +74,12 @@ export interface SourceEvidenceFile {
   selectionReasons?: string[];
   excerpts: SourceExcerpt[];
 }
+export interface SourceDecodedPreview {
+  path: string;
+  encoding: 'base64-utf8';
+  /** Original UTF-16 ranges cover complete Base64 quartets. byteStart refers to the decoded UTF-8 bytes. */
+  blocks: {id: string; startOffset: number; endOffset: number; byteStart: number; text: string}[];
+}
 export interface SourceBundle {
   schemaVersion: 1;
   manifestContext: ManifestContext;
@@ -87,6 +94,7 @@ export interface SourceBundle {
     decodedChars: number;
     shownFiles: number;
     shownChars: number;
+    previewChars?: number;
     selectedDemandChars: number;
     allocatedChars: number;
     omittedCount: number;
@@ -102,6 +110,7 @@ export interface SourceBundle {
     referencedFiles: number;
   };
   files: SourceEvidenceFile[];
+  decodedPreviews?: SourceDecodedPreview[];
 }
 export interface SourcePacket extends SourceBundle { caseId: string; }
 export interface SourceRequest {

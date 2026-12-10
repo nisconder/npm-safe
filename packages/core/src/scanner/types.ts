@@ -73,6 +73,33 @@ export interface ScanFinding {
   readonly recommendation?: string;
   /** Category classifying the nature of this finding. */
   readonly category: FindingCategory;
+  /** Published evidence for a structural source-reference match. */
+  readonly sourceReference?: {
+    readonly sha256: string;
+    /** SHA-256 of the complete file inspected in this package. Older reports omit it. */
+    readonly fileSha256?: string;
+    /** Whether the complete scanned file also matched this published file digest. */
+    readonly exactFile?: boolean;
+    readonly release: string;
+    readonly advisory: string;
+    readonly matchedAnchors: number;
+    readonly totalAnchors: number;
+  };
+  /** Where the startup probe obtains the reported package name. */
+  readonly dependencyProbe?: { readonly manifestScope: 'package' | 'ancestor' };
+  /** Categories observed in the data flow. The finding contains no runtime identifier values. */
+  readonly hostDisclosure?: {
+    readonly channel: 'pre-session-response' | 'url-query';
+    readonly fields: readonly ('hostname' | 'os-account' | 'local-directory')[];
+  };
+}
+
+/** A reference corroborated by the archive reader after resolving package ownership. */
+export interface VerifiedSourceReference {
+  readonly ruleId: string;
+  readonly filePath: string;
+  readonly fileSha256: string;
+  readonly referenceSha256: string;
 }
 
 /** Summary of an opt-in deep scan over the published package tarball. */
@@ -89,6 +116,8 @@ export interface ContentScanSummary {
   readonly filesSkipped: number;
   /** Whether an npm integrity or shasum value was present and matched. */
   readonly integrityVerified: boolean;
+  /** References found in complete, uniquely owned files of a SHA-256-or-stronger authenticated archive. */
+  readonly verifiedSourceReferences?: readonly VerifiedSourceReference[];
   /** Whether any archive/file/byte limit prevented a complete scan. */
   readonly truncated: boolean;
   /** Human-readable reason when the scan is partial or failed. */

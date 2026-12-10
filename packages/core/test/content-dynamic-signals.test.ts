@@ -14,6 +14,35 @@ function dynamic(source: string) {
 }
 
 describe('argument-local obfuscated execution', () => {
+  it('connects an immutable decoded text value to the actual code-body argument', () => {
+    const declaration = "const text = Buffer.from('NDI=', 'base64').toString('utf8');\n";
+    assert.equal(dynamic(declaration + 'eval(text);')?.lineNumber, 2);
+    assert.equal(dynamic(declaration + 'console.log(text.length); eval(text);')?.severity, 'high');
+    assert.equal(dynamic(declaration + 'for (const text of values) render(text); eval(text);')?.severity, 'high');
+    assert.equal(dynamic(declaration + "new Function('unused', text);")?.severity, 'high');
+    assert.equal(dynamic("const text = Buffer.from(input, 'hex').toString(); eval(text);")?.severity, 'high');
+    for (const source of [
+      declaration + 'console.log(text);',
+      declaration + "Function(text, 'return 42');",
+      declaration + 'function render(text) { eval(text); }',
+      declaration + "{ const text = '42'; eval(text); }",
+      declaration + 'function show(eval) { eval(text); }',
+      declaration + 'try {} catch (text) { eval(text); }',
+      declaration + 'for (const text of values) eval(text);',
+      declaration + 'eval = print; eval(text);',
+      'function show(Buffer) { ' + declaration + 'eval(text); }',
+      'Buffer.from = format; ' + declaration + 'eval(text);',
+      'const mutable = Buffer; ' + declaration + 'eval(text);',
+      declaration.replace('const ', 'let ') + "text = '42'; eval(text);",
+      declaration.replace(".toString('utf8')", ".toString('hex')") + 'eval(text);',
+      declaration.replace(".toString('utf8')", ".toString('utf8').length") + 'eval(text);',
+      "const text = Buffer.from('NDI=', 'base64').toString() ? '42' : '0'; eval(text);",
+      "const text = Buffer.from('NDI=', 'base64'); eval(text);",
+      "const text = '42'; Buffer.from(input, 'base64').toString(); eval(text);",
+      declaration + 'function readLater() { eval(text); }',
+    ]) assert.equal(dynamic(source), undefined);
+  });
+
   it('recognizes dense percent escapes only in a global code-body literal', () => {
     const packed = '%20'.repeat(128);
     assert.equal(dynamic(`eval('${packed}')`)?.severity, 'high');

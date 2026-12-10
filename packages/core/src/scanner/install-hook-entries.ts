@@ -1,18 +1,74 @@
 import { posix } from 'node:path';
+import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
+import { sensitiveRequestFinding } from './content-install-sensitive-request.js';
+import type { PluginResponseEvidence } from './content-plugin-response.js';
+import { shellTokens } from './readme-shell-signals.js';
 import type { ScanFinding } from './types.js';
 
 export const archivePath = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\/$/, '');
 export const localScript = (name: string) => /^(?:\.\/)?[\w][\w ./-]*\.(?:js|cjs|mjs)$/.test(name) &&
   !name.split('/').some(part => part === '..' || part === 'node_modules');
 
-/** Link evidence to direct root npm hooks after all TAR members have been seen. */
+/** Resolve a literal Node invocation and, when present, its explicit cleanup command. */
+function directHook(text: string): { target: string; removesEntry: boolean } | undefined {
+  const command = text.trim();
+  if (command.length > 4096 || /[\r\n]/.test(command)) return;
+  const parts = shellTokens(command);
+  const [node, entry] = parts;
+  if (node?.value !== 'node' || node.quoted || !entry || !localScript(entry.value) ||
+      parts.at(-1)?.end !== command.length || parts.some((p, i) =>
+        i > 0 && !p.operator && !parts[i - 1].operator && !/^[ \t]+$/.test(command.slice(parts[i - 1].end, p.start)))) return;
+  const boundary = parts.findIndex(p => p.operator);
+  const args = parts.slice(2, boundary < 0 ? undefined : boundary);
+  if (args.some(p => !/^[\w@.,/=:+ -]+$/.test(p.value))) return;
+  const target = posix.normalize(entry.value);
+  if (boundary < 0) return { target, removesEntry: false };
+  if (parts[boundary].value !== '&&') return;
+  const [cleanup, ...operands] = parts.slice(boundary + 1);
+  if (!cleanup || cleanup.quoted || cleanup.operator || operands.some(p => p.operator)) return;
+  const last = operands.at(-1);
+  if (!last || !localScript(last.value) || posix.normalize(last.value) !== target) return;
+  const flags = operands.slice(0, -1).map(p => p.value);
+  const removesEntry = cleanup.value === 'rm' && ['','-f','--','-f --'].includes(flags.join(' ')) ||
+    cleanup.value.toLowerCase() === 'del' && flags.every(flag => /^\/(?:f|q)$/i.test(flag));
+  if (removesEntry) return { target, removesEntry };
+}
+
+/** Resolve explicit root exports for standard CommonJS imports. */
+function commonJsExport(value: unknown, depth = 0): string | undefined {
+  if (depth > 8) return;
+  if (typeof value === 'string') return value.startsWith('./') ? value : undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  const object = value as Record<string, unknown>;
+  const entries = Object.entries(object);
+  if (entries.some(([key]) => key.startsWith('.'))) {
+    if (depth === 0 && entries.every(([key]) => key.startsWith('.'))) return commonJsExport(object['.'], depth + 1);
+    return;
+  }
+  for (const [condition, next] of entries) {
+    if (condition === 'module-sync') return;
+    if (['default', 'node', 'node-addons', 'require'].includes(condition)) return commonJsExport(next, depth + 1);
+  }
+}
+
+/** Link evidence to verified package entries after all TAR members have been seen. */
 export class InstallHookEntries {
   private root?: string;
+  private hasRootManifest = false;
   private ambiguousRoot = false;
+  private loadEntry?: string;
+  private packageName?: string;
+  private hasExports = false;
+  private preSessionHooks: string[] = [];
+  private readonly pluginResponses = new Map<string, PluginResponseEvidence[]>();
   private readonly entries = new Map<string, 'file' | 'directory' | 'unusable'>();
   private readonly commonJs = new Map<string, boolean>();
   private readonly hooks = new Set<string>();
+  private readonly selfRemoving = new Set<string>();
+  private readonly writtenTransfers = new Map<string, number>();
   private readonly candidates = new Map<string, { finding: ScanFinding; requiredFile?: string }[]>();
+  private readonly requests = new Map<string, number>();
+  private readonly startupFindings = new Map<string, ScanFinding[]>();
 
   observeEntry(rawPath: string, type: string): void {
     const path = archivePath(rawPath);
@@ -26,17 +82,35 @@ export class InstallHookEntries {
 
   readManifest(rawPath: string, content: string): void {
     const path = archivePath(rawPath);
+    if (path === `${this.root}/ep.json` && content.length <= 65_536) {
+      try {
+        const parts: unknown = JSON.parse(content)?.parts;
+        if (Array.isArray(parts) && parts.length <= 128) {
+          this.preSessionHooks = parts.map(part => part?.hooks?.expressPreSession)
+            .filter((spec): spec is string => typeof spec === 'string' && spec.length <= 256);
+        }
+      } catch { /* Invalid plugin metadata cannot register a route. */ }
+      return;
+    }
     if (!path.endsWith('/package.json')) return;
     try {
       const manifest = JSON.parse(content);
       this.commonJs.set(path, manifest?.type !== 'module');
-      if (path !== `${this.root}/package.json` || typeof manifest?.scripts !== 'object' || !manifest.scripts || Array.isArray(manifest.scripts)) return;
+      if (path !== `${this.root}/package.json` || !manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return;
+      this.hasRootManifest = true;
+      this.packageName = typeof manifest.name === 'string' ? manifest.name : undefined;
+      this.hasExports = Object.hasOwn(manifest, 'exports');
+      const load = Object.hasOwn(manifest, 'exports') ? commonJsExport(manifest.exports) : manifest.main ?? 'index.js';
+      if (typeof load === 'string' && localScript(load)) this.loadEntry = posix.join(posix.dirname(path), load);
+      if (typeof manifest.scripts !== 'object' || !manifest.scripts || Array.isArray(manifest.scripts)) return;
       for (const hook of ['preinstall', 'install', 'postinstall']) {
         const command = manifest.scripts[hook];
         if (typeof command !== 'string') continue;
-        const match = /^node[ \t]+(?:"([^"]+)"|'([^']+)'|([^ \t]+))$/.exec(command.trim());
-        const target = match && (match[1] ?? match[2] ?? match[3]);
-        if (target && localScript(target)) this.hooks.add(posix.join(posix.dirname(path), target));
+        const entry = directHook(command);
+        if (!entry) continue;
+        const target = posix.join(posix.dirname(path), entry.target);
+        this.hooks.add(target);
+        if (entry.removesEntry) this.selfRemoving.add(target);
       }
     } catch { /* Invalid package JSON does not establish a lifecycle entry or module type. */ }
   }
@@ -47,12 +121,58 @@ export class InstallHookEntries {
     this.candidates.set(path, candidates);
   }
 
+  addSensitiveRequest(path: string, line: number): void {
+    this.requests.set(path, line);
+  }
+
+  addStartupFinding(path: string, finding: ScanFinding): void {
+    const findings = this.startupFindings.get(path) ?? [];
+    findings.push(finding);
+    this.startupFindings.set(path, findings);
+  }
+
+  addPluginResponses(path: string, matches: PluginResponseEvidence[]): void {
+    if (matches.length) this.pluginResponses.set(path, matches);
+  }
+
+  /** Bind server hooks to the actual package-owned module and exported function, independent of TAR order. */
+  *pluginFindings(): Generator<ScanFinding> {
+    if (!this.pluginResponses.size || !this.root || !this.packageName || !this.ownsRegularFile(`${this.root}/ep.json`)) return;
+    for (const spec of this.preSessionHooks) {
+      const [module, exportName = 'expressPreSession', ...extra] = spec.split(':');
+      if (extra.length || !/^[\w$]+$/.test(exportName)) continue;
+      let file = this.loadEntry;
+      if (module !== this.packageName) {
+        if (this.hasExports || !module.startsWith(this.packageName + '/')) continue;
+        const relative = module.slice(this.packageName.length + 1);
+        if (!/^[\w-]+(?:\/[\w-]+)*(?:\.(?:js|cjs))?$/.test(relative) || relative.split('/').includes('node_modules')) continue;
+        file = posix.join(this.root, relative);
+        if (!posix.extname(file)) {
+          if (this.entries.has(file)) continue;
+          file += '.js';
+        }
+      }
+      if (!file || !this.ownsRegularFile(file) || !this.commonJsEntry(file)) continue;
+      const found = this.pluginResponses.get(file)?.find(match => match.exportName === exportName);
+      if (found) yield found.finding;
+    }
+  }
+
+  addWrittenTransfer(path: string, line: number): void {
+    this.writtenTransfers.set(path, line);
+  }
+
   private regular(path: string): boolean {
     if (this.entries.get(path) !== 'file') return false;
     for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
       if (this.entries.has(dir) && this.entries.get(dir) !== 'directory') return false;
     }
     return true;
+  }
+
+  ownsRegularFile(path: string): boolean {
+    return this.hasRootManifest && !this.ambiguousRoot && !!this.root && path.startsWith(this.root + '/') &&
+      this.regular(posix.join(this.root, 'package.json')) && this.regular(path);
   }
 
   private commonJsEntry(path: string): boolean {
@@ -69,9 +189,20 @@ export class InstallHookEntries {
     if (this.ambiguousRoot || !this.root || !this.regular(posix.join(this.root, 'package.json'))) return;
     for (const hook of this.hooks) {
       if (!this.regular(hook) || !this.commonJsEntry(hook)) continue;
+      const requestLine = this.requests.get(hook);
+      if (requestLine !== undefined) yield sensitiveRequestFinding(hook, requestLine, true);
+      yield* this.startupFindings.get(hook) ?? [];
+      const transferLine = this.writtenTransfers.get(hook);
+      if (transferLine !== undefined && this.selfRemoving.has(hook)) yield selfRemovingTransferFinding(hook, transferLine);
       for (const { finding, requiredFile } of this.candidates.get(hook) ?? []) {
         if (!requiredFile || this.regular(requiredFile)) yield finding;
       }
+    }
+    const entry = this.loadEntry;
+    if (entry && !this.hooks.has(entry) && this.regular(entry) && this.commonJsEntry(entry)) {
+      const requestLine = this.requests.get(entry);
+      if (requestLine !== undefined) yield sensitiveRequestFinding(entry, requestLine, false);
+      yield* this.startupFindings.get(entry) ?? [];
     }
   }
 }

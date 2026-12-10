@@ -240,6 +240,60 @@ describe("NpmRegistryClient", () => {
       assert.strictEqual(called, false);
     });
 
+    it("keeps a progressing tarball transfer alive beyond the response deadline", async (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
+      let requestSignal: AbortSignal | null | undefined;
+      globalThis.fetch = (async (_input, init) => {
+        requestSignal = init?.signal;
+        return new Response(body);
+      }) as typeof fetch;
+      const client = new NpmRegistryClient();
+      const download = client.downloadTarball("https://registry.npmjs.org/test-pkg/-/fixture.tgz");
+      const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+      await flush();
+
+      t.mock.timers.tick(9_000);
+      stream.enqueue(new Uint8Array([1]));
+      await flush();
+      t.mock.timers.tick(9_000);
+      stream.enqueue(new Uint8Array([2]));
+      stream.close();
+
+      assert.deepEqual(await download, Buffer.from([1, 2]));
+      assert.equal(requestSignal?.aborted, false);
+    });
+
+    it("bounds a tarball body even when chunks keep arriving", async (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
+      let requestSignal: AbortSignal | null | undefined;
+      globalThis.fetch = (async (_input, init) => {
+        requestSignal = init?.signal;
+        return new Response(body);
+      }) as typeof fetch;
+      const client = new NpmRegistryClient();
+      const caller = new AbortController();
+      const download = client.downloadTarball("https://registry.npmjs.org/test-pkg/-/fixture.tgz", 100, caller.signal);
+      const rejection = assert.rejects(download, { name: "AbortError" });
+      const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+      await flush();
+      for (let chunk = 0; chunk < 6; chunk++) {
+        t.mock.timers.tick(9_000);
+        stream.enqueue(new Uint8Array([chunk]));
+        await flush();
+        assert.equal(requestSignal?.aborted, false);
+      }
+
+      t.mock.timers.tick(6_000);
+      assert.equal(requestSignal?.aborted, true);
+      caller.abort();
+      stream.error(caller.signal.reason);
+      await rejection;
+    });
+
     it("enforces the compressed size limit before buffering the body", async () => {
       globalThis.fetch = (() => Promise.resolve(new Response("small", {
         status: 200,

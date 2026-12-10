@@ -6,10 +6,19 @@ interface Scope { start: number; end: number; parent: number; isFunction: boolea
 interface Interval { start: number; end: number }
 // Each tracked global occupies one bit of the per-token mask.
 const GLOBAL_NAMES = ['fetch', 'window', 'globalThis', 'XMLHttpRequest', 'Response', 'require'] as const;
+type ReferenceCheck = (index: number, name: string) => boolean;
+const defaultChecks = new WeakMap<ReadonlyMap<number, number>, {
+  readonly tokens: readonly SourceToken[];
+  readonly check: ReferenceCheck;
+}>();
 
 /** Track up to eight selected names in the per-token scope mask. */
-export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: ReadonlyMap<number, number>, globals: readonly string[] = GLOBAL_NAMES): (index: number, name: string) => boolean {
+export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: ReadonlyMap<number, number>, globals: readonly string[] = GLOBAL_NAMES): ReferenceCheck {
   if (globals.length > 8) throw new RangeError('Too many names for the lexical scope mask.');
+  if (globals === GLOBAL_NAMES) {
+    const cached = defaultChecks.get(pairs);
+    if (cached?.tokens === tokens) return cached.check;
+  }
   const scopes: Scope[] = [{ start: 0, end: tokens.length, parent: -1, isFunction: true }];
   const scopeAt = new Uint32Array(tokens.length);
   const bodyScopes = new Map<number, number>();
@@ -149,8 +158,10 @@ export function globalReferenceCheck(tokens: readonly SourceToken[], pairs: Read
       if (active > 0) masks[index] |= 1 << bit;
     }
   });
-  return (index, name) => {
+  const check: ReferenceCheck = (index, name) => {
     const bit = globals.indexOf(name);
     return bit < 0 || !(masks[index] & (1 << bit));
   };
+  if (globals === GLOBAL_NAMES) defaultChecks.set(pairs, { tokens, check });
+  return check;
 }

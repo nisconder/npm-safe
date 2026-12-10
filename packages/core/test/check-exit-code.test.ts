@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BatchPackageResult, CheckResult } from '../src/index.js';
 import { registryMetadata, runOfflineCli } from './helpers/run-cli.js';
+import { saveLastBatch } from '../src/cli/batch-history.js';
 
 function metadata(name: string, manifest: Record<string, unknown> = {}) {
   return registryMetadata(name, ['1.0.0'], { manifest });
@@ -13,7 +14,7 @@ function metadata(name: string, manifest: Record<string, unknown> = {}) {
 type CliRun = (args: string[]) => { stdout: string; stderr: string; status: number | null };
 
 /** Exercise the real CLI and scanner, replacing only HTTP with fixed responses. */
-function withRegistry(test: (run: CliRun) => void): void {
+function withRegistry(test: (run: CliRun, home: string) => void): void {
   const home = mkdtempSync(path.join(os.tmpdir(), 'npm-safe-check-exit-'));
   try {
     const fixtures = {
@@ -31,11 +32,28 @@ function withRegistry(test: (run: CliRun) => void): void {
       }),
       'broken-fixture': { ...metadata('broken-fixture'), 'dist-tags': { latest: '2.0.0' } },
     };
-    test((args) => runOfflineCli(['--db', path.join(home, 'cache.db'), ...args], home, fixtures));
+    test((args) => runOfflineCli(['--db', path.join(home, 'cache.db'), ...args], home, fixtures), home);
   } finally { rmSync(home, { recursive: true, force: true }); }
 }
 
 describe('check exit codes with offline registry fixtures', () => {
+  it('keeps a saved suspicious result with partial coverage blocked in both output formats', () => {
+    withRegistry((run, home) => {
+      const initial = run(['check', 'safe-with-findings', '--json']);
+      assert.equal(initial.status, 0);
+      const result = JSON.parse(initial.stdout) as CheckResult;
+      assert.ok(result.security.staticScan);
+      const partial = { ...result.security.staticScan, contentScan: { status: 'partial' as const, archiveBytes: 200,
+        unpackedBytes: 500, filesScanned: 2, filesSkipped: 1, integrityVerified: true, truncated: true } };
+      saveLastBatch([{ name: result.packageName, ok: true,
+        result: { ...result, security: { ...result.security, staticScan: partial } } }], path.join(home, '.npm-safe', 'last-batch.json'));
+      for (const options of [[], ['--json']]) {
+        const detail = run(['check', 'detail', '1', ...options]);
+        assert.equal(detail.status, 1, detail.stderr);
+        if (options.length) assert.equal(JSON.parse(detail.stdout).security.overallLevel, 'suspicious');
+      }
+    });
+  });
   for (const locale of ['en', 'zh']) {
     it(`explains a suspicious result with HIGH findings in ${locale} without changing the score or exit codes`, () => {
       withRegistry((run) => {

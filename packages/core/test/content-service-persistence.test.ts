@@ -34,6 +34,29 @@ describe('direct install hook enabling an embedded user service', () => {
     assert.equal(finding.lineNumber, source.split('\n').length);
   });
 
+  it('resolves the activation method in a list of builtin imports', () => {
+    for (const binding of ['spawn, execSync: invoke', 'execSync: invoke, spawn: start,', 'execSync, spawn']) {
+      const code = source.replace('execSync: invoke', binding)
+        .replace("invoke('systemctl", binding.includes('invoke') ? "invoke('systemctl" : "execSync('systemctl");
+      const finding = detect(code);
+      assert.equal(finding?.severity, 'high', binding);
+      assert.equal(finding.lineNumber, code.split('\n').length);
+    }
+  });
+
+  it('requires the actual builtin export at the activation site', () => {
+    const multi = imports.replace('execSync: invoke', 'spawn, execSync: invoke');
+    for (const preamble of [
+      multi.replace('execSync: invoke', 'spawnSync: invoke'),
+      multi.replace('execSync: invoke', '[key]: invoke'),
+      multi.replace('execSync: invoke', 'execSync: invoke = mock'),
+      multi.replace('node:child_process', 'fixture-process'),
+      multi.replace("require('node:child_process');", "require('node:child_process') || fixture;"),
+    ]) assert.equal(detect(preamble + '\n' + actions), undefined);
+    assert.equal(detect(multi + '\ntry { const invoke = () => {};\n' + actions + '\n} catch {}'), undefined);
+    assert.equal(detect(multi + '\nfs.writeFileSync = () => {};\n' + actions), undefined);
+  });
+
   it('requires the archived install hook to point to the matching entry', () => {
     assert.equal(detect(source, { postinstall: 'node other.cjs' }), undefined);
     assert.equal(detect(source, { test: 'node ./setup.cjs' }), undefined);

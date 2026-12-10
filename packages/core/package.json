@@ -35,6 +35,9 @@
   },
   "files": [
     "dist",
+    "scripts/build-malware-index.py",
+    "scripts/build-source-references.mjs",
+    "scripts/build-sdk-subscription-references.mjs",
     "skill"
   ],
   "exports": {
@@ -51,6 +54,7 @@
     "@clack/prompts": "^1.7.0",
     "better-sqlite3": "^12.11.1",
     "commander": "^14.0.3",
+    "npm-package-arg": "12.0.2",
     "semver": "^7.8.5",
     "type-fest": "^4.0.0",
     "undici": "^6.29.1"

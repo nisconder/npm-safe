@@ -24,7 +24,11 @@ function helperVisible(syntax: DownloadSyntax, name: string, index: number): boo
  */
 export function scanDownloadExecution(content: string, filePath: string, suppliedTokens?: readonly SourceToken[]): ScanFinding[] {
   if (!hasDownloadExecutionCandidate(content)) return [];
-  const syntax = downloadSyntax(content, suppliedTokens ?? tokenizeSource(content));
+  const tokens = suppliedTokens ?? tokenizeSource(content);
+  // Every accepted launch requires the detached property, including helper-mediated launches.
+  // The lexer has already folded supported escaped or concatenated property names.
+  if (!tokens.some(token => token.value === 'detached')) return [];
+  const syntax = downloadSyntax(content, tokens);
   const summaries = downloadHelpers(syntax);
   if (![...summaries.values()].some(summary => summary.kind === 'download')) return [];
   const globalValues = new Map<string, PathValue>();

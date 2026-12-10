@@ -4,8 +4,8 @@
  * This module provides {@link NpmRegistryClient}, a thin wrapper around the
  * global `fetch` (available in Node 18+) that adds:
  *
- * - **Timeout**: each request is aborted after 10 seconds via an
- *   `AbortController`.
+ * - **Timeout**: metadata requests have a 10-second deadline. Tarballs have
+ *   separate response, idle-read and transfer deadlines.
  * - **Retry with exponential backoff**: failed requests (network errors or
  *   non-2xx responses) are retried up to 3 times with delays of 1s, 2s, and
  *   4s between attempts.
@@ -44,11 +44,11 @@ const DEFAULT_BASE_URL = 'https://registry.npmjs.org';
  */
 const DEFAULT_USER_AGENT = '@npm-safe/core (https://npmjs.org)';
 
-/**
- * Per-request timeout in milliseconds. Each fetch attempt is aborted if it
- * does not complete within this window.
- */
+/** Deadline for metadata requests and idle time before or during a tarball transfer. */
 const REQUEST_TIMEOUT_MS = 10_000;
+
+/** Upper time bound for receiving a tarball body while progress continues. */
+const TARBALL_BODY_TIMEOUT_MS = 60_000;
 
 /** Default compressed tarball limit for a deep package-content scan. */
 export const DEFAULT_MAX_TARBALL_BYTES = 20 * 1024 * 1024;
@@ -155,7 +155,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 class RegistryPolicyError extends NpmRegistryError {}
 
 /** Read a response body without ever buffering more than `maxBytes`. */
-async function readLimitedBody(response: Response, maxBytes: number): Promise<Buffer> {
+async function readLimitedBody(response: Response, maxBytes: number, onProgress?: () => void): Promise<Buffer> {
   const rawLength = response.headers.get('content-length');
   if (rawLength) {
     const declared = Number(rawLength);
@@ -191,12 +191,13 @@ async function readLimitedBody(response: Response, maxBytes: number): Promise<Bu
           `Tarball exceeds the ${maxBytes}-byte download limit.`,
         );
       }
+      if (value.byteLength > 0) onProgress?.();
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
-  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
+  return Buffer.concat(chunks, total);
 }
 
 /**
@@ -389,11 +390,12 @@ export class NpmRegistryClient {
 
     return this.request<Buffer>(
       target.href,
-      (response) => readLimitedBody(response, maxBytes),
+      (response, onProgress) => readLimitedBody(response, maxBytes, onProgress),
       'application/octet-stream',
       'identity',
       'error',
       signal,
+      TARBALL_BODY_TIMEOUT_MS,
     );
   }
 
@@ -417,12 +419,13 @@ export class NpmRegistryClient {
    */
   private async request<T>(
     url: string,
-    parse: (response: Response) => Promise<T> = async (response) =>
+    parse: (response: Response, onProgress?: () => void) => Promise<T> = async (response) =>
       (await response.json()) as T,
     accept = 'application/json',
     acceptEncoding = 'gzip, deflate',
     redirect: RequestRedirect = 'follow',
     signal?: AbortSignal,
+    bodyTimeoutMs?: number,
   ): Promise<T> {
     let lastError: unknown = null;
 
@@ -436,10 +439,13 @@ export class NpmRegistryClient {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(
-        () => controller.abort(),
-        REQUEST_TIMEOUT_MS,
-      );
+      let timeout = REQUEST_TIMEOUT_MS;
+      let bodyTimer: ReturnType<typeof setTimeout> | undefined;
+      let idleTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      const refreshIdleTimer = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      };
 
       try {
         const dispatcher = this.getDispatcher(url);
@@ -476,7 +482,13 @@ export class NpmRegistryClient {
           continue;
         }
 
-        return await parse(response);
+        if (bodyTimeoutMs === undefined) return await parse(response);
+        refreshIdleTimer();
+        bodyTimer = setTimeout(() => {
+          timeout = bodyTimeoutMs;
+          controller.abort();
+        }, bodyTimeoutMs);
+        return await parse(response, refreshIdleTimer);
       } catch (error) {
         if (signal?.aborted) {
           throw new DOMException('The operation was aborted.', 'AbortError');
@@ -486,7 +498,7 @@ export class NpmRegistryClient {
         // NpmRegistryError so callers see a consistent error type.
         if (error instanceof Error && error.name === 'AbortError') {
           lastError = new NpmRegistryError(
-            `Registry request to ${url} timed out after ${REQUEST_TIMEOUT_MS}ms.`,
+            `Registry request to ${url} timed out after ${timeout}ms.`,
           );
         } else {
           lastError = error;
@@ -494,7 +506,8 @@ export class NpmRegistryClient {
         // Network/parse errors are retryable: continue to the next attempt.
         continue;
       } finally {
-        clearTimeout(timeoutId);
+        clearTimeout(idleTimer);
+        clearTimeout(bodyTimer);
       }
     }
 

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
-import { analyzePackageTarball } from '../src/scanner/package-content.js';
+import { analyzePackageTarball, scanPackageTarball } from '../src/scanner/package-content.js';
 import { Severity } from '../src/scanner/types.js';
 import { StaticAnalyzer } from '../src/scanner/static-rules.js';
 import { makeTarball } from './helpers/package-tarball.js';
@@ -61,6 +61,20 @@ describe('package-content deep scanner', () => {
     const result = analyzePackageTarball(archive);
 
     assert.ok(result.findings.some((entry) => entry.ruleId === 'content-network-exec'));
+  });
+
+  it('does not infer a remote shell from a mock socket and an unrelated process', () => {
+    const source = [
+      'const net = { Socket: class { connect() {} pipe() {} } };',
+      'const { spawn } = require("node:child_process");',
+      'const local = new net.Socket();',
+      'local.connect(0, "localhost");',
+      'const helper = spawn("npm-safe-inert-fixture");',
+      'local.pipe(helper.stdin);',
+      'helper.stdout.pipe(process.stdout);',
+    ].join('\n');
+    const result = analyzePackageTarball(makeTarball([{ path: 'package/index.js', content: source }]));
+    assert.ok(!result.findings.some(({ ruleId }) => ruleId === 'content-socket-shell'));
   });
 
   it('refuses an archive whose bytes do not match published integrity', () => {
@@ -130,6 +144,41 @@ describe('package-content deep scanner', () => {
     assert.strictEqual(result.summary.status, 'partial');
     assert.strictEqual(result.summary.truncated, true);
     assert.ok(result.findings.some((entry) => entry.ruleId === 'content-scan-incomplete'));
+  });
+
+  it('streams across a large opaque member and keeps the following source', async () => {
+    const archive = makeTarball([
+      { path: 'package/data.txt', content: Buffer.alloc(180_000, 1) },
+      { path: 'package/index.js', content: 'export const answer = 42;' },
+    ]);
+    const options = { integrity: integrity(archive), maxFileBytes: 128 };
+    const result = await scanPackageTarball(archive, options);
+    assert.deepEqual(result, analyzePackageTarball(archive, options));
+    assert.equal(result.summary.status, 'complete');
+    assert.equal(result.summary.integrityVerified, true);
+    assert.equal(result.summary.filesScanned, 1);
+    assert.equal(result.summary.filesSkipped, 1);
+  });
+
+  it('stops at the unpacked limit and retains source already scanned', async () => {
+    const archive = makeTarball([
+      { path: 'package/index.js', content: 'export const answer = 42;' },
+      { path: 'package/data.txt', content: Buffer.alloc(180_000, 1) },
+      { path: 'package/late.js', content: 'export const value = 1;' },
+    ]);
+    const result = await scanPackageTarball(archive, { maxUnpackedBytes: 70_000, maxFileBytes: 128 });
+    assert.equal(result.summary.status, 'partial');
+    assert.equal(result.summary.filesScanned, 1);
+    assert.deepEqual(result.filePaths, ['package/index.js']);
+    assert.deepEqual(result.findings.map(finding => finding.ruleId), ['content-scan-incomplete']);
+  });
+
+  it('rejects a streamed member whose body or padding ends early', async () => {
+    const archive = makeTarball([{ path: 'package/index.js', content: Buffer.alloc(75_000, 32) }]);
+    const truncated = gzipSync(gunzipSync(archive).subarray(0, 512 + 75_000));
+    const result = await scanPackageTarball(truncated);
+    assert.equal(result.summary.status, 'failed');
+    assert.deepEqual(result.findings.map(finding => finding.ruleId), ['content-archive-invalid']);
   });
 
   it('inspects executable evidence beyond the previous one-MiB file boundary', () => {

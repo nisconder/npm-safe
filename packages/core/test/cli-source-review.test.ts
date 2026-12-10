@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import Database from 'better-sqlite3';
 import type { CheckResult } from '../src/index.js';
 import { makeTarball } from './helpers/package-tarball.js';
 
@@ -15,7 +16,7 @@ const name = 'source-review-cli-fixture';
 type Run = (args: string[], verdict?: string) => {stdout: string; stderr: string; status: number | null};
 
 /** Real CLI/provider flow with HTTP replaced; fixture package code is never run. */
-function withCli(test: (run: Run, configure: (enabled: boolean) => void) => void): void {
+function withCli(test: (run: Run, configure: (enabled: boolean) => void, home: string) => void): void {
   const home = mkdtempSync(path.join(os.tmpdir(), 'npm-safe-source-cli-'));
   const config = path.join(home, '.npm-safe', 'llm.json');
   try {
@@ -62,15 +63,63 @@ function withCli(test: (run: Run, configure: (enabled: boolean) => void) => void
         cwd: packageDirectory, encoding: 'utf8', timeout: 30_000,
         env: {...process.env, HOME: home, USERPROFILE: home,
           OPENAI_API_KEY: '', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '', GOOGLE_API_KEY: '',
+          NPM_SAFE_MALWARE_INDEX: path.join(home, '.npm-safe', 'malware-index.sqlite'),
           NPM_SAFE_SOURCE_FIXTURE: fixture, NPM_SAFE_SOURCE_VERDICT: verdict},
       });
       if (result.error) throw result.error;
       return {stdout: result.stdout, stderr: result.stderr, status: result.status};
-    }, configure);
+    }, configure, home);
   } finally { rmSync(home, {recursive: true, force: true}); }
 }
 
 describe('source-review CLI configuration and results', () => {
+  it('applies local-first exact-version advisories to check, refresh and CI', () => {
+    withCli((run, configure, home) => {
+      const index = new Database(path.join(home, '.npm-safe', 'malware-index.sqlite'));
+      try {
+        index.exec('PRAGMA application_id=0x4E534D49; PRAGMA user_version=1; CREATE TABLE metadata(key,value);' +
+          'CREATE TABLE versions(name,version,id); CREATE TABLE ranges(name,id,events);');
+        index.prepare('INSERT INTO metadata VALUES(?,?)').run('sha256', 'a'.repeat(64));
+        index.prepare('INSERT INTO versions VALUES(?,?,?)').run(name, '1.0.0', 'MAL-2026-123');
+      } finally { index.close(); }
+      configure(true);
+      assert.equal(run(['llm', 'enable-source']).status, 0);
+      const check = run(['check', name, '--local-first']);
+      assert.equal(check.status, 1, check.stderr);
+      assert.match(check.stdout, /MAL-2026-123/);
+      const refresh = run(['check', name, '--refresh', '--local-first', '--json']);
+      assert.equal(refresh.status, 2, refresh.stderr);
+      const refreshed = JSON.parse(refresh.stdout)[0].result as CheckResult;
+      assert.equal(refreshed.security.overallLevel, 'dangerous');
+      assert.equal(refreshed.security.sourceReview, undefined);
+      assert.equal(refreshed.security.llmScan, undefined);
+      writeFileSync(path.join(home, 'package.json'), JSON.stringify({ name: 'consumer', dependencies: { [name]: '1.0.0' } }));
+      const ci = run(['ci', '--dir', home, '--local-first', '--json']);
+      assert.notEqual(ci.status, 0, ci.stderr);
+      const report = JSON.parse(ci.stdout);
+      assert.equal(report.failed, true);
+      assert.equal(report.deep, true);
+      assert.equal(report.packages[0].findingCount, 1);
+      assert.equal(report.packages[0].level, 'dangerous');
+      assert.deepEqual(report.packages[0].malwareAdvisories.advisories, ['MAL-2026-123']);
+
+      const supplemental = new Database(path.join(home, '.npm-safe', 'malware-index.sqlite'));
+      try {
+        supplemental.exec("PRAGMA user_version=2; DELETE FROM versions; CREATE TABLE datadog(name,version);");
+        supplemental.prepare('INSERT INTO metadata VALUES(?,?)').run('datadog_sha256', 'b'.repeat(64));
+        supplemental.prepare('INSERT INTO datadog VALUES(?,?)').run(name, '1.0.0');
+      } finally { supplemental.close(); }
+      const datadog = run(['check', name, '--local-first']);
+      assert.equal(datadog.status, 1, datadog.stderr);
+      assert.match(datadog.stdout, /Datadog \(exact version\)/);
+      const supplementalCi = run(['ci', '--dir', home, '--local-first', '--json']);
+      assert.notEqual(supplementalCi.status, 0, supplementalCi.stderr);
+      const [row] = JSON.parse(supplementalCi.stdout).packages;
+      assert.equal(row.findingCount, 1);
+      assert.equal(row.level, 'dangerous');
+      assert.equal(row.malwareAdvisories.datadog.sourceSha256, 'b'.repeat(64));
+    });
+  });
   it('persists the independent default-off toggle and reports it without enabling the provider', () => {
     withCli(run => {
       const initial = JSON.parse(run(['llm', 'status', '--json']).stdout);

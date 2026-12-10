@@ -18,11 +18,15 @@ import {
 import { RuleConfigManager } from './rule-config.js';
 import { createHash } from 'node:crypto';
 import { classifySecurity } from './security-policy.js';
+import { SOURCE_REFERENCE_REVISION } from './content-source-reference.js';
+import { SDK_REFERENCE_REVISION } from './content-sdk-subscription.js';
+import { REPORTED_SESSION_REVISION } from './content-reported-session.js';
 import { findEncodedShell } from './readme-shell-signals.js';
 import { findExecutableLinks } from './readme-url-signals.js';
+import { isUnverifiedDependencySource, MUTABLE_GIT_DEPENDENCY, REMOTE_ARCHIVE_DEPENDENCY, runtimeDependencySources } from '../dependency-sources.js';
 
 // Bump whenever scanner/content semantics change, including policy and limits.
-export const SCANNER_CACHE_VERSION = '9';
+export const SCANNER_CACHE_VERSION = '23';
 
 /** Severity weights subtracted from the base score (100) per finding. */
 const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = {
@@ -423,9 +427,8 @@ const typosquattingRule: ScanRule = {
     const findings: ScanFinding[] = [];
     const rawName = readStringField(packageJson, 'name');
     if (!rawName) return findings;
-    const unscoped = rawName.startsWith('@')
-      ? rawName.split('/').pop() ?? rawName
-      : rawName;
+    const scopedName = /^@[^/\s]+\/([^/\s]+)$/.exec(rawName);
+    const unscoped = scopedName?.[1] ?? rawName;
     const name = unscoped.toLowerCase();
     if (name.length < 3 || POPULAR_PACKAGES.includes(name)) return findings;
     for (const popular of POPULAR_PACKAGES) {
@@ -433,11 +436,16 @@ const typosquattingRule: ScanRule = {
       if (Math.abs(name.length - popular.length) > maxDistance) continue;
       const distance = levenshtein(name, popular);
       if (distance <= maxDistance || (distance === 2 && isAdjacentSwap(name, popular))) {
+        // The reference list contains unscoped names. A single edit to a short
+        // leaf across namespaces is common enough to retain as a weaker signal.
+        const shortScopedMatch = !!scopedName && maxDistance === 1 && distance === 1;
         findings.push({
           ruleId: 'typosquatting',
           ruleName: 'Typosquatting candidate',
-          severity: Severity.High,
-          message: `Package name "${rawName}" is within edit distance ${distance} of popular package "${popular}".`,
+          severity: shortScopedMatch ? Severity.Medium : Severity.High,
+          message: scopedName
+            ? `The local name "${unscoped}" in "${rawName}" is within edit distance ${distance} of the unscoped package "${popular}".`
+            : `Package name "${rawName}" is within edit distance ${distance} of popular package "${popular}".`,
           recommendation: `Verify this is the intended package and not a typosquat of "${popular}".`,
           category: FindingCategory.Typosquatting,
         });
@@ -698,6 +706,51 @@ const registryMismatchRule: ScanRule = {
   },
 };
 
+function displayDependencyNames(deps: readonly { name: string }[]): string {
+  const names = deps.slice(0, 5).map(({ name }) => /^[\w@./~-]{1,214}$/.test(name) ? name : '(invalid name)');
+  return names.join(', ') + (deps.length > names.length ? ', …' : '');
+}
+
+const mutableGitDependencyRule: ScanRule = {
+  id: MUTABLE_GIT_DEPENDENCY,
+  name: 'Unverified Git dependency source',
+  description: 'A direct runtime dependency uses a Git source without a full commit ID.',
+  severity: Severity.Low,
+  category: FindingCategory.SuspiciousDep,
+  enabled: true,
+  match(_readme, manifest) {
+    const deps = runtimeDependencySources(manifest).filter(dep => dep.git === 'unresolved');
+    if (!deps.length) return [];
+    return [{
+      ruleId: this.id, ruleName: this.name, severity: this.severity, category: this.category,
+      filePath: 'package.json',
+      message: 'The package declares ' + deps.length + ' Git dependency source(s) without a full commit ID: ' +
+        displayDependencyNames(deps) + '. The root archive does not verify the resolved Git revision.',
+      recommendation: 'Inspect the dependency revision used by the installer and pin the verified full commit ID.',
+    }];
+  },
+};
+
+const remoteArchiveDependencyRule: ScanRule = {
+  id: REMOTE_ARCHIVE_DEPENDENCY,
+  name: 'Unverified remote dependency archive',
+  description: 'A direct runtime dependency refers to a separate HTTP(S) archive.',
+  severity: Severity.Low,
+  category: FindingCategory.SuspiciousDep,
+  enabled: true,
+  match(_readme, manifest) {
+    const deps = runtimeDependencySources(manifest).filter(dep => dep.remoteArchive);
+    if (!deps.length) return [];
+    return [{
+      ruleId: this.id, ruleName: this.name, severity: this.severity, category: this.category,
+      filePath: 'package.json',
+      message: 'The package declares ' + deps.length + ' remote dependency archive(s): ' + displayDependencyNames(deps) +
+        '. This scan has no independent integrity or content result for those archives.',
+      recommendation: 'Verify the resolved dependency archive and its contents for this installation.',
+    }];
+  },
+};
+
 /** All built-in static analysis rules, in registration order. */
 export const BUILTIN_RULES: readonly ScanRule[] = [
   installScriptRule,
@@ -710,6 +763,8 @@ export const BUILTIN_RULES: readonly ScanRule[] = [
   suspiciousBuildMetadataRule,
   homographAttackRule,
   registryMismatchRule,
+  mutableGitDependencyRule,
+  remoteArchiveDependencyRule,
 ];
 
 /** Ids of the built-in rules, used to label rule provenance. */
@@ -792,6 +847,9 @@ export class StaticAnalyzer {
   getFingerprint(): string {
     return createHash('sha256').update(JSON.stringify({
       version: SCANNER_CACHE_VERSION,
+      sourceReferenceRevision: SOURCE_REFERENCE_REVISION,
+      sdkReferenceRevision: SDK_REFERENCE_REVISION,
+      reportedSessionRevision: REPORTED_SESSION_REVISION,
       revision: this.revision,
       rules: [...this.rules.values()].map((rule) => ({ ...rule, match: rule.match.toString() })),
       config: this.config?.getConfiguredRuleIds().sort().map((id) => [id, this.config!.getRule(id)]),
@@ -828,8 +886,8 @@ export class StaticAnalyzer {
    * Scoring starts at 100 and subtracts a per-finding weight based on severity:
    * critical=-25, high=-15, medium=-8, low=-3. The score is clamped to [0, 100].
    *
-   * Critical findings or scores below 50 are Dangerous. Incomplete scans
-   * without established danger are Unknown; lower scores never reduce risk.
+   * Critical findings or scores below 50 are Dangerous. A verified reference in a fully
+   * inspected file can establish Suspicious risk even when other files remain uninspected.
    *
    * @param readme - README content as a string (may be empty).
    * @param packageJson - Parsed package.json, if available.
@@ -868,11 +926,13 @@ export class StaticAnalyzer {
 
     let score = MAX_SCORE;
     for (const f of findings) {
+      // At its default severity this finding represents incomplete dependency provenance.
+      if (isUnverifiedDependencySource(f.ruleId) && f.severity === Severity.Low) continue;
       score -= SEVERITY_WEIGHT[f.severity];
     }
     score = Math.max(MIN_SCORE, Math.min(MAX_SCORE, score));
 
-    const overallLevel = classifySecurity(score, findings, !contentScan || contentScan.status === 'complete');
+    const overallLevel = classifySecurity(score, findings, contentScan);
 
     const packageName =
       readStringField(packageJson, 'name') ?? '<unknown>';

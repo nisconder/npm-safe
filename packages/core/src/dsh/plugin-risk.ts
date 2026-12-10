@@ -7,6 +7,7 @@
  */
 
 import type { AbbreviatedVersion } from '../registry/types.js';
+import { runtimeDependencySources } from '../dependency-sources.js';
 import { Severity, type ScanFinding, type StaticScanReport } from '../scanner/types.js';
 
 export type InstallRiskLevel = 'low' | 'medium' | 'high';
@@ -345,9 +346,13 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
     }
   }
 
-  const unsafeDependencies = Object.entries(dependencies)
-    .filter(([, spec]) => UNSAFE_SPEC.test(spec))
-    .map(([name, spec]) => `${name}@${spec}`);
+  const unsafeDependencies = runtimeDependencySources(manifest)
+    .filter(({ git, remoteArchive, spec }) => git || remoteArchive || UNSAFE_SPEC.test(spec))
+    .map(({ name, spec, git, remoteArchive }) => {
+      if (git) return name + (git === 'commit' ? '（Git 提交）' : '（未固定 Git 提交）');
+      if (remoteArchive || /^https?:/i.test(spec)) return name + '（远程归档）';
+      return name + '@' + spec;
+    });
   if (unsafeDependencies.length > 0) {
     checks.push({ id: 'dependency-specs', label: '依赖来源', status: 'warning', detail: unsafeDependencies.join(', ') });
     findings.push({

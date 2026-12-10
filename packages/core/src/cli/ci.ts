@@ -4,7 +4,7 @@ import { SECURITY_LEVEL_RANK, shouldFailCi } from "../scanner/security-policy.js
 import { TokenBucket } from "../scheduler/rate-limiter.js";
 
 import { SecurityLevel, Severity } from "../scanner/types.js";
-import { createEngine } from "./shared.js";
+import { createEngine, formatMalwareAdvisories, malwareAdvisoryCount } from "./shared.js";
 import { t } from "./i18n.js";
 
 /**
@@ -28,6 +28,7 @@ interface PackageResult {
   readonly findingCount: number;
   readonly deepScanStatus?: "complete" | "partial" | "failed";
   readonly sourceReview?: import('../llm/source-review.js').SourceReviewReport;
+  readonly malwareAdvisories?: import('../scanner/malware-index.js').MalwareAdvisoryResult;
   readonly error?: string;
 }
 
@@ -51,9 +52,11 @@ export function registerCiCommand(program: Command): void {
     .option("--prod", "Scan production dependencies (including their transitive tree with --lockfile)")
     .option("--lockfile", "Scan every dependency in package-lock.json (including transitive)")
     .option("--deep", "Download and inspect each published package tarball")
+    .option("--local-first", "Use deep static inspection and local npm malware advisories first")
     .option("--fail-level <level>", `Fail when any dependency reaches this level (${LEVEL_ORDER.join(" / ")}, default: dangerous)`)
     .option("--rate-limit <n>", "Package checks per second (default: 20)")
-    .action(async (options: { dir?: string; json?: boolean; prod?: boolean; lockfile?: boolean; deep?: boolean; failLevel?: string; rateLimit?: string }) => {
+    .action(async (options: { dir?: string; json?: boolean; prod?: boolean; lockfile?: boolean; deep?: boolean; localFirst?: boolean; failLevel?: string; rateLimit?: string }) => {
+      const deep = options.deep === true || options.localFirst === true;
       const opts = program.opts<{ db?: string; proxy?: string; json?: boolean }>();
       const dir = options.dir ?? process.cwd();
       const failLevel = (options.failLevel ?? SecurityLevel.Dangerous) as SecurityLevel;
@@ -84,7 +87,7 @@ export function registerCiCommand(program: Command): void {
           scannedAt: new Date().toISOString(),
           dependencyCount: 0,
           failLevel,
-          deep: options.deep ?? false,
+          deep,
           failed: false,
           summary: { safe: 0, suspicious: 0, dangerous: 0, unknown: 0, errors: 0, deepIncomplete: 0 },
           packages: [],
@@ -114,7 +117,7 @@ export function registerCiCommand(program: Command): void {
         for (const dep of deps) {
           try {
             await limiter.consume();
-            const result = await engine.checkPackage(dep.name, { version: dep.version, deep: options.deep });
+            const result = await engine.checkPackage(dep.name, { version: dep.version, deep, localFirst:options.localFirst });
             if (!result.exists) {
               results.push({
                 name: dep.name,
@@ -132,7 +135,7 @@ export function registerCiCommand(program: Command): void {
               throw new Error(`Version mismatch: requested ${dep.name}@${dep.version}, scanned ${result.latestVersion}.`);
             }
             const level = result.security.overallLevel;
-            criticalDetected ||= [
+            criticalDetected ||= result.security.malwareAdvisories?.status === 'matched' || [
               ...(result.security.staticScan?.findings ?? []),
               ...(result.security.llmScan?.enabled ? result.security.llmScan.findings ?? [] : []),
               ...(result.security.sourceReview?.verdict === 'malicious' ? result.security.sourceReview.findings : []),
@@ -144,12 +147,14 @@ export function registerCiCommand(program: Command): void {
               version: result.latestVersion,
               level,
               score: result.security.overallScore,
-              findingCount: (result.security.staticScan?.findings.length ?? 0) + (result.security.sourceReview?.findings.length ?? 0),
+              findingCount: (result.security.staticScan?.findings.length ?? 0) + (result.security.sourceReview?.findings.length ?? 0) +
+                malwareAdvisoryCount(result.security.malwareAdvisories),
               deepScanStatus,
               ...(result.security.sourceReview ? { sourceReview: result.security.sourceReview } : {}),
+              ...(result.security.malwareAdvisories ? { malwareAdvisories: result.security.malwareAdvisories } : {}),
             });
             summary[level] = (summary[level] ?? 0) + 1;
-            if (options.deep && deepScanStatus !== "complete") summary.deepIncomplete++;
+            if (deep && deepScanStatus !== "complete") summary.deepIncomplete++;
             await engine.recordCheckHistory(result);
           } catch (err) {
             results.push({
@@ -201,7 +206,7 @@ export function registerCiCommand(program: Command): void {
         scannedAt: new Date().toISOString(),
         dependencyCount: deps.length,
         failLevel,
-        deep: options.deep ?? false,
+        deep,
         failed,
         summary,
         packages: results,
@@ -220,6 +225,7 @@ export function registerCiCommand(program: Command): void {
             console.log(
               `  [${r.level}] ${r.name}@${r.version} — ${r.score}/100 (${r.findingCount} ${t("ci.findings")})${r.deepScanStatus ? ` [${t("ci.deepStatus", { status: r.deepScanStatus })}]` : ""}`,
             );
+            if (r.malwareAdvisories) console.log('    ' + formatMalwareAdvisories(r.malwareAdvisories));
             if (r.sourceReview) console.log(`    ${t('check.label.sourceReview')}: ${r.sourceReview.status} / ${r.sourceReview.verdict}. ${t('check.sourceScoreNote')}`);
           }
         }
