@@ -11,6 +11,9 @@ import { gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
+import { findHtmlDynamicExecution } from './content-html-script.js';
+import { globalReferenceCheck } from './source-bindings.js';
+import { delimiterPairs } from './network-flow-expression.js';
 import { findNetworkExecution } from './content-network-signals.js';
 import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN } from './content-remote-shell.js';
 import { findSecretExfiltration, hasSecretFlowCandidate } from './content-secret-flow.js';
@@ -109,6 +112,21 @@ function fileExtension(filePath: string): string {
   const base = filePath.slice(filePath.lastIndexOf('/') + 1).toLowerCase();
   const dot = base.lastIndexOf('.');
   return dot >= 0 ? base.slice(dot) : '';
+}
+
+/** A comment, documentation string, or local variable is not a read of Node's environment. */
+function sensitiveJsRead(text: string, tokens: readonly SourceToken[]): {line:number; snippet:string} | undefined {
+  let global: ReturnType<typeof globalReferenceCheck> | undefined;
+  for (let i = 0; i < tokens.length; i++) {
+    const first = tokens[i], separator = tokens[i + 3], key = tokens[i + 4];
+    if (first.kind !== 'identifier' || first.value !== 'process' || tokens[i - 1]?.value === '.' ||
+        tokens[i + 1]?.value !== '.' || tokens[i + 2]?.value !== 'env' || !key) continue;
+    if (!(separator?.value === '.' && key.kind === 'identifier') &&
+        !(separator?.value === '[' && key.kind === 'string' && tokens[i + 5]?.value === ']')) continue;
+    if (!/^(?:NPM_TOKEN|NODE_AUTH_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|GITHUB_TOKEN|GH_TOKEN|SSH_AUTH_SOCK|HOME|USERPROFILE)$/i.test(key.value)) continue;
+    global ??= globalReferenceCheck(tokens, delimiterPairs(tokens), ['process']);
+    if (global(i, 'process')) return {line:text.slice(0,first.start).split(/\r?\n/).length, snippet:text.slice(first.start,key.end)};
+  }
 }
 
 function isTextCandidate(filePath: string, data: Buffer): boolean {
@@ -415,6 +433,7 @@ export function analyzePackageTarball(
       const processCandidate = content.includes('require') && (content.includes('+') || content.includes('\\'));
       const browserCandidate = content.includes('fetch') && content.includes('XMLHttpRequest') && content.includes('Response');
       const dynamicCandidate = hasDynamicExecutionCandidate(content);
+      const sensitiveCandidate = SENSITIVE_ENV_PATTERN.test(content) && NETWORK_PATTERN.test(content);
       const networkCandidate = content.includes('fetch') && (content.includes('require') || content.includes('import'));
       const remoteShellCandidate = hasRemoteShellCandidate(content);
       const secretCandidate = hasSecretFlowCandidate(content);
@@ -425,7 +444,7 @@ export function analyzePackageTarball(
       const serviceCandidate = javascript && hasServicePersistenceCandidate(content);
       let sourceTokens: readonly SourceToken[] | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || networkCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || serviceCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || sensitiveCandidate || networkCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || serviceCandidate)) {
         const lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
         if (!lexical.truncated && (installWorkerCandidate || serviceCandidate)) {
@@ -485,15 +504,17 @@ export function analyzePackageTarball(
         });
       }
 
-      const dynamic = javascript
-        ? (dynamicCandidate && sourceTokens ? findDynamicExecution(content, sourceTokens) : null)
-        : lineForMatch(content, DYNAMIC_EXEC_PATTERN);
-      if (dynamic && (javascript || ENCODED_PAYLOAD_PATTERN.test(content))) {
+      const html = extension === '.html';
+      const inline = html && dynamicCandidate ? findHtmlDynamicExecution(content, options.maxTokensPerFile) : undefined;
+      if (inline?.truncated) { truncated = true; partialReason ??= 'Inline script inspection reached its configured token budget.'; }
+      const dynamic = javascript ? (dynamicCandidate && sourceTokens ? findDynamicExecution(content, sourceTokens) : null)
+        : html ? inline?.match : lineForMatch(content, DYNAMIC_EXEC_PATTERN);
+      if (dynamic && (javascript || html || ENCODED_PAYLOAD_PATTERN.test(content))) {
         emit({
           ruleId: 'content-obfuscated-exec',
           ruleName: 'Obfuscated dynamic code execution',
           severity: Severity.High,
-          message: javascript
+          message: javascript || html
             ? `Published source contains encoded data or decoding operations in dynamic-execution arguments in ${entry.path}.`
             : `Published source combines encoded payloads with dynamic execution in ${entry.path}.`,
           filePath: entry.path,
@@ -533,8 +554,8 @@ export function analyzePackageTarball(
         });
       }
 
-      const sensitive = lineForMatch(content, SENSITIVE_ENV_PATTERN);
-      const knownEnvironment = sensitive && NETWORK_PATTERN.test(content) ? sensitive : undefined;
+      const knownEnvironment = !sensitiveCandidate ? undefined : javascript
+        ? sensitiveJsRead(content, sourceTokens ?? []) : lineForMatch(content, SENSITIVE_ENV_PATTERN);
       const transmitted = !knownEnvironment && environmentCandidate && sourceTokens
         ? findEnvironmentRequest(content, sourceTokens) : undefined;
       if (transmitted || knownEnvironment) {

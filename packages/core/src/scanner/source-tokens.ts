@@ -134,6 +134,8 @@ function canStartRegex(previous?: SourceToken, afterControlHead = false): boolea
 
 export interface SourceTokenization {
   readonly tokens: readonly SourceToken[];
+  /** Count before adjacent string literals were folded. */
+  readonly rawTokenCount: number;
   /** Source/token budget exhaustion, distinct from deliberately opaque syntax. */
   readonly truncated: boolean;
 }
@@ -144,14 +146,14 @@ export interface SourceTokenLimits {
   readonly maxTokens?: number;
 }
 
-function boundedLimit(value: number | undefined, maximum: number): number {
+export function boundedSourceLimit(value: number | undefined, maximum: number): number {
   return value === undefined || !Number.isFinite(value) ? maximum : Math.max(0, Math.min(maximum, Math.floor(value)));
 }
 
 /** Decode only quoted literals and their adjacent + chains; never evaluate code. */
 export function tokenizeSourceDetailed(content: string, limits: SourceTokenLimits = {}): SourceTokenization {
-  const text = content.slice(0, boundedLimit(limits.maxSourceChars, MAX_SOURCE_CHARS));
-  const maxTokens = boundedLimit(limits.maxTokens, MAX_SOURCE_TOKENS);
+  const text = content.slice(0, boundedSourceLimit(limits.maxSourceChars, MAX_SOURCE_CHARS));
+  const maxTokens = boundedSourceLimit(limits.maxTokens, MAX_SOURCE_TOKENS);
   const tokens: SourceToken[] = [];
   const controlHeads: boolean[] = [];
   let afterControlHead = false;
@@ -207,7 +209,7 @@ export function tokenizeSourceDetailed(content: string, limits: SourceTokenLimit
     } else tokens.push(token);
     rawTokenCount++;
   }
-  return { tokens, truncated: content.length > text.length || index < text.length };
+  return { tokens, rawTokenCount, truncated: content.length > text.length || index < text.length };
 }
 
 /** Convenience view; integration uses the detailed API to report budget limits. */

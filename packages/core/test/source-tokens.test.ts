@@ -69,7 +69,12 @@ describe('bounded source tokens', () => {
     assert.equal(tokenizeSourceDetailed('const x = 1;').truncated, false);
     const foldedBudget = tokenizeSourceDetailed("'a'+".repeat(33), { maxTokens: 32 });
     assert.equal(foldedBudget.truncated, true, 'Folding must not increase the raw token budget.');
+    assert.equal(foldedBudget.rawTokenCount, 32);
     assert.ok(foldedBudget.tokens.length < 32);
+    const folded = tokenizeSourceDetailed("'a'+'b'+'c'", { maxTokens: Number.NaN });
+    assert.equal(folded.truncated, false);
+    assert.equal(folded.tokens.length, 1);
+    assert.equal(folded.rawTokenCount, 5);
   });
 
   it('does not fold dynamic values or run string-producing expressions', () => {
