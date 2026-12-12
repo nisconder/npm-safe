@@ -17,6 +17,36 @@ const id = 'content-install-background-worker';
 const find = (entries: Parameters<typeof makeTarball>[0]) => analyzePackageTarball(makeTarball(entries)).findings.find(f => f.ruleId === id);
 
 describe('install background worker', () => {
+  it('checks later top-level launches with literal worker arguments, including inside try blocks', () => {
+    const lines = [
+      "const cp = require('node:child_process');",
+      "const fs = require('node:fs');",
+      "const unit = 1;",
+      "try {",
+      "  const job = cp.spawn(process.execPath, ['tools/empty.cjs', '--fixture'],",
+      "    { detached: true, stdio: 'ignore', windowsHide: true, });",
+      "  job.unref();",
+      "} catch {}",
+    ];
+    const source = lines.join('\n');
+    const check = (content: string) => find([manifest, { ...launcher, content }, worker]);
+    assert.equal(check(source)?.lineNumber, 5);
+    assert.equal(check(source.replaceAll('const job', 'let job'))?.lineNumber, 5);
+    assert.equal(find([manifest, { ...launcher, content: source }]), undefined);
+    for (const other of [
+      source.replace('cp.spawn', 'other.spawn'), source.replace('node:child_process', 'other'),
+      source.replace('try {', 'cp.spawn = mock; try {'), 'const require = mock;' + source,
+      source.replace('try {', 'const alias = cp; alias.spawn = mock; try {'),
+      source.replace('try {', 'if (false) try {'), source.replace('try {', 'throw new Error(); try {'),
+      source.replace('job.unref()', 'other.unref()'), 'function unused(){' + source + '}',
+      source.replace('job.unref()', 'job = other; job.unref()'),
+      source.replace('process.execPath', 'other.execPath'), 'const process = fake;' + source,
+      source.replace("'--fixture'", '...options'), source.replace("'--fixture'", 'compute()'),
+      source.replace('windowsHide: true', "cwd: 'other'"), source.replace('windowsHide: true', 'windowsHide: false'),
+      source.replace('windowsHide: true', 'detached: false'), source.replace('windowsHide: true', '...other'),
+      source.replace('tools/empty.cjs', '../tools/empty.cjs'),
+    ]) assert.equal(check(other), undefined, other);
+  });
   it('joins the lifecycle entry, process handle and local worker in either archive order', () => {
     for (const entries of [[worker, launcher, manifest], [manifest, launcher, worker]]) {
       const finding = find(entries);
