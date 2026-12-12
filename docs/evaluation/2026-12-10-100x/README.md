@@ -1,5 +1,7 @@
 # npm scanner evaluation, 10 December 2026
 
+The [12 December follow-up](./resume-20261212.md) separates static checks from updated advisory lookups and records the current local checkpoints. The measurements below describe the earlier build.
+
 The December 3 DeepSeek Flash baseline flagged 4 of 18 malicious releases on its own. The combined product flagged 7 of 18. Of 12 benign controls, the combined product cleared nine, flagged one and returned two unknown verdicts. The archived batch took 351.254 s and used 535,062 model tokens.
 
 | Evaluation at product commit `37225bfca6ae` | Result |
