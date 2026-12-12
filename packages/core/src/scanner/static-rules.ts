@@ -26,7 +26,7 @@ import { findExecutableLinks } from './readme-url-signals.js';
 import { isUnverifiedDependencySource, MUTABLE_GIT_DEPENDENCY, REMOTE_ARCHIVE_DEPENDENCY, runtimeDependencySources } from '../dependency-sources.js';
 
 // Bump whenever scanner/content semantics change, including policy and limits.
-export const SCANNER_CACHE_VERSION = '28';
+export const SCANNER_CACHE_VERSION = '29';
 
 /** Severity weights subtracted from the base score (100) per finding. */
 const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = {

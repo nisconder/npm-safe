@@ -17,6 +17,7 @@ import { globalReferenceCheck } from './source-bindings.js';
 import { delimiterPairs } from './network-flow-expression.js';
 import { findPluginHostResponses, hasPluginResponseCandidate, PLUGIN_HOST_RESPONSE_RULE } from './content-plugin-response.js';
 import { findStartupHostQuery, hasHostQueryCandidate, STARTUP_HOST_QUERY_RULE } from './content-host-query.js';
+import { findStartupHostDisclosure, hasStartupHostCandidate, STARTUP_HOST_DISCLOSURE_RULE } from './content-startup-host-disclosure.js';
 import { findNetworkExecution } from './content-network-signals.js';
 import { findStreamCommand, hasStreamCommandCandidate, STARTUP_STREAM_COMMAND_RULE } from './content-stream-command.js';
 import { findSocketShell, hasSocketShellCandidate, SOCKET_SHELL_RULE } from './content-socket-shell.js';
@@ -86,6 +87,7 @@ export const CONTENT_SCAN_RULES = [
   SSH_AUTHORIZATION_RULE,
   PLUGIN_HOST_RESPONSE_RULE,
   STARTUP_HOST_QUERY_RULE,
+  STARTUP_HOST_DISCLOSURE_RULE,
   STARTUP_STREAM_COMMAND_RULE,
   INSTALL_SENSITIVE_REQUEST_RULE,
   LOAD_SENSITIVE_REQUEST_RULE,
@@ -572,15 +574,20 @@ function* scanTar(
       const sshAuthorizationCandidate = javascript && hasSshAuthorizationCandidate(content);
       const pluginResponseCandidate = javascript && hasPluginResponseCandidate(content);
       const hostQueryCandidate = javascript && hasHostQueryCandidate(content);
+      const hostDisclosureCandidate = javascript && hasStartupHostCandidate(content);
       const streamCommandCandidate = javascript && hasStreamCommandCandidate(content);
       let sourceTokens: readonly SourceToken[] | undefined;
       let lexical: SourceTokenization | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || streamCommandCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
         lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
-        if (!lexical.truncated && (probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || streamCommandCandidate)) {
+        if (!lexical.truncated && (probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
           const path = archivePath(entry.path);
+          if (hostDisclosureCandidate) {
+            const finding = findStartupHostDisclosure(content, path, sourceTokens);
+            if (finding) installHooks.addStartupFinding(path, finding);
+          }
           if (streamCommandCandidate) {
             const finding = findStreamCommand(content, path, sourceTokens);
             if (finding) installHooks.addStartupFinding(path, finding);

@@ -91,7 +91,7 @@ export interface ScanFinding {
   readonly dependencyProbe?: { readonly manifestScope: 'package' | 'ancestor' };
   /** Categories observed in the data flow. The finding contains no runtime identifier values. */
   readonly hostDisclosure?: {
-    readonly channel: 'pre-session-response' | 'url-query';
+    readonly channel: 'pre-session-response' | 'url-query' | 'dns-name' | 'http-host' | 'http-path-header';
     readonly fields: readonly ('hostname' | 'os-account' | 'local-directory')[];
   };
 }
