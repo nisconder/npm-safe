@@ -1,0 +1,146 @@
+[
+  {
+    "task": "A9",
+    "owner": "builder",
+    "event": 90,
+    "source": "README.md",
+    "path": "docs/evaluation/2026-12-12-static/startup-fixtures.md",
+    "sha256": "1985fbdccde37b6dd3fbd1169de7d5db0f569475f95d5ccdf8dcfd2ffae42c95"
+  },
+  {
+    "task": "A9",
+    "owner": "builder",
+    "event": 90,
+    "source": "cases.jsonl",
+    "path": "packages/core/test/fixtures/startup-graph.jsonl",
+    "sha256": "6685b7f3385d3766641dcf04b976dc4aa250868b5102bb13b4f5682bc6e90faf"
+  },
+  {
+    "task": "A10",
+    "owner": "curator",
+    "event": 92,
+    "source": "controls.jsonl",
+    "path": "docs/evaluation/2026-12-12-static/controls/controls.jsonl",
+    "sha256": "837d0b0f3272d8ff4fb964a1f39504d7a363deba0c6a048fb48411320537efe2"
+  },
+  {
+    "task": "A10",
+    "owner": "curator",
+    "event": 92,
+    "source": "verify_controls.py",
+    "path": "docs/evaluation/2026-12-12-static/controls/verify_controls.py",
+    "sha256": "d884824964beb9265feea97abf07dd3140dad19d7578ab8d1e0ada265cebe791"
+  },
+  {
+    "task": "A11",
+    "owner": "validator",
+    "event": 91,
+    "source": "test_paired.py",
+    "path": "docs/evaluation/2026-12-12-static/paired/test_paired.py",
+    "sha256": "a813355f4abaf6d6d52ee85bb25334506bb7fb5d625ed098f23c8a47ce22cf6d"
+  },
+  {
+    "task": "A11R1",
+    "owner": "validator",
+    "event": 104,
+    "source": "paired.py",
+    "path": "docs/evaluation/2026-12-12-static/paired/paired.py",
+    "sha256": "b369f01ea71f49fb1aa1762731bfc21fa2f256c4d646031fbc1ba6426b1a967e"
+  },
+  {
+    "task": "A11R1",
+    "owner": "validator",
+    "event": 104,
+    "source": "test_paired_r1.py",
+    "path": "docs/evaluation/2026-12-12-static/paired/test_paired_r1.py",
+    "sha256": "9c1d8517fc7d5fd95536ea8ed2569a1bb4ff43528ccc254c9d6d3c404b7d1d7c"
+  },
+  {
+    "task": "A12",
+    "owner": "builder",
+    "event": 101,
+    "source": "README.md",
+    "path": "docs/evaluation/2026-12-12-static/startup-host-controls.md",
+    "sha256": "c4ff8e70ea7db5a054475c2ec7ad96d6d92297f461c4a6322688ca889a56d754"
+  },
+  {
+    "task": "A12",
+    "owner": "builder",
+    "event": 101,
+    "source": "cases.jsonl",
+    "path": "packages/core/test/fixtures/startup-host-controls.jsonl",
+    "sha256": "ecbb749d9bd9eefb206f3aeb9878f3e592201858669099b8529158b0f2699451"
+  },
+  {
+    "task": "A13",
+    "owner": "curator",
+    "event": 105,
+    "source": "audit.md",
+    "path": "docs/evaluation/2026-12-12-static/sources/audit.md",
+    "sha256": "3de6cd9f4e49abee37452824c5605bea77d0d16478e510494bbc4b16d27780c5"
+  },
+  {
+    "task": "A13",
+    "owner": "curator",
+    "event": 105,
+    "source": "metadata.json",
+    "path": "docs/evaluation/2026-12-12-static/sources/metadata.json",
+    "sha256": "10e25a3c3da1400d01811ed8620595d2dc0c5234b37307f3838e8ec9214200c9"
+  },
+  {
+    "task": "A14",
+    "owner": "validator",
+    "event": 100,
+    "source": "test_paired_exhaustive.py",
+    "path": "docs/evaluation/2026-12-12-static/paired/test_paired_exhaustive.py",
+    "sha256": "448adfdb78b5557f5ce2385bdd759bb11aa95a76fbeddccec58a36e0c3aa3816"
+  },
+  {
+    "task": "A15",
+    "owner": "builder",
+    "event": 113,
+    "source": "README.md",
+    "path": "docs/evaluation/2026-12-12-static/dynamic-input-controls.md",
+    "sha256": "a7fa939e2a632179ff0a07f58d93ef74c9bebaf1570b7ca76227db0f6a837bd8"
+  },
+  {
+    "task": "A15",
+    "owner": "builder",
+    "event": 113,
+    "source": "cases.jsonl",
+    "path": "packages/core/test/fixtures/dynamic-input-controls.jsonl",
+    "sha256": "924a82f01cd63c92e128022b46f7d24101c221473f5792dfdfe490813040b1eb"
+  },
+  {
+    "task": "A16",
+    "owner": "curator",
+    "event": 115,
+    "source": "semantics-audit.md",
+    "path": "docs/evaluation/2026-12-12-static/sources/semantics-audit.md",
+    "sha256": "c664d7a2e9ed9c7a00a8b39cab0b57e5d2fe3d211cc583fd32b8d5547b09320b"
+  },
+  {
+    "task": "A16",
+    "owner": "curator",
+    "event": 115,
+    "source": "sources.json",
+    "path": "docs/evaluation/2026-12-12-static/sources/sources.json",
+    "sha256": "8e119fc95900b270835f66ef3f1f69499b5aff8d56ee94528bba3cee167a6ecf"
+  },
+  {
+    "task": "A17",
+    "owner": "validator",
+    "event": 114,
+    "source": "binom_check.py",
+    "path": "docs/evaluation/2026-12-12-static/stats/binom_check.py",
+    "sha256": "a688ee1bf13171efff5c6d7327877204fb1a8e82a1d74ed9592b1cd8c7a30fae"
+  },
+  {
+    "task": "A17",
+    "owner": "validator",
+    "event": 114,
+    "source": "test_binom_check.py",
+    "path": "docs/evaluation/2026-12-12-static/stats/test_binom_check.py",
+    "sha256": "c44d2818ce9ceef5ada018b45a52beba3f8c6738b00f0531966c7843ef86288f"
+  }
+]

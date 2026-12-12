@@ -1,0 +1,863 @@
+{
+  "filesSha256": "2c6add7a846b3de692fa95ab5b7c8c055d5620c8a7d9ae95e1de2381e3509236",
+  "unchanged": 18,
+  "tests": [
+    {
+      "encoding": "gbk",
+      "file": "paired/test_paired.py",
+      "passed": 2
+    },
+    {
+      "encoding": "gbk",
+      "file": "paired/test_paired_r1.py",
+      "passed": 4
+    },
+    {
+      "encoding": "gbk",
+      "file": "paired/test_paired_exhaustive.py",
+      "passed": 3
+    },
+    {
+      "encoding": "gbk",
+      "file": "stats/test_binom_check.py",
+      "passed": 5
+    },
+    {
+      "encoding": "gbk",
+      "file": "controls/verify_controls.py",
+      "passed": 1
+    },
+    {
+      "encoding": "utf-8",
+      "file": "paired/test_paired.py",
+      "passed": 2
+    },
+    {
+      "encoding": "utf-8",
+      "file": "paired/test_paired_r1.py",
+      "passed": 4
+    },
+    {
+      "encoding": "utf-8",
+      "file": "paired/test_paired_exhaustive.py",
+      "passed": 3
+    },
+    {
+      "encoding": "utf-8",
+      "file": "stats/test_binom_check.py",
+      "passed": 5
+    },
+    {
+      "encoding": "utf-8",
+      "file": "controls/verify_controls.py",
+      "passed": 1
+    }
+  ],
+  "metadataChecks": [
+    {
+      "id": "controls-001",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "04b9a374d0710d1771d08cb1fbed62e834621a689f116c87f7f514cdd0bb21c1"
+    },
+    {
+      "id": "controls-002",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "7a3c7c4beee7e5ead8d89678fe8a13b6550590566cc50211a2022c454a7a92e5"
+    },
+    {
+      "id": "controls-003",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "9d5581dd08c6fd3193e302cb3f76ca4ee8d4782c37f6192fc5a5cc2b0490a902"
+    },
+    {
+      "id": "controls-004",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "7ceecfee240cfe7210e70cfdce400ee6189fcfb0e026bf1a9cf414953573cd8e"
+    },
+    {
+      "id": "controls-005",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "06455a1b0fb6a9f417fb58f389bfefa9cee055eefdd21db8e995af019894974e"
+    },
+    {
+      "id": "controls-006",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "bd8f61ca2b22fc8abf7c2d4e90dcd0cda7e74840a551086786eab250a2dfafa9"
+    },
+    {
+      "id": "controls-007",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "1eb6c1ada5a43edf2e2fffce66cdaf3043e0000a52640a46bea297a8221d1834"
+    },
+    {
+      "id": "controls-008",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "3144efa07aaf112c3a1a52b5d0fe23b5adde6119795f262d447beae57bc31435"
+    },
+    {
+      "id": "controls-009",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "d9b0c2fb585a7d0057ea758444d9b219fad5bf24a8326031b1cca0c6ef509d97"
+    },
+    {
+      "id": "controls-010",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "7b3fe1a86384d6334c7608d06f18940f7f97a772216b9bd598d4e68980c9099a"
+    },
+    {
+      "id": "controls-011",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "34574aa869fe114a170f7a3756898d27d56ecf80af4972987641c62f1eed0c68"
+    },
+    {
+      "id": "controls-012",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "073b1280c902dc9ba692f84b24c8805004faf9513ee954d7eb776b05c5a48815"
+    },
+    {
+      "id": "controls-013",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "07a967d45cc05ca999b811a29a884fe9a0f520d0edfc27782bf90a61e4a3ffcd"
+    },
+    {
+      "id": "controls-014",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "38a404e2dc982c38442ca659209212b5c25168ca6ccb0702a8a5a5838f81fe0b"
+    },
+    {
+      "id": "controls-015",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "11ccb7f67f68f3042e91075cb477b253170005c82163829b21ce1904607a8a65"
+    },
+    {
+      "id": "controls-016",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "c4b1c8fb2b74487d9c0070659fb97f6dcc4ad7a21fc752448af8a257c95d4758"
+    },
+    {
+      "id": "controls-017",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "6d1fdee16307b1bb36d58ee63066e387c2fe3ef841b3170e3b0eb48f07c4acae"
+    },
+    {
+      "id": "controls-018",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "e048644f5f58d3f862e3d9dc5cd7d5dda74c542c18b9f232bbd35de7be448599"
+    },
+    {
+      "id": "controls-019",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "b197e3a6621ff384c87132580f8ee37dd5ef26028e863f3d8a3689f4174798dd"
+    },
+    {
+      "id": "controls-020",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "fed7501af0f3a3cfcb4a72c425a05ebc32aca6d30a4b5a81878b112cffbc6b75"
+    },
+    {
+      "id": "controls-021",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "aea2a560a65ff631a1896947562f3cfe209a5cff9836fc6fae9e1c9347302c00"
+    },
+    {
+      "id": "controls-022",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "dc6cbbab5c21fbc1c8a3db2dafca4f7f73a1665c6de0d99438eec5684236fc9f"
+    },
+    {
+      "id": "controls-023",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "3e883853c703ee6dcb83b72ec4aa628290b86fc2c880cfc42856686769968381"
+    },
+    {
+      "id": "controls-024",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "233bd0c07134a5d797b9f4682e16390018cc12e218440f35330756686c3ef939"
+    },
+    {
+      "id": "controls-025",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "a4d6b5765fe9f4d1285ae3f28a60f7966fcdfcfcd57d1a71fc503effbc020925"
+    },
+    {
+      "id": "controls-026",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "2e503ec8703bb8690a5c31f7f8daba91ae3937458d840dcefd587719707adb93"
+    },
+    {
+      "id": "controls-027",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "f6290df110ea36f54b6a78ee5e9d0370a238c3c4f5f1a7292454895cbc12b847"
+    },
+    {
+      "id": "controls-028",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "c5c10e79414b60c462a5eba0b17eb3d8c7a53b641dfd4fef4162f424cbf4c20a"
+    },
+    {
+      "id": "controls-029",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "05c2f6fc7e2466ac515241fe1383ec336d2a2c2490a1e9be6b438c646e968edc"
+    },
+    {
+      "id": "controls-030",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "fdfdc27c37b4f47853d969b0ea727d8b58a244f616900af7b73ab8e088f23ce5"
+    },
+    {
+      "id": "controls-031",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "2a0431eeea3479f4a427fc4f4f338bc6eb08c2ef380c2fefba778e2b93728749"
+    },
+    {
+      "id": "controls-032",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "1579f6617d39b9911df52d2e95a532188e2e04e123403fc7a7a5a278f0a90feb"
+    },
+    {
+      "id": "controls-033",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "90222f189d9e784f674b6bd913f4783f28e0131e5bfef285955d1d704c9f96c7"
+    },
+    {
+      "id": "controls-034",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "1542c7897b799cfb372b93df0f124cbbbcfd6396fd5377b0167e0e68ce0d41f5"
+    },
+    {
+      "id": "controls-035",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "8295264dfd4ba4985d6583ef7e0a3c77be23ffe6acca78489d048b9b3cae0cf3"
+    },
+    {
+      "id": "controls-036",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "6bca2ea36f4079b0890abdd834c95655f7c9c3a1333526256d857d5f1b32ce1a"
+    },
+    {
+      "id": "controls-037",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "131d0636e32dcd5a6925adc3baa0e7dc19986583f4f4eaa2b88b8362e850cf08"
+    },
+    {
+      "id": "controls-038",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "908905ef854890cf409da2587401c49db0efc61e312ef116ad96146ce8c9d21a"
+    },
+    {
+      "id": "controls-039",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "55a0b07e212d910bbc7c6bd8d3133aa074ad483380d68a79d8eb0e9166d99dd1"
+    },
+    {
+      "id": "controls-040",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "2b152c480246446e80d6feb52df3f418fbf7b7530c566a7a6b357daa8107d7c6"
+    },
+    {
+      "id": "controls-041",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "b394c1e561dff33ac1cf3fe9c83cd6521dd72bb0a7b06f4eb4b27e734f421a8a"
+    },
+    {
+      "id": "controls-042",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "a273b70fb9de1bccc167ca5368863760fba5ca2d135ef41dfb8eddbf787fc0d1"
+    },
+    {
+      "id": "controls-043",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "91e41a217ea1332bb5fd51ac6c0cfc8ab8191df188be4b653bd899337a1fefce"
+    },
+    {
+      "id": "controls-044",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "abe614ee4b6ecc273eeabdebb26347946618df834bfe2c01229f8ff2c591dba8"
+    },
+    {
+      "id": "controls-045",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "df1b46e3d1a953bd696061ab32136055c26c7119c2cfa8810fef90354a1f98c9"
+    },
+    {
+      "id": "controls-046",
+      "checks": {
+        "timestamp": true,
+        "latest": true,
+        "highest": true,
+        "source": true,
+        "integrity": true,
+        "tarball": true,
+        "hooks": true,
+        "binary": true,
+        "repository": true
+      },
+      "registryMetadataSha256": "7a7390d1b1bd064c666a4f4912c95c2c7b267ff8e9e51b11bd4963547227f271"
+    }
+  ],
+  "statistics": {
+    "external": "SciPy 1.18.0 beta.ppf",
+    "trialCount": 392,
+    "maxAbsoluteError": 3.2862601528904634e-14,
+    "fractionBoundary": [
+      {
+        "n": 47,
+        "supports": false,
+        "upper": 0.0617501347108245
+      },
+      {
+        "n": 111,
+        "supports": false,
+        "upper": 0.026627641693375764
+      },
+      {
+        "n": 488,
+        "supports": false,
+        "upper": 0.006119991734018059
+      },
+      {
+        "n": 489,
+        "supports": true,
+        "upper": 0.006107514710376323
+      },
+      {
+        "n": 490,
+        "supports": true,
+        "upper": 0.006095088457684661
+      }
+    ],
+    "owner": "a688ee1bf13171efff5c6d7327877204fb1a8e82a1d74ed9592b1cd8c7a30fae",
+    "verifier": "a55441ce934b22f668bf5dcd82be74365b9261a8b32f208227569fbb6de468f0"
+  },
+  "documentChecks": {
+    "script": "048b1edc1c759383e01a7c12ff044f77add0860533208f7fa62afec372d4ca61",
+    "documents": {
+      "https://api.figshare.com/v2/articles/31869370": {
+        "status": 200,
+        "sha256": "fa15074a92dd5fae57870cdfa0d1278f4730241ddd7474f0526824ff9f4f1b8b",
+        "bytes": 4138,
+        "agrees": true
+      },
+      "https://api.figshare.com/v2/articles/31869370/files/65055888": {
+        "status": 200,
+        "sha256": "77050e53dfd47da9c242fc4c5327ff75f008a8f82aabcefff6f8a717918e689f",
+        "bytes": 285,
+        "agrees": true
+      },
+      "https://docs.npmjs.com/cli/v10/configuring-npm/package-json": {
+        "status": 301
+      },
+      "https://fetch.spec.whatwg.org/": {
+        "status": 200,
+        "sha256": "56b72e24743dc26ff83974485a7fc4dc44f39b68397eae403320ea8cfcfd06fe",
+        "bytes": 1890793,
+        "anchors": 1,
+        "unconfirmed": []
+      },
+      "https://github.com/request/request/blob/master/README.md": {
+        "status": 200,
+        "sha256": "002e6c0a5e525d01bfebe08cc328c8f10019ff5db91bbc662d4be430015af2c1",
+        "bytes": 679845,
+        "anchors": 3,
+        "unconfirmed": []
+      },
+      "https://nodejs.org/api/crypto.html": {
+        "status": 200,
+        "sha256": "3881331c545bbecd931d76326f691382eaf88d0b1a3236b4d94b2f26184455d9",
+        "bytes": 1210345,
+        "anchors": 4,
+        "unconfirmed": []
+      },
+      "https://nodejs.org/api/dns.html": {
+        "status": 200,
+        "sha256": "fd08028f29a5e559e4535b7a3784e6e84b5a67a39d987655f61a507308b719d1",
+        "bytes": 228006,
+        "anchors": 5,
+        "unconfirmed": []
+      },
+      "https://nodejs.org/api/globals.html": {
+        "status": 200,
+        "sha256": "8f716b1f5f706611109d343f5370f3eb5881e682bb0590ee6941fb691e4ad5e4",
+        "bytes": 148245,
+        "anchors": 2,
+        "unconfirmed": []
+      },
+      "https://nodejs.org/api/modules.html": {
+        "status": 200,
+        "sha256": "5b2e8588eecde61121be0ea7e81ad6f179ead855b2779c3550f2a7cac833350e",
+        "bytes": 161259,
+        "anchors": 4,
+        "unconfirmed": []
+      },
+      "https://nodejs.org/api/packages.html": {
+        "status": 200,
+        "sha256": "77e3e5101d325ea33c6f05d12c990c5c2f8ea4278c178764ea55bdc2c62427f5",
+        "bytes": 162787,
+        "anchors": 1,
+        "unconfirmed": []
+      },
+      "https://raw.githubusercontent.com/request/request/master/README.md": {
+        "status": 200,
+        "sha256": "c93563508b2d5b80d73719899a7d1371048e5ee889b6463baa9aa8cff0cc83ab",
+        "bytes": 46386,
+        "anchors": 0,
+        "unconfirmed": []
+      }
+    }
+  },
+  "notes": [
+    "The first scorer failed the forced GBK regression. Only its original test is kept. A11R1 is the scorer used here, validated with the original, revised and independent A14 suites.",
+    "The npm document without a trailing slash redirected to its canonical path. A13 is a public metadata audit. A16 reviews documented semantics. Neither is runtime execution evidence.",
+    "SHA256 values refer to the original bytes. A10, A14 and A17 workstation-specific readmes and unused drafts were excluded."
+  ]
+}

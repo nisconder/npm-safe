@@ -4,3 +4,7 @@ packages/core/src/llm/source/review-contract.ts text eol=lf
 docs/evaluation/2026-12-10-100x/scorer/** -text
 docs/evaluation/2026-12-10-100x/corpus/** -text
 docs/evaluation/2026-12-10-100x/author-patches/** -text
+docs/evaluation/2026-12-12-static/** text eol=lf
+packages/core/test/fixtures/startup-graph.jsonl text eol=lf
+packages/core/test/fixtures/startup-host-controls.jsonl text eol=lf
+packages/core/test/fixtures/dynamic-input-controls.jsonl text eol=lf
