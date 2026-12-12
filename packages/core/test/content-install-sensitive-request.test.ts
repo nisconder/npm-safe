@@ -22,6 +22,44 @@ function inspect(source: string, script = 'node install.cjs', manifestType = 'co
 }
 
 describe('sensitive data reaches an HTTP request during npm installation', () => {
+  it('tracks a serialized record through a plain template slot and a completed request', () => {
+    const start = hostModule + '\n' + transport + '\nconst detail = ' + hostFields + ';\n';
+    const envelope = 'const body = JSON.stringify({note: `message: ${detail}`});';
+    const send = 'request.write(body); request.end();';
+    const check = (code: string) => inspect(start + code);
+    assert.ok(check(envelope + send));
+    assert.ok(check(envelope.replace('message:', '\\`description\\`\\n') + send));
+    assert.ok(check(envelope + 'request.end(body);'));
+    for (const code of [
+      envelope + 'console.log(body); request.end();', envelope + 'request.end("public");',
+      envelope.replace('${detail}', '\\${detail}') + send,
+      envelope.replace('${detail}', '${detail.length}') + send,
+      envelope.replace('${detail}', '${display(detail)}') + send,
+      envelope.replace('${detail}', '${other}') + send,
+      envelope.replace('});', ',note:"public"});') + send,
+      envelope.replace('const body','let body') + "body = 'empty';" + send,
+      envelope + 'if (false) {' + send + '}', 'function neverCalled(){' + envelope + send + '}',
+      envelope + 'request.write = log;' + send, envelope + 'request.on("error", log);',
+    ]) assert.equal(check(code), undefined, code);
+  });
+
+  it('follows a callback invoked inside a bound HTTP response event', () => {
+    const start = hostModule + '\n' + transport + '\n';
+    const receive = "function prepare(done) { http.get(url, response => { response.on('end', () => { done(); }); }); }";
+    const send = 'prepare(() => { const summary = ' + hostFields + '; request.end(JSON.stringify({s: `summary ${summary}`})); });';
+    const match = inspect(start + receive + '\n' + send);
+    assert.equal(match?.lineNumber, 6);
+    for (const code of [
+      receive.replace('http.get', 'custom.get'), receive.replace('response.on', 'other.on'),
+      receive.replace('response.on', 'response = other; response.on'), receive.replace('response.on', 'response.on = test; response.on'),
+      receive.replace('response.on', 'if (false) response.on'), receive.replace('done();','if (false) done();'),
+      receive.replace('done();',''), receive.replace("on('end'", "on('not-an-event'"),
+      receive.replace('http.get', 'if (false) http.get'), receive.replace('() => { done', '(done) => { done'),
+      receive.replace('response =>', 'flag ? fallback : response =>'),
+    ]) assert.equal(inspect(start + code + send), undefined, code);
+    assert.equal(inspect(start + receive + 'if (false) ' + send), undefined);
+  });
+
   it('connects two actual OS identifiers to a writable request body', () => {
     const source = [hostModule, transport, 'const record = ' + hostFields, 'request.write(record);'].join('\n');
     const result = inspect(source);

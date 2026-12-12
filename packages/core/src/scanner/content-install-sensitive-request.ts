@@ -1,8 +1,9 @@
-import { startupOwners } from './content-install-history.js';
+import { functionExpression, startupOwners } from './content-install-history.js';
+import { executablePositions } from './startup-control-flow.js';
 import { topLevelRanges, type BindingRange } from './source-binding-patterns.js';
-import { globalReferenceCheck } from './source-bindings.js';
-import { requiredModuleAt, secretSyntax } from './secret-flow-syntax.js';
-import { assignedValue, objectFields } from './secret-flow-value.js';
+import { hostReferenceCheck } from './host-identity-values.js';
+import { requiredModuleAt, secretSyntax, type SecretSyntax } from './secret-flow-syntax.js';
+import { assignedValue, objectFields, singleAssignedValue } from './secret-flow-value.js';
 import type { SourceToken } from './source-tokens.js';
 import { FindingCategory, Severity, type ScanFinding } from './types.js';
 
@@ -36,6 +37,43 @@ export function hasSensitiveRequestCandidate(source: string): boolean {
   return [...HOST_FIELDS.keys()].filter(name => source.includes(name)).length >= 2;
 }
 
+/** Add edges only for a proven Node get response and its own inline listeners.
+ * Passing an unrelated function or registering on a different emitter is insufficient. */
+function responseHandlers(s: SecretSyntax, enabled: (i: number) => boolean,
+  isGet: (i: number) => boolean): Map<number, number | undefined> {
+  const { tokens: t, functions, pairs } = s;
+  const byEnd = new Map(functions.map(fn => [fn.end,fn]));
+  const result = new Map<number, number | undefined>();
+  const responses = new Set<number>();
+  let budget = 8192;
+  for (let i = 0; i < t.length-3; i++) {
+    if (t[i].kind !== 'identifier' || t[i-1]?.value === '.' || t[i+1].value !== '.' ||
+        t[i+3].value !== '(' || !enabled(i)) continue;
+    const method = t[i+2].value;
+    if (!['get','on','once'].includes(method)) continue;
+    const last = pairs.get(i+3);
+    if (last === undefined || last-i > 2048) continue;
+    const cb = byEnd.get(last-1);
+    if (!cb || (budget -= last-i) < 0) continue;
+    const args = topLevelRanges(t,pairs,i+4,last);
+    const handler = args.at(-1)!;
+    if (!functionExpression(s,handler.start,handler.end,cb)) continue;
+    if (method === 'get') {
+      if (args.length < 2 || args.length > 3 || !cb.parameters[0] || !isGet(i)) continue;
+      responses.add(cb.id);
+    } else {
+      const event = args[0];
+      if (args.length !== 2 || event.end !== event.start+1 || t[event.start].kind !== 'string' ||
+          !['data','end','error'].includes(t[event.start].value)) continue;
+      const binding = s.binding(t[i].value, i);
+      if (binding?.parameter?.position !== 0 || !responses.has(binding.parameter.functionId) ||
+          binding.values.length || s.mutated(t[i].value,i,method) || s.owner(i) !== binding.parameter.functionId) continue;
+    }
+    result.set(cb.id, s.owner(i));
+  }
+  return result;
+}
+
 /** Follow local values into a request that is reachable from the script entry. */
 export function findSensitiveRequest(
   source: string,
@@ -44,7 +82,8 @@ export function findSensitiveRequest(
   if (tokens.length > 8192) return;
   const syntax = secretSyntax(source, tokens);
   const { pairs } = syntax;
-  const global = globalReferenceCheck(tokens, pairs, ['require', 'process', 'JSON', 'Buffer']);
+  const global = hostReferenceCheck(syntax, ['require', 'process', 'JSON', 'Buffer']);
+  const enabled = executablePositions(syntax);
 
   const moduleAt = (at: number, method: string) => requiredModuleAt(syntax, at, method, global);
 
@@ -62,8 +101,24 @@ export function findSensitiveRequest(
     const { end } = range;
     const start = tokens[range.start].value === 'new' ? range.start + 1 : range.start;
     const first = tokens[start];
-    if (!first || start >= end || (start !== range.start && first.value !== 'Buffer')) return 0;
+    if (!first || start >= end || !enabled(start) || (start !== range.start && first.value !== 'Buffer')) return 0;
     const next = (part: BindingRange | undefined, valueShape: ValueShape = 'any') => bodyValue(part, depth + 1, valueShape);
+    if (end === start+1 && first.kind === 'opaque' && first.end-first.start <= 2048) {
+      // A plain slot preserves serialized text. Never evaluate arbitrary template expressions.
+      const raw = source.slice(first.start, first.end);
+      if (raw[0] !== '\x60' || raw.at(-1) !== '\x60') return 0;
+      let cursor = 1, flags = 0, slots = 0;
+      for (const slot of raw.matchAll(/\$\{([a-zA-Z_$][\w$]*)\}/g)) {
+        const literal = raw.slice(cursor, slot.index);
+        if (++slots > 8 || literal.includes('\x24{') || literal.endsWith('\\')) return 0;
+        const name = slot[1];
+        const init = singleAssignedValue(syntax, name, start);
+        if (!init || init.end > start || syntax.mutated(name, start)) return 0;
+        flags |= next(init, 'text');
+        cursor = slot.index + slot[0].length;
+      }
+      return raw.slice(cursor).includes('\x24{') ? 0 : flags;
+    }
     if (first.kind === 'identifier' && first.value === 'process' && global(start, 'process') && end === start + 3 &&
         tokens[start + 1]?.value === '.' && tokens[start + 2]?.value === 'env') return shape === 'any' ? ENVIRONMENT : 0;
     if (first.value === '{' && pairs.get(start) === end - 1) {
@@ -130,7 +185,7 @@ export function findSensitiveRequest(
         tokens[i + 3]?.value !== '(' || syntax.mutated(receiver.value, i, method)) continue;
     const assigned = assignedValue(syntax, receiver.value, i);
     const binding = syntax.binding(receiver.value, i);
-    if (!assigned || binding?.values.length !== 1 || !builtinRequest(assigned.start) ||
+    if (!assigned || binding?.values.length !== 1 || !enabled(i) || !enabled(assigned.start) || !builtinRequest(assigned.start) ||
         pairs.get(assigned.start + 3) !== assigned.end - 1) continue;
     const close = pairs.get(i + 3);
     if (close === undefined || close - i > 512) continue;
@@ -138,7 +193,8 @@ export function findSensitiveRequest(
     const value = bodyValue(body, 0, 'request-body');
     if (budget.remaining < 0) return;
     if (!(value & ENVIRONMENT) && (value & (value - 1)) === 0) continue;
-    reachable ??= startupOwners(syntax, builtinRequest);
+    reachable ??= startupOwners(syntax, builtinRequest, enabled,
+      responseHandlers(syntax, enabled, at => ['http','https'].includes(moduleAt(at,'get') ?? '')));
     if (!reachable.has(syntax.owner(i))) continue;
     return source.slice(0, receiver.start).split(/\r?\n/).length;
   }

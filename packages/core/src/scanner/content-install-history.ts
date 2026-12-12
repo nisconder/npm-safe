@@ -60,7 +60,9 @@ function requestHandlers(syntax: SecretSyntax, isRequest: (index: number) => boo
 }
 
 /** Follow direct calls and callbacks explicitly invoked by the receiving function. */
-export function startupOwners(syntax: SecretSyntax, isRequest: (index: number) => boolean, canExecute?: (index: number) => boolean): Set<number | undefined> {
+export function startupOwners(syntax: SecretSyntax, isRequest: (index: number) => boolean,
+  canExecute?: (index: number) => boolean,
+  additionalHandlers?: ReadonlyMap<number, number | undefined>): Set<number | undefined> {
   const { tokens, pairs, functions } = syntax;
   const edges = new Map<number | undefined, Set<number>>();
   function edge(from: number | undefined, to: number) {
@@ -77,6 +79,7 @@ export function startupOwners(syntax: SecretSyntax, isRequest: (index: number) =
   }
   const invokedParameters = new Map<number, Set<number>>();
   const handlers = requestHandlers(syntax, isRequest);
+  if (additionalHandlers) for (const [id, owner] of additionalHandlers) handlers.set(id, owner);
   for (const [handler, owner] of handlers) edge(owner, handler);
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].kind !== 'identifier' || tokens[i + 1]?.value !== '(' || tokens[i - 1]?.value === '.') continue;
