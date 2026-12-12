@@ -1,0 +1,30 @@
+{
+  "base": "5e7f765879377118ddac9fb9e7c4d01e3e642f67",
+  "study": "Offline evidence for static release-time detection, December 12",
+  "registrations": {
+    "paired-panels/roster.json": "5ba4c3b69ed78728b8b5d873b49e7e4d3da0ce79202e435297388d4b4098743f",
+    "paired-panels/replay-11b2877690cc-screened.json": "773cf2453271366e2024e40e941dab92e65d4619a4edce16ebc1635aab67b3e5",
+    "controls-r2/controls.jsonl": "7cff33cc8f7d7e30dbab827dc7f36c960245a1dcb28f7db670efa058df5b0d91",
+    "controls-r2/compiled.json": "6cfced1ccab30d792e50a570f9610a77c4ba5cdcfde48eb2079a201dce4c8cc3",
+    "static-only.json": "e2e1ab45fa9725190d7fb6c6dbeeac711da7e4258b43e652d2bf3b512976bcc1",
+    "paired-panels/history-pins.json": "5edd65eb368f8bfab77fe54e2507e54f0546218b425b37203bbe65f5c5e21dba"
+  },
+  "regression": [
+    "Same paired tarball identities, model off and no advisory lookup. Require exact digest and explicit registry versions. No package execution. Use pinned archive identities, public npm only. Never load any sample as code.",
+    "All 169 historical coordinates, 116 preselected deduplicated historical misses of the corresponding advisory snapshot (111 previously retrievable), five pre-freeze late disclosures, and original static-only 30. These inputs have been seen. Keep missing cases; never count unknown or errors as alerts.",
+    "Keep all 304 original controls, both safe and uncertain outcomes. Record additional alerts and lost safe decisions explicitly. Recheck the original 30 with the archived offline index separately. Seven cold processes, no downloads or index build in timing."
+  ],
+  "challenge": [
+    "A10 registry controls: lock metadata before scanning, test all verified archives up to 8 MiB each, report overlaps by name, exact archive and content. Exclude bad identities, as well as unavailable packages from the paired count only. No implied ground truth for ordinary controls.",
+    "Independent retrospective positive selection: preselect using official OSV npm MAL records from the frozen snapshot, explicit affected versions only, exclude names previously evaluated and blocked source fingerprints. Sort by SHA256 of the string npm-safe-r3-20261212/ plus package name. One dated stable version per name, highest release time before disclosure among explicit versions. Lock an ordered selection of up to 300 eligible names before accessing their official metadata. Restrict to public official registry and 8 MiB per tarball. No scoring before candidate lock. Report unavailable, overlap and label limits. No claim of prospective independence.",
+    "Keep the previously protected 47 groups sealed during development. No retrospective or previously exposed sample can establish the independent prospective objective."
+  ],
+  "gates": [
+    "Aim to recover missed malicious packages without losing existing malicious alerts or adding false alarms on previously cleared controls. Keep alerts, missing, incomplete and unknown separate. No exclusions based on candidate output. Report regressions even if corrected later.",
+    "Avoid per-package identity triggers. Require behavioral evidence, verifiable provenance, bounded work and negative tests. Ignore comments and ordinary documentation. Do not use registry training labels, third-party network lookups at scan time, new model calls, global configuration changes, remote pushes or publication."
+  ],
+  "sourcePins": {
+    "osv": "1bbbc989b0e43fcbbdc782982cc25bd4e3abb45cd3b5a8d1b340cc918e61c5bb",
+    "priorReserve": "2bd8fd20dbaccfd60e21bf2e2b4eb445371bb349773d16fb96dbea495b8f92e1"
+  }
+}
