@@ -1,0 +1,67 @@
+{
+  "owner": {
+    "task": "A3B",
+    "owner": "curator",
+    "event": 59,
+    "files": [
+      {
+        "path": "ng-ui-library-provenance.json",
+        "sha256": "9f59b198857bb013088f17fa40573c1d55bdd4b3f7aa2225a097fd01436ed1ed"
+      },
+      {
+        "path": "ng-ui-library-provenance.md",
+        "sha256": "b5f5bd11f3fb0dc0a2a4fe4a384c87b5b2c3f8d9d1bfc7255cdc1a838d48537a"
+      }
+    ]
+  },
+  "name": "ng-ui-library",
+  "versions": {
+    "1.0.986": {
+      "published": "2018-05-07T11:31:31.908Z",
+      "currentArchiveSha256": "5de5f2ffcbe803cf466af3fbb145b455da34bb44e85f0c9c2b5fda18ded1fe6f",
+      "historicalIdentity": "unverified",
+      "priorStatic": "safe",
+      "priorIndexed": "safe"
+    },
+    "1.0.987": {
+      "published": "2018-05-19T18:11:13.009Z",
+      "currentArchiveSha256": "5915a59e34e91b880845ee196b26a44cf8f9617dce180b2d2b8750db9725f6db",
+      "historicalIdentity": "unverified",
+      "priorStatic": "safe",
+      "priorIndexed": "dangerous"
+    }
+  },
+  "csvOverlap": {
+    "MAL": {
+      "rows": 41,
+      "distinctUpdates": 41,
+      "knownAfter": 12,
+      "exactListedAfter": 9,
+      "beforeInLedgers": 0,
+      "afterInLedgers": 36,
+      "packageNameInLedgers": 37,
+      "nameInHistoricalInventory": 40
+    },
+    "BEN": {
+      "rows": 300,
+      "distinctUpdates": 298,
+      "knownAfter": 1,
+      "exactListedAfter": 0,
+      "beforeInLedgers": 0,
+      "afterInLedgers": 7,
+      "packageNameInLedgers": 21,
+      "nameInHistoricalInventory": 15
+    },
+    "OTHER": {
+      "rows": 333,
+      "distinctUpdates": 333,
+      "knownAfter": 12,
+      "exactListedAfter": 7,
+      "beforeInLedgers": 2,
+      "afterInLedgers": 10,
+      "packageNameInLedgers": 219,
+      "nameInHistoricalInventory": 333
+    }
+  },
+  "scope": "A current registry checksum is insufficient to bind these releases to historical bytes."
+}

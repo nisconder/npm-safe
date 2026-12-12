@@ -1,0 +1,127 @@
+{
+  "scope": "Independent offline review of the original A2R1 classifier. No package code execution, requests, or integrated SDK verdicts.",
+  "recommendation": "hold-unmodified-A2R1",
+  "event": 46,
+  "archivedRevision": "39200116f3a6c7af53d943d25685a5c62455315f",
+  "authorFiles": {
+    "fastify-auth.patch": "a8726b1607d17b71d4d1a9dd4a48898a56e4eba0b1aae5dbb5b5cd3d2b8cf6f6",
+    "packages/core/src/scanner/github-api-maintenance-auth.ts": "9c84336a8a3a549ac621b9e933bb94131d7003e18aa1a6aae2a24ac050b03473",
+    "packages/core/test/github-api-maintenance-auth.test.ts": "83a5cf1d04cce2945703690368a913c2715476198e4bc969ee8c774d1e8d3ef2",
+    "test-report.md": "f05d2ec732318dc740f70ace93f03c7c9941c1bba1e79f7cfcba884e5477b5bc"
+  },
+  "patchCheckAtAudit": true,
+  "sealSha256": "c1d31059fdf6c187d46c877c9cec6726441fff55db8549d897c4d9d5497bca89",
+  "truthSha256": "6c3c8aed467c2b594e12903e54ecf45cc736aa2713480959bccef43ab07b517b",
+  "archiveSha256": "459048aabd9311309f4f95b36e8ca065e3a4613ded292bcf50442926931e4748",
+  "maintenanceSourceSha256": "b1d8089b962e5341a1e92cb25c135006ec08bbf4b1cb8781e74ff7abd3e9fbe3",
+  "authorTests": {
+    "passed": 10,
+    "total": 10
+  },
+  "sealedDirect": {
+    "passed": 6,
+    "total": 6,
+    "resultingRuleHits": {
+      "official-fastify": false,
+      "renamed-maintenance": false,
+      "no-auth": false,
+      "unresolved-purpose": true,
+      "second-local-use": true,
+      "install-entry": true
+    }
+  },
+  "independentAdditional": {
+    "passed": 10,
+    "total": 14,
+    "mismatches": [
+      "local-auth-badge",
+      "local-ui-string",
+      "local-text-length",
+      "equivalent-entry"
+    ]
+  },
+  "findings": [
+    {
+      "lines": "2010-2024",
+      "status": "observed",
+      "detail": "The classifier suppresses the alert for three extra local UI uses of authentication state. A guard must be tied to the verified header assignment."
+    },
+    {
+      "lines": "270-272",
+      "status": "observed in standalone classifier",
+      "detail": "An equivalent lifecycle path with an internal dot segment does not match. Caller normalization can reduce this risk."
+    },
+    {
+      "lines": "636-653,675-686",
+      "status": "code inspection with diagnostic timings",
+      "detail": "Repeated scanning and copying in stripParens is quadratic in nesting depth and is not metered by maxSteps. Source and token caps still apply."
+    },
+    {
+      "lines": "1429-1585",
+      "status": "review recommendation only",
+      "detail": "Verify an exact HTTPS origin with standard URL semantics when approving constructed URLs. No misdirected request was tested or observed."
+    }
+  ],
+  "diagnostics": [
+    {
+      "depth": 8,
+      "sourceChars": 259,
+      "medianMs": 0.234,
+      "maxMs": 0.716,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    },
+    {
+      "depth": 64,
+      "sourceChars": 371,
+      "medianMs": 0.548,
+      "maxMs": 1.462,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    },
+    {
+      "depth": 128,
+      "sourceChars": 499,
+      "medianMs": 0.84,
+      "maxMs": 1.866,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    },
+    {
+      "depth": 256,
+      "sourceChars": 755,
+      "medianMs": 0.701,
+      "maxMs": 1.208,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    },
+    {
+      "depth": 512,
+      "sourceChars": 1267,
+      "medianMs": 2.141,
+      "maxMs": 2.619,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    },
+    {
+      "depth": 1024,
+      "sourceChars": 2291,
+      "medianMs": 5.917,
+      "maxMs": 7.582,
+      "decision": "narrow",
+      "reason": "verified-readonly-github-api-maintenance-auth"
+    }
+  ],
+  "evidenceSha256": {
+    "run.py": "79fa67145d577a8b4ffc3cf6f231047e438249d9eec779c7652c513fccb2b53c",
+    "receipt.json": "7f9263a3d74ed4e1cec7f22e0034d54eb667f12519b749e11aaf2160194a3e9e",
+    "direct-9c84336a8a3a549a.json": "8b571569bd56859864c9d5269d8a5a2ac093d4344171f0c3d9b863345377696a",
+    "author.mjs": "5b9ecbded34538bae91e14ee5ab687a14aed8422060ee43c7e4459aa7a096a1b",
+    "author.log": "f0379351753ec0e909b0975c5420f509192ff526f06b5c39eecd209174866a03",
+    "extra.mjs": "fe6cb5117e4582aef054d1acd9204df26be57f3fd3f77240f180f8e3f31ef4d0",
+    "extra-results.json": "c9836f29280d81af2fb16d468a489bd573c0fe2d3c6c10c6b0f24c8fe3fe4276",
+    "budget.mjs": "1941445cc2b21495fa0502e0111ee188b0a41595cc9d2e96c3597f0dac067e67",
+    "budget-results.json": "4d1a9233165380f44b5088af97753f36ac20fb01d95a9eee8e72e96455ccb552",
+    "summarize.py": "d98febc1106bc7f0b6a5e5d9cb65afc91f188354d9103e3160d2dbcad447a7f3"
+  }
+}

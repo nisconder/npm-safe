@@ -1,0 +1,636 @@
+{
+  "scope": "Pinned archive regression and synthetic static controls. SDK registry responses come from memory only.",
+  "criteriaSha256": "a8e1309fc320271a56f393b6f9a0b501785e512347344c5e951a79df672400ae",
+  "runnerSha256": "a01a8f8104f9ddabefa1553687b4ef93d10cb77eaad82469cdf932b53b31a037",
+  "driverSha256": "3ce3d2fbb05b8db5bc8e7e7879a7a1a7c8e4aaa07ef9b67d4e4fd9fbbe1ccef1",
+  "compiledSha256": "1af79f153c78bf0644395c915427896627a2cde3e079a406a02ef14308bb827f",
+  "indexSha256": "a307f142e747274abd2418954e96aaf0bedf58558b333eb8e4b59d902be80140",
+  "scannerSha256": "e02e56a45408e4e061361c39d8fb46b7cbfd3535ba17ee6f0b8c81138756a1ee",
+  "counts": {
+    "sync": {
+      "passed": 75,
+      "total": 75
+    },
+    "stream": {
+      "passed": 75,
+      "total": 75
+    },
+    "sdk": {
+      "passed": 62,
+      "total": 62
+    }
+  },
+  "mismatches": {},
+  "node": "v24.24.0",
+  "networkAttempts": 0,
+  "modelRequests": 0,
+  "sourceOwner": {
+    "task": "A2R2",
+    "owner": "builder",
+    "event": 62,
+    "files": [
+      {
+        "path": "fastify-auth.patch",
+        "sha256": "4f0184c8fb9509c866dd7e509b1e06d60bdad8a3cfa4aebd3283920e6829b033"
+      },
+      {
+        "path": "packages/core/src/scanner/github-api-maintenance-auth.ts",
+        "sha256": "9509fb1765bbd34e58db04fb28361023f0839c163336d79de211feb17f8d53e5"
+      },
+      {
+        "path": "packages/core/test/github-api-maintenance-auth.test.ts",
+        "sha256": "64c13946f254226f1e4d62fffaf7b646ba04ec6851147b932f1bfd295da7c0c2"
+      },
+      {
+        "path": "test-report.md",
+        "sha256": "536b96d5de11abf9f41857416632c78de3baaa162cd38b7368d6c2d7fcdfb1d3"
+      }
+    ]
+  },
+  "matcherCommit": "7129c378560e0adae3792961dcd0f12c98426105",
+  "compiledCommit": "2b1be8cec131f232e9ff646c4423eb0ca567df91",
+  "integrationReceiptSha256": "fc6bbc421badb04a1c52b7e9a10199e598a491c46ab89c63c37e314e5e75558a",
+  "distinctArchives": 69,
+  "scenarios": [
+    {
+      "id": "official-fastify",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "renamed-maintenance",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "no-auth",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "unresolved-purpose",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "second-local-use",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "install-entry",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "valid-manifest-first",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "valid-manifest-middle",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "valid-manifest-last",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "valid-manifest-last-reverse",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": "safe"
+    },
+    {
+      "id": "strong-sha256",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": null
+    },
+    {
+      "id": "strong-sha384",
+      "coverage": "complete",
+      "sensitiveLocations": [],
+      "sdk": null
+    },
+    {
+      "id": "weak-none",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "weak-sha1",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "weak-shasum",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "wrong-integrity",
+      "coverage": "failed",
+      "sensitiveLocations": [],
+      "sdk": null
+    },
+    {
+      "id": "missing-root",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "malformed-root",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "absent-name",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "absent-version",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "duplicate-root",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "root-is-directory",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "root-is-link",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "missing-main-target",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "directory-main-target",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "link-main-target",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "duplicate-main-target",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "other-root",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "nested-nearby-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "nested-nearby-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "nested-without-root",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "duplicate-candidate",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "candidate-and-link",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "directory-is-file",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "noncanonical-member",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/./check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "changed-one-byte",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "changed-line-endings",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "second-local-use-text",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-main-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-main-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-main-relative-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-main-relative-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-map-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-map-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-conditional-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-exports-conditional-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-bin-string-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-bin-string-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-bin-map-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-bin-map-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-module-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-module-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-browser-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-browser-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-prepare-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-prepare-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-postinstall-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-postinstall-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-unrelated-install-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-unrelated-install-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-unrelated-prepare-first",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "entry-unrelated-prepare-last",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "other-after",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/tools/project-summary.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "other-before",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/tools/project-summary.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "other-last-manifest",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/tools/project-summary.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "other-only",
+      "coverage": "complete",
+      "sensitiveLocations": [
+        "package/tools/project-summary.js"
+      ],
+      "sdk": "suspicious"
+    },
+    {
+      "id": "partial-entry-count",
+      "coverage": "partial",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "partial-text-count",
+      "coverage": "partial",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "partial-file-bytes",
+      "coverage": "partial",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "no-trailer",
+      "coverage": "partial",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "short-trailer",
+      "coverage": "partial",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "nonzero-after-trailer",
+      "coverage": "failed",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    },
+    {
+      "id": "short-header",
+      "coverage": "failed",
+      "sensitiveLocations": [
+        "package/scripts/check-project-links.js"
+      ],
+      "sdk": null
+    }
+  ]
+}
