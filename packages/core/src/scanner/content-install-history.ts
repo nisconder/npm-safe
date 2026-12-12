@@ -35,7 +35,8 @@ export function functionExpression(syntax: SecretSyntax, start: number, end: num
 }
 
 /** Event callbacks on a ClientRequest returned by an unmodified Node HTTP(S) binding. */
-function requestHandlers(syntax: SecretSyntax, isRequest: (index: number) => boolean): Map<number, number | undefined> {
+function requestHandlers(syntax: SecretSyntax, isRequest: (index: number) => boolean,
+  canExecute?: (index: number) => boolean): Map<number, number | undefined> {
   const { tokens, pairs } = syntax;
   const owners = new Map<number, number | undefined>();
   const functions = new Map(syntax.functions.map(fn => [fn.end, fn]));
@@ -46,6 +47,7 @@ function requestHandlers(syntax: SecretSyntax, isRequest: (index: number) => boo
     const binding = syntax.binding(tokens[i].value, i);
     if (!binding || binding.parameter || binding.values.length !== 1 || syntax.mutated(tokens[i].value, i, method)) continue;
     const value = binding.values[0], close = pairs.get(i + 3);
+    if (canExecute && (!canExecute(i) || !canExecute(value.start))) continue;
     if (close === undefined || value.at >= i || tokens[value.at - 1]?.value !== 'const' ||
         !isRequest(value.start) || pairs.get(value.start + 3) !== value.end - 1) continue;
     const args = topLevelRanges(tokens, pairs, i + 4, close);
@@ -78,7 +80,7 @@ export function startupOwners(syntax: SecretSyntax, isRequest: (index: number) =
         functionExpression(syntax, open + 1, fn.end + 1, fn)) edge(syntax.owner(open), fn.id);
   }
   const invokedParameters = new Map<number, Set<number>>();
-  const handlers = requestHandlers(syntax, isRequest);
+  const handlers = requestHandlers(syntax, isRequest, canExecute);
   if (additionalHandlers) for (const [id, owner] of additionalHandlers) handlers.set(id, owner);
   for (const [handler, owner] of handlers) edge(owner, handler);
   for (let i = 0; i < tokens.length; i++) {
@@ -87,7 +89,8 @@ export function startupOwners(syntax: SecretSyntax, isRequest: (index: number) =
     const param = target?.parameter;
     if (!param || target.values.length || (canExecute && !canExecute(i))) continue;
     let owner = syntax.owner(i);
-    while (owner !== undefined && owner !== param.functionId && handlers.has(owner)) owner = handlers.get(owner);
+    let steps = handlers.size;
+    while (owner !== undefined && owner !== param.functionId && handlers.has(owner) && steps-- > 0) owner = handlers.get(owner);
     if (owner !== param.functionId) continue;
     const positions = invokedParameters.get(param.functionId) ?? new Set<number>();
     positions.add(param.position);
