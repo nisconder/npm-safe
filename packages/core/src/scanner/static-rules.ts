@@ -26,7 +26,7 @@ import { findExecutableLinks } from './readme-url-signals.js';
 import { isUnverifiedDependencySource, MUTABLE_GIT_DEPENDENCY, REMOTE_ARCHIVE_DEPENDENCY, runtimeDependencySources } from '../dependency-sources.js';
 
 // Bump whenever scanner/content semantics change, including policy and limits.
-export const SCANNER_CACHE_VERSION = '25';
+export const SCANNER_CACHE_VERSION = '26';
 
 /** Severity weights subtracted from the base score (100) per finding. */
 const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = {
@@ -70,7 +70,7 @@ const POPULAR_PACKAGES: readonly string[] = [
 ];
 
 /** Standard npm registry URL. Any other registry in publishConfig is flagged. */
-const STANDARD_REGISTRY = 'https://registry.npmjs.org/';
+const STANDARD_REGISTRY = 'https://registry.npmjs.org';
 
 /**
  * Compute the Levenshtein edit distance between two strings.
@@ -690,7 +690,7 @@ const registryMismatchRule: ScanRule = {
     if (!publishConfig) return findings;
     const registry = readStringField(publishConfig, 'registry');
     if (!registry) return findings;
-    if (registry !== STANDARD_REGISTRY && !registry.startsWith(STANDARD_REGISTRY)) {
+    if (registry !== STANDARD_REGISTRY && registry !== STANDARD_REGISTRY + '/') {
       findings.push({
         ruleId: 'registry-mismatch',
         ruleName: 'Non-standard publish registry',
