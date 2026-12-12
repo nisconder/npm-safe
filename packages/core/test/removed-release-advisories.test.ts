@@ -193,5 +193,8 @@ describe('advisory evidence for a requested unavailable release', () => {
     assert.equal(removed.unavailableRelease?.version, build);
     assert.equal(removed.exists, false);
     assert.equal(removed.security.overallLevel, SecurityLevel.Dangerous);
+    db.prepare('DELETE FROM versions WHERE name=? AND version=?').run(name, build);
+    await assert.rejects(engine.checkPackage(name, { version: build, localFirst: true, forceRefresh: true }),
+      /no published version matching/);
   });
 });

@@ -391,6 +391,9 @@ export class NpmSafeEngine {
     if (missing) {
       const unavailable = await this.checkUnavailableRelease(name, exactVersion, missing === 'unpublished');
       if (unavailable) return unavailable;
+      if (missing === 'missing-version') {
+        throw new Error(`Package "${name}" has no published version matching "${exactVersion}".`);
+      }
     }
     const latestVersion = resolvePackageVersion(meta, options.version);
     // Keep the fresh metadata even if analysis fails downstream.
