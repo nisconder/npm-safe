@@ -1,0 +1,71 @@
+{
+  "baselineManifest": "compiled-final.json",
+  "candidateCommit": "2b1be8cec131f232e9ff646c4423eb0ca567df91",
+  "runs": {
+    "paired": {
+      "builds": {
+        "base": "6f4c042a6760f8928d3e17394219cdcd82c25270c2041b5ee51d0f1b6092264a",
+        "candidate": "9b1d0a8b6650731512551277ea8654684b796d7d859352b879a1d11990316606"
+      },
+      "files": {
+        "base": 120,
+        "candidate": 121
+      },
+      "sha256": {
+        "paired-builds.json": "f0f03d413f766589bee1b0966f9fc2b647f2ac2f3ebb7543fd52d2fed5047a0a",
+        "paired-receipt.json": "009a90453d6c5f683880c9240b38b1b0d7945751cfb49ac2cfc6984ad4700fc1",
+        "paired-rows.json": "c6e5823ac0ceb70bc62b62410c73b2781c9bc44ed59ce404a8bae1efe93ef4d5",
+        "paired-screened.json": "ebb0eb16b9ad47cd138228f12d236d236aa6af86d99617f2e2881bbb1611d557",
+        "paired-summary.json": "5a525da5461bda6b07358eaa2a65535ebeae6d91c4987be7def5c289f956f99a",
+        "paired-completed.jsonl": "7a8d6bd03fc51c8eb60cf718c34d07903e88a9beb52ac5c1c077ac929ce162bd"
+      }
+    },
+    "replay-11b2877690cc": {
+      "builds": {
+        "base": "6f4c042a6760f8928d3e17394219cdcd82c25270c2041b5ee51d0f1b6092264a",
+        "candidate": "11b2877690cca516cf5d32d79c62751610d2bbc33bac4c382c9ef42648868b82"
+      },
+      "files": {
+        "base": 120,
+        "candidate": 121
+      },
+      "sha256": {
+        "replay-11b2877690cc-builds.json": "1606fbcf2ffb88d7ff5b730fdd079dea814d3148bafcbd7b673b2e0de9bbb334",
+        "replay-11b2877690cc-receipt.json": "91c3f016b97b978746b6f5a8769f6ba3402b8b509f52fada68348dc9204a9a95",
+        "replay-11b2877690cc-rows.json": "6d78d00a7977c239f84602bc1d8024e6c9c3c83461e9510c55dfb1e23d36e65b",
+        "replay-11b2877690cc-screened.json": "773cf2453271366e2024e40e941dab92e65d4619a4edce16ebc1635aab67b3e5",
+        "replay-11b2877690cc-summary.json": "ebc5eaa96f08c89c2adee7e86f0705194db69ea4f38a77e153c31ab769905514",
+        "replay-11b2877690cc-completed.jsonl": "40d1f7fd9c6d59ff3b4ea9daac138bee0b78e8942769d8453bab0967cf09b87a"
+      }
+    }
+  },
+  "sameHistoricalInputsAcrossRuns": true,
+  "historicalMemberships": 172,
+  "historicalPaired": 166,
+  "historicalPairedDistinctArchives": 163,
+  "historicalUnavailableOfficial404": 6,
+  "historicalStaticDetectionsAllVersions": 53,
+  "postPauseStaticDetectionsAllVersions": 2,
+  "postPausePaired": 5,
+  "postPauseHistoricalIndexMatches": 0,
+  "postPauseReleasedWithinWindow": 0,
+  "candidateOnlyRuleRemovals": {
+    "registry-mismatch": [
+      "aitable-workflow-server@9.9.9",
+      "@ohos-ports/codex@0.140.0-beta.0",
+      "@aster110/cc2wechat@5.1.0"
+    ]
+  },
+  "firstPushBranch": "01fcdfd excluded from this experiment",
+  "sha256": {
+    "inputs.py": "fdb70e2d8d3021d61d862f723bfeb19e6afc08dfeb7f1125af3fbdffbf48901f",
+    "worker.mjs": "af8bfd7eb794594b9641be3e6438862e445ab56b65e2208bd990e9f9ed75eb00",
+    "paired.py": "a5e41fc6317b0cd0d7ac2572173bef703679da2e0c748ede29b628e153cf1e4a",
+    "history.py": "1e27115e0e8d358923a67c620b317ff3ae1f2fa20a2b66da0aef861a7b2303b0",
+    "report.py": "05986f28098fa3ea4c6504ce57cbcdb5ce1c0a07eee08a1f5a364fba8cd89cd7",
+    "roster.json": "5ba4c3b69ed78728b8b5d873b49e7e4d3da0ce79202e435297388d4b4098743f",
+    "pinned-inputs.json": "05b541444f85161a4a067887c0a50452f65fc3544b68fe62d59f2b54c992ba0c",
+    "history-pins.json": "5edd65eb368f8bfab77fe54e2507e54f0546218b425b37203bbe65f5c5e21dba"
+  },
+  "scope": "Positive samples only. Matched archive and source identities, no model requests. Verified bytes retained in RAM only, process exited normally."
+}
