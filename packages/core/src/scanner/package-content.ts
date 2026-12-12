@@ -29,6 +29,8 @@ import { findSecretExfiltration, hasSecretFlowCandidate } from './content-secret
 import { findEnvironmentRequest, hasEnvironmentRequestCandidate } from './content-environment-request.js';
 import { hasDownloadExecutionCandidate, scanDownloadExecution } from './content-download-exec.js';
 import { CONCEALED_LAUNCHER_RULE, hasConcealedCodeCandidate, scanConcealedContent } from './content-concealed-code.js';
+import { concealedConstants } from './concealed-string-table.js';
+import { hostFlowTokens } from './host-flow-tokens.js';
 import { findInstallWorker, hasInstallWorkerCandidate, INSTALL_WORKER_RULE } from './content-install-worker.js';
 import { findInstallHistory, hasInstallHistoryCandidate, INSTALL_HISTORY_RULE } from './content-install-history.js';
 import { findInstallStreamLaunch, hasInstallStreamLaunchCandidate, INSTALL_STREAM_LAUNCH_RULE } from './content-install-stream-launch.js';
@@ -658,12 +660,22 @@ function* scanTar(
           const link = findSocketShell(content, entry.path, lexical.tokens);
           if (link) emit(link);
         }
+        const table = concealedCandidate && !lexical.truncated && lexical.tokens.length <= 8192
+          ? concealedConstants(lexical.tokens, content) : undefined;
         for (const finding of [
           ...(processCandidate ? scanProcessContent(content, entry.path, lexical.tokens) : []),
           ...(browserCandidate ? scanBrowserContent(content, entry.path, lexical.tokens) : []),
           ...(downloadCandidate ? scanDownloadExecution(content, entry.path, lexical.tokens) : []),
-          ...(concealedCandidate ? scanConcealedContent(content, entry.path, lexical.tokens) : []),
+          ...(concealedCandidate ? scanConcealedContent(content, entry.path, lexical.tokens, table) : []),
         ]) emit(finding);
+        const hostView = table && hostFlowTokens(lexical.tokens, table);
+        if (hostView) {
+          const path = archivePath(entry.path);
+          const line = findSensitiveRequest(content, hostView);
+          if (line !== undefined) installHooks.addSensitiveRequest(path, line);
+          const query = findStartupHostQuery(content, path, hostView);
+          if (query) installHooks.addStartupFinding(path, query);
+        }
         const secret = secretCandidate ? findSecretExfiltration(content, lexical.tokens) : undefined;
         if (secret) emit({
           ruleId: 'content-secret-exfiltration',

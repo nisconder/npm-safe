@@ -43,10 +43,11 @@ function conflictingBinding(tokens: readonly SourceToken[], pairs: ReadonlyMap<n
  * Resolve literal tables as data. Report a verified concealed launcher import,
  * or the stronger combination of execution, file reads and network calls.
  */
-export function scanConcealedContent(content: string, filePath: string, suppliedTokens?: readonly SourceToken[]): ScanFinding[] {
+export function scanConcealedContent(content: string, filePath: string, suppliedTokens?: readonly SourceToken[],
+  resolved?: ReturnType<typeof concealedConstants>): ScanFinding[] {
   if (!/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(filePath) || !hasConcealedCodeCandidate(content)) return [];
   const tokens = suppliedTokens ?? tokenizeSource(content);
-  const constants = concealedConstants(tokens, content);
+  const constants = resolved ?? concealedConstants(tokens, content);
   if (!constants.recovered) return [];
   const { pairs, value } = constants;
   const isGlobal = globalReferenceCheck(tokens, pairs);

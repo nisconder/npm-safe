@@ -32,6 +32,36 @@ const calls = `
 const scan = (source: string) => scanConcealedContent(source, 'index.js');
 
 describe('concealed capability combinations', () => {
+  it('reuses a uniquely resolved table for body analysis without promoting table data alone', () => {
+    const keys = ['77','node:os','hostname','homedir','stringify','node:https','request','end'];
+    const table = tableSource(keys);
+    const source = [
+      "const observer = require(lookup(257));",
+      "const detail = JSON[lookup(260)]({a:observer[lookup(258)](),b:observer[lookup(259)]()});",
+      "const transport = require(lookup(261));",
+      "const job = transport[lookup(262)](fixture);",
+      "job[lookup(263)](detail);",
+    ].join('\n');
+    const run = (text: string, target = 'inspect.cjs', maxTokensPerFile = 8192) =>
+      analyzePackageTarball(makeTarball([
+        { path: 'package/package.json', content: JSON.stringify({ scripts: { install: 'node ' + target } }) },
+        { path: 'package/inspect.cjs', content: text },
+      ]), { maxTokensPerFile }).findings.find(f => f.ruleId === 'content-install-sensitive-request');
+    const finding = run(table + source);
+    assert.ok(run(table + source.replace('observer[lookup(258)]', "observer['hostname']").replace('lookup(263)', "'end'")));
+    assert.equal(finding?.lineNumber, (table + source).split('\n').length);
+    assert.equal(finding?.codeSnippet, undefined);
+    assert.equal(run(table + source, 'elsewhere.cjs'), undefined);
+    assert.equal(run(table + source, 'inspect.cjs', 64), undefined);
+    for (const text of [
+      table, table.replace('70+7', '70+9') + source,
+      table + source.replace('(detail);', "('public');"),
+      table + source.replace('lookup(259)', 'lookup(258)'), table + source.replace('lookup(261)', "'client'"),
+      table + source.replace('lookup(259)', 'dynamicKey'), table + 'function unused(){' + source + '}',
+      table + 'const require = stub;' + source, table + 'const JSON = mock;' + source,
+    ]) assert.equal(run(text), undefined);
+  });
+
   it('resolves scoped checksum aliases before reporting a concealed launcher import', () => {
     const setup = tableSource()
       .replace('const array=factory()', 'const read=lookup,array=factory()')
