@@ -1,0 +1,41 @@
+{
+  "scope": "Post hoc static-only comparison. Retrospective, non-representative panels. Does not change runtime decisions.",
+  "inputsSha256": {
+    "paired-panels/replay-11b2877690cc-builds.json": "1606fbcf2ffb88d7ff5b730fdd079dea814d3148bafcbd7b673b2e0de9bbb334",
+    "paired-panels/replay-11b2877690cc-screened.json": "773cf2453271366e2024e40e941dab92e65d4619a4edce16ebc1635aab67b3e5",
+    "controls-r2/controls.jsonl": "7cff33cc8f7d7e30dbab827dc7f36c960245a1dcb28f7db670efa058df5b0d91"
+  },
+  "matchingRuntimeFiles": 121,
+  "unavailableHistoricalVersionsExcluded": 5,
+  "maliciousPanel": {
+    "suspicious": 32,
+    "unknown": 17,
+    "safe": 57,
+    "dangerous": 5
+  },
+  "benignPanel": {
+    "safe": 200,
+    "suspicious": 3,
+    "unknown": 101
+  },
+  "maliciousUnknownByCoverage": {
+    "partial": 14,
+    "complete": 3
+  },
+  "alreadyCleared": {
+    "falseSafe": 57,
+    "trueSafe": 200,
+    "falseSafeNoFindings": 18,
+    "trueSafeNoFindings": 90,
+    "falseSafeWithFindings": 39,
+    "trueSafeWithFindings": 110,
+    "falseSafeWithSameIdSetAsSomeTrueSafe": 55,
+    "trueSafeWithSameIdSetAsSomeFalseSafe": 181,
+    "maxPossibleNewAlertsOnMaliciousWithoutAdditionalControlAlertsUsingOnlyRuleIdSets": 2
+  },
+  "limits": [
+    "Only already-cleared packages are compared. Ignore multiplicity, location, context and severity. Empty sets count as equal.",
+    "A shared set of finding IDs does not imply that programs or underlying evidence are identical.",
+    "The upper bound applies only on these panels to deterministic reclassification of cleared rows using only the set of rule IDs. It is not a forecast or a bound for models with richer features."
+  ]
+}
