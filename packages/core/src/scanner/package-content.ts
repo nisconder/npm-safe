@@ -12,6 +12,7 @@ import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
+import { DYNAMIC_INPUT_RULE, findDynamicInput, hasDynamicInputCandidate } from './content-dynamic-input.js';
 import { findHtmlDynamicExecution } from './content-html-script.js';
 import { globalReferenceCheck } from './source-bindings.js';
 import { delimiterPairs } from './network-flow-expression.js';
@@ -88,6 +89,7 @@ export const CONTENT_SCAN_RULES = [
   PLUGIN_HOST_RESPONSE_RULE,
   STARTUP_HOST_QUERY_RULE,
   STARTUP_HOST_DISCLOSURE_RULE,
+  DYNAMIC_INPUT_RULE,
   STARTUP_STREAM_COMMAND_RULE,
   INSTALL_SENSITIVE_REQUEST_RULE,
   LOAD_SENSITIVE_REQUEST_RULE,
@@ -556,6 +558,7 @@ function* scanTar(
       const processCandidate = content.includes('require') && (content.includes('+') || content.includes('\\'));
       const browserCandidate = content.includes('fetch') && content.includes('XMLHttpRequest') && content.includes('Response');
       const dynamicCandidate = hasDynamicExecutionCandidate(content);
+      const inputCandidate = javascript && hasDynamicInputCandidate(content);
       const sensitiveCandidate = SENSITIVE_ENV_PATTERN.test(content) && NETWORK_PATTERN.test(content);
       const networkCandidate = content.includes('fetch') && (content.includes('require') || content.includes('import'));
       const socketShellCandidate = javascript && hasSocketShellCandidate(content);
@@ -579,7 +582,7 @@ function* scanTar(
       let sourceTokens: readonly SourceToken[] | undefined;
       let lexical: SourceTokenization | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || inputCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
         lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
         if (!lexical.truncated && (probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
@@ -636,6 +639,11 @@ function* scanTar(
         if (lexical.truncated) {
           truncated = true;
           partialReason ??= 'Source token inspection reached its configured budget.';
+        }
+        if (inputCandidate && !lexical.truncated) {
+          const path = archivePath(entry.path);
+          const input = findDynamicInput(content, path, sourceTokens);
+          if (input) ownedFileFindings.push([path, input]);
         }
         if (socketShellCandidate && !lexical.truncated) {
           const link = findSocketShell(content, entry.path, lexical.tokens);

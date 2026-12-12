@@ -89,6 +89,11 @@ export interface ScanFinding {
   };
   /** Where the startup probe obtains the reported package name. */
   readonly dependencyProbe?: { readonly manifestScope: 'package' | 'ancestor' };
+  /** A bounded code-body flow. Neither program text nor input values are retained. */
+  readonly dynamicInput?: {
+    readonly source: 'request-body' | 'fetch-text' | 'embedded-ciphertext';
+    readonly sink: 'eval' | 'Function';
+  };
   /** Categories observed in the data flow. The finding contains no runtime identifier values. */
   readonly hostDisclosure?: {
     readonly channel: 'pre-session-response' | 'url-query' | 'dns-name' | 'http-host' | 'http-path-header';
