@@ -36,6 +36,7 @@ import { DEPENDENCY_PROBE_RULE, findDependencyProbe, hasDependencyProbeCandidate
 import { findSshAuthorization, hasSshAuthorizationCandidate, SSH_AUTHORIZATION_RULE } from './content-ssh-authorization.js';
 import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_REQUEST_RULE, LOAD_SENSITIVE_REQUEST_RULE } from './content-install-sensitive-request.js';
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
+import { evaluateGitHubApiMaintenanceAuth } from './github-api-maintenance-auth.js';
 import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
 import { tokenizeSourceDetailed, type SourceToken, type SourceTokenization } from './source-tokens.js';
 import { TarScanInput, type TarRead } from './tar-scan-input.js';
@@ -392,6 +393,8 @@ function* scanTar(
   let nextLinkPath: string | undefined;
   const filePaths: string[] = [];
   const installHooks = new InstallHookEntries();
+  let ordinaryArchive = integrity.strong;
+  let review: { index: number; path: string; data: Buffer; other?: ScanFinding } | undefined;
   const reportedSessions = integrity.strong ? new ReportedSessionFiles() : undefined;
   const ownedFileFindings: Array<[string, ScanFinding]> = [];
 
@@ -423,6 +426,7 @@ function* scanTar(
       const headerPath = prefix ? `${prefix}/${name}` : name;
       const declaredSize = readTarSize(header);
       const type = String.fromCharCode(header[156] || 0);
+      if (type !== '0' && type !== '\0') ordinaryArchive = false;
       const metadata = type === 'x' || type === 'L' || type === 'K';
       const regular = type === '\0' || type === '0' || type === '7';
       if (metadata && declaredSize > 64 * 1024) throw new Error('extended tar metadata is too large');
@@ -463,6 +467,7 @@ function* scanTar(
       nextLinkPath = undefined;
 
       if (isUnsafeArchivePath(entry.path)) {
+        ordinaryArchive = false;
         emit({
           ruleId: 'content-archive-path',
           ruleName: 'Unsafe archive path',
@@ -721,7 +726,7 @@ function* scanTar(
       const transmitted = !knownEnvironment && environmentCandidate && sourceTokens
         ? findEnvironmentRequest(content, sourceTokens) : undefined;
       if (transmitted || knownEnvironment) {
-        emit({
+        const finding: ScanFinding = {
           ruleId: 'content-sensitive-network',
           ruleName: 'Sensitive environment access with networking',
           severity: Severity.High,
@@ -733,7 +738,16 @@ function* scanTar(
           codeSnippet: knownEnvironment?.snippet,
           recommendation: 'Verify no credentials or host information can be transmitted unexpectedly.',
           category: FindingCategory.SensitiveExposure,
-        });
+        };
+        // Keep the first alert even on exceptions. A verified match may replace
+        // only that fallback, never evidence from a second file or a concrete flow.
+        if (review) review.other ??= finding;
+        else if (ordinaryArchive && !truncated && javascript && knownEnvironment && sourceTokens &&
+            entry.data.length === entry.declaredSize && entry.data.length <= 16 * 1024 &&
+            !emitted.has(finding.ruleId) && !findEnvironmentRequest(content, sourceTokens)) {
+          review = { index: findings.length, path: entry.path, data: entry.data };
+        }
+        emit(finding);
       }
     }
   } catch (error) {
@@ -772,6 +786,15 @@ function* scanTar(
   }
   const verifiedSourceReferences: VerifiedSourceReference[] = [];
   if (directoryComplete) {
+    if (review && ordinaryArchive && !truncated) {
+      const lifecycle = installHooks.maintenanceFacts(review.path);
+      if (lifecycle && evaluateGitHubApiMaintenanceAuth({
+        content: review.data, filePath: review.path, javascript: true, lifecycle,
+      }).shouldNarrow) {
+        if (review.other) findings[review.index] = review.other;
+        else emitted.delete(findings.splice(review.index, 1)[0].ruleId);
+      }
+    }
     const session = reportedSessions?.finding(path => installHooks.ownsRegularFile(path));
     if (session?.filePath) ownedFileFindings.push([session.filePath, session]);
     for (const finding of installHooks.pluginFindings()) emit(finding);

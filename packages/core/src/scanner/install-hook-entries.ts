@@ -1,9 +1,27 @@
 import { posix } from 'node:path';
+import { validatePackageName, validateVersion } from '../registry/validator.js';
 import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
 import { sensitiveRequestFinding } from './content-install-sensitive-request.js';
 import type { PluginResponseEvidence } from './content-plugin-response.js';
 import { shellTokens } from './readme-shell-signals.js';
 import type { ScanFinding } from './types.js';
+import type { ArchiveLifecycleFacts } from './github-api-maintenance-auth.js';
+
+// Only the simple, explicit main-file case can prove absence of a declared entry.
+// Conditional exports, binaries and automatic installs require a different proof.
+function simpleManifest(manifest: Record<string, unknown>): boolean {
+  if (typeof manifest.name !== 'string' || !validatePackageName(manifest.name).valid ||
+      typeof manifest.version !== 'string' || !validateVersion(manifest.version) ||
+      typeof manifest.main !== 'string' || !/^(?:\.\/)?[\w-]+\.(?:js|cjs|mjs)$/.test(manifest.main) ||
+      ![undefined, 'commonjs', 'module'].includes(manifest.type as string | undefined)) return false;
+  if (['exports', 'imports', 'bin', 'directories', 'module', 'browser', 'gypfile', 'workspaces']
+    .some(key => Object.hasOwn(manifest, key))) return false;
+  const scripts = manifest.scripts;
+  if (scripts === undefined) return true;
+  if (!scripts || typeof scripts !== 'object' || Array.isArray(scripts)) return false;
+  return Object.entries(scripts).every(([key, value]) => typeof value === 'string' &&
+    !/^(?:(?:pre|post)?(?:install|prepare|dependencies)|prepublish)$/i.test(key.trim()));
+}
 
 export const archivePath = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\/$/, '');
 export const localScript = (name: string) => /^(?:\.\/)?[\w][\w ./-]*\.(?:js|cjs|mjs)$/.test(name) &&
@@ -55,6 +73,8 @@ function commonJsExport(value: unknown, depth = 0): string | undefined {
 export class InstallHookEntries {
   private root?: string;
   private hasRootManifest = false;
+  private simpleLayout = true;
+  private simpleRoot = false;
   private ambiguousRoot = false;
   private loadEntry?: string;
   private packageName?: string;
@@ -72,6 +92,7 @@ export class InstallHookEntries {
 
   observeEntry(rawPath: string, type: string): void {
     const path = archivePath(rawPath);
+    if (rawPath !== path || (type !== '0' && type !== '\0') || this.entries.has(path)) this.simpleLayout = false;
     if (path === '.') return;
     const root = path.split('/', 1)[0];
     this.root ??= root;
@@ -98,6 +119,7 @@ export class InstallHookEntries {
       this.commonJs.set(path, manifest?.type !== 'module');
       if (path !== `${this.root}/package.json` || !manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return;
       this.hasRootManifest = true;
+      this.simpleRoot = !content.includes('\uFFFD') && simpleManifest(manifest);
       this.packageName = typeof manifest.name === 'string' ? manifest.name : undefined;
       this.hasExports = Object.hasOwn(manifest, 'exports');
       const load = Object.hasOwn(manifest, 'exports') ? commonJsExport(manifest.exports) : manifest.main ?? 'index.js';
@@ -173,6 +195,26 @@ export class InstallHookEntries {
   ownsRegularFile(path: string): boolean {
     return this.hasRootManifest && !this.ambiguousRoot && !!this.root && path.startsWith(this.root + '/') &&
       this.regular(posix.join(this.root, 'package.json')) && this.regular(path);
+  }
+
+  /** Resolve declared entrypoints only after the archive directory is complete. */
+  maintenanceFacts(path: string): ArchiveLifecycleFacts | undefined {
+    const main = this.loadEntry;
+    if (!this.simpleLayout || !this.simpleRoot || this.root !== 'package' || !main ||
+        !this.ownsRegularFile(main) || !this.ownsRegularFile(path) ||
+        !/^package\/(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/.test(path) ||
+        path.split('/').includes('node_modules') || path.toLowerCase() === main.toLowerCase()) return;
+    const names = new Set<string>();
+    for (const name of this.entries.keys()) {
+      const key = name.toLowerCase();
+      if (names.has(key) || /[. ](?:\/|$)|:/.test(key)) return;
+      names.add(key);
+    }
+    if (names.has('package/binding.gyp') || names.has('package/ep.json')) return;
+    for (let dir = posix.dirname(path); dir !== this.root; dir = posix.dirname(dir)) {
+      if (names.has(dir.toLowerCase()) || names.has(dir.toLowerCase() + '/package.json')) return;
+    }
+    return { hasRootManifest: true, installHooks: [], lifecycleReferencedPaths: [], publicEntrypoints: [main] };
   }
 
   private commonJsEntry(path: string): boolean {
