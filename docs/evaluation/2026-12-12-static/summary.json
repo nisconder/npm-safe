@@ -1,0 +1,784 @@
+{
+  "oldReview": {
+    "inputTokens": 295095,
+    "outputTokens": 239967,
+    "individuallyAffordable": 2,
+    "maximumCallsAtRecordedCost": 1,
+    "inputAloneOverBatchBudget": 16,
+    "cheapestTwoCombinedTokens": 5764,
+    "modelAlertsAmongAffordable": 0,
+    "limitCases": 9,
+    "limitMalicious": 9,
+    "limitTokens": 199842,
+    "limitNowAlert": 7,
+    "combinedUnknownNowSafe": [
+      "original-03",
+      "original-04",
+      "original-11"
+    ],
+    "combinedAlertNowNonAlert": []
+  },
+  "panels": {
+    "history": {
+      "registered": 174,
+      "scored": 168,
+      "statuses": {
+        "verified": 168,
+        "unavailable": 6
+      },
+      "base": {
+        "alerts": 55,
+        "safe": 84,
+        "unknown": 29,
+        "suspicious": 48,
+        "dangerous": 7,
+        "error": 0,
+        "coverage": {
+          "complete": 112,
+          "partial": 56,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 64,
+        "safe": 75,
+        "unknown": 29,
+        "suspicious": 55,
+        "dangerous": 9,
+        "error": 0,
+        "coverage": {
+          "complete": 112,
+          "partial": 56,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [
+        "history-066",
+        "history-077",
+        "history-083",
+        "history-090",
+        "history-098",
+        "history-120",
+        "history-128",
+        "history-129",
+        "history-134"
+      ],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "anchors": {
+      "registered": 304,
+      "scored": 304,
+      "statuses": {
+        "verified": 304
+      },
+      "base": {
+        "alerts": 3,
+        "safe": 200,
+        "unknown": 101,
+        "suspicious": 3,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 225,
+          "partial": 79,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 2,
+        "safe": 201,
+        "unknown": 101,
+        "suspicious": 2,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 225,
+          "partial": 79,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [
+        "anchors-041"
+      ],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "fresh": {
+      "registered": 5,
+      "scored": 4,
+      "statuses": {
+        "verified": 4,
+        "http-404": 1
+      },
+      "base": {
+        "alerts": 1,
+        "safe": 3,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 4,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 1,
+        "safe": 3,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 4,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "controls": {
+      "registered": 46,
+      "scored": 45,
+      "statuses": {
+        "verified": 45,
+        "size": 1
+      },
+      "base": {
+        "alerts": 3,
+        "safe": 40,
+        "unknown": 2,
+        "suspicious": 3,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 43,
+          "partial": 2,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 3,
+        "safe": 40,
+        "unknown": 2,
+        "suspicious": 3,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 43,
+          "partial": 2,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "development": {
+      "registered": 47,
+      "scored": 47,
+      "statuses": {
+        "verified": 47
+      },
+      "base": {
+        "alerts": 26,
+        "safe": 21,
+        "unknown": 0,
+        "suspicious": 23,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 47,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 26,
+        "safe": 21,
+        "unknown": 0,
+        "suspicious": 23,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 47,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "holdout": {
+      "registered": 47,
+      "scored": 47,
+      "statuses": {
+        "verified": 47
+      },
+      "base": {
+        "alerts": 23,
+        "safe": 24,
+        "unknown": 0,
+        "suspicious": 20,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 47,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 23,
+        "safe": 24,
+        "unknown": 0,
+        "suspicious": 20,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 47,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "original-malicious": {
+      "registered": 18,
+      "scored": 18,
+      "statuses": {
+        "verified": 17,
+        "missing-archive": 1
+      },
+      "base": {
+        "alerts": 8,
+        "safe": 9,
+        "unknown": 1,
+        "suspicious": 7,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 17,
+          "partial": 0,
+          "unavailable": 1
+        }
+      },
+      "candidate": {
+        "alerts": 13,
+        "safe": 4,
+        "unknown": 1,
+        "suspicious": 12,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 17,
+          "partial": 0,
+          "unavailable": 1
+        }
+      },
+      "newAlerts": [
+        "original-02",
+        "original-07",
+        "original-08",
+        "original-10",
+        "original-16"
+      ],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "original-benign": {
+      "registered": 12,
+      "scored": 12,
+      "statuses": {
+        "verified": 12
+      },
+      "base": {
+        "alerts": 0,
+        "safe": 12,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 12,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 0,
+        "safe": 12,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 12,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "screened": {
+      "registered": 116,
+      "scored": 111,
+      "statuses": {
+        "verified": 111,
+        "unavailable": 5
+      },
+      "base": {
+        "alerts": 37,
+        "safe": 57,
+        "unknown": 17,
+        "suspicious": 32,
+        "dangerous": 5,
+        "error": 0,
+        "coverage": {
+          "complete": 77,
+          "partial": 34,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 45,
+        "safe": 49,
+        "unknown": 17,
+        "suspicious": 39,
+        "dangerous": 6,
+        "error": 0,
+        "coverage": {
+          "complete": 77,
+          "partial": 34,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [
+        "history-066",
+        "history-077",
+        "history-083",
+        "history-090",
+        "history-098",
+        "history-120",
+        "history-129",
+        "history-134"
+      ],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "late": {
+      "registered": 5,
+      "scored": 5,
+      "statuses": {
+        "verified": 5
+      },
+      "base": {
+        "alerts": 2,
+        "safe": 3,
+        "unknown": 0,
+        "suspicious": 2,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 5,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 2,
+        "safe": 3,
+        "unknown": 0,
+        "suspicious": 2,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 5,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "withoutVerifiedReferences": {
+      "registered": 108,
+      "scored": 108,
+      "statuses": {
+        "verified": 108
+      },
+      "base": {
+        "alerts": 34,
+        "safe": 57,
+        "unknown": 17,
+        "suspicious": 29,
+        "dangerous": 5,
+        "error": 0,
+        "coverage": {
+          "complete": 77,
+          "partial": 31,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 42,
+        "safe": 49,
+        "unknown": 17,
+        "suspicious": 36,
+        "dangerous": 6,
+        "error": 0,
+        "coverage": {
+          "complete": 77,
+          "partial": 31,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [
+        "history-066",
+        "history-077",
+        "history-083",
+        "history-090",
+        "history-098",
+        "history-120",
+        "history-129",
+        "history-134"
+      ],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "fresh-unmatched": {
+      "registered": 3,
+      "scored": 3,
+      "statuses": {
+        "verified": 3
+      },
+      "base": {
+        "alerts": 1,
+        "safe": 2,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 3,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 1,
+        "safe": 2,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 1,
+        "error": 0,
+        "coverage": {
+          "complete": 3,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "controls-unmatched": {
+      "registered": 28,
+      "scored": 28,
+      "statuses": {
+        "verified": 28
+      },
+      "base": {
+        "alerts": 1,
+        "safe": 25,
+        "unknown": 2,
+        "suspicious": 1,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 26,
+          "partial": 2,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 1,
+        "safe": 25,
+        "unknown": 2,
+        "suspicious": 1,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 26,
+          "partial": 2,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "reserve-context-true": {
+      "registered": 43,
+      "scored": 43,
+      "statuses": {
+        "verified": 43
+      },
+      "base": {
+        "alerts": 23,
+        "safe": 20,
+        "unknown": 0,
+        "suspicious": 20,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 43,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 23,
+        "safe": 20,
+        "unknown": 0,
+        "suspicious": 20,
+        "dangerous": 3,
+        "error": 0,
+        "coverage": {
+          "complete": 43,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    },
+    "reserve-context-false": {
+      "registered": 4,
+      "scored": 4,
+      "statuses": {
+        "verified": 4
+      },
+      "base": {
+        "alerts": 0,
+        "safe": 4,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 4,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "candidate": {
+        "alerts": 0,
+        "safe": 4,
+        "unknown": 0,
+        "suspicious": 0,
+        "dangerous": 0,
+        "error": 0,
+        "coverage": {
+          "complete": 4,
+          "partial": 0,
+          "unavailable": 0
+        }
+      },
+      "newAlerts": [],
+      "lostAlerts": [],
+      "safeToUnresolved": [],
+      "coverageLosses": []
+    }
+  },
+  "ruleSetOverlap": {
+    "reserveVsAnchors": {
+      "missedSafe": 24,
+      "clearedControls": 201,
+      "sharedWithControls": 23,
+      "maxAdditionalAlertsWithNoLostClearances": 1,
+      "groups": [
+        {
+          "rules": [],
+          "missed": 6,
+          "controls": 90
+        },
+        {
+          "rules": [
+            "content-process-exec"
+          ],
+          "missed": 2,
+          "controls": 56
+        },
+        {
+          "rules": [
+            "content-process-exec",
+            "install-script"
+          ],
+          "missed": 4,
+          "controls": 19
+        },
+        {
+          "rules": [
+            "install-script"
+          ],
+          "missed": 11,
+          "controls": 13
+        },
+        {
+          "rules": [
+            "suspicious-build-metadata"
+          ],
+          "missed": 1,
+          "controls": 0
+        }
+      ]
+    },
+    "reserveVsUnmatchedControls": {
+      "missedSafe": 24,
+      "clearedControls": 25,
+      "sharedWithControls": 23,
+      "maxAdditionalAlertsWithNoLostClearances": 1,
+      "groups": [
+        {
+          "rules": [],
+          "missed": 6,
+          "controls": 12
+        },
+        {
+          "rules": [
+            "content-process-exec"
+          ],
+          "missed": 2,
+          "controls": 8
+        },
+        {
+          "rules": [
+            "content-process-exec",
+            "install-script"
+          ],
+          "missed": 4,
+          "controls": 1
+        },
+        {
+          "rules": [
+            "install-script"
+          ],
+          "missed": 11,
+          "controls": 1
+        },
+        {
+          "rules": [
+            "suspicious-build-metadata"
+          ],
+          "missed": 1,
+          "controls": 0
+        }
+      ]
+    },
+    "screenedVsAnchors": {
+      "missedSafe": 49,
+      "clearedControls": 201,
+      "sharedWithControls": 47,
+      "maxAdditionalAlertsWithNoLostClearances": 2,
+      "groups": [
+        {
+          "rules": [],
+          "missed": 15,
+          "controls": 90
+        },
+        {
+          "rules": [
+            "content-native-binary"
+          ],
+          "missed": 1,
+          "controls": 2
+        },
+        {
+          "rules": [
+            "content-native-binary",
+            "content-process-exec"
+          ],
+          "missed": 2,
+          "controls": 1
+        },
+        {
+          "rules": [
+            "content-process-exec"
+          ],
+          "missed": 21,
+          "controls": 56
+        },
+        {
+          "rules": [
+            "content-process-exec",
+            "install-script"
+          ],
+          "missed": 5,
+          "controls": 19
+        },
+        {
+          "rules": [
+            "content-process-exec",
+            "install-script",
+            "suspicious-build-metadata"
+          ],
+          "missed": 1,
+          "controls": 0
+        },
+        {
+          "rules": [
+            "install-script"
+          ],
+          "missed": 3,
+          "controls": 13
+        },
+        {
+          "rules": [
+            "suspicious-build-metadata"
+          ],
+          "missed": 1,
+          "controls": 0
+        }
+      ]
+    }
+  },
+  "timing": {
+    "medianMs": 2721.8,
+    "relativeSpeed": 129.052,
+    "withinTarget": 7,
+    "thresholdMs": 3512.54,
+    "indexMatched": 18,
+    "modelTokens": 0
+  },
+  "statistics": {
+    "targetMissFraction": "11/1800",
+    "zeroMissMinimumOneSided95": 489,
+    "hypotheticalZeroMissUpperBoundAt47": 0.0617501347
+  }
+}
