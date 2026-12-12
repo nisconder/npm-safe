@@ -1,0 +1,41 @@
+{
+  "indexSha256": "197f4a94917bdb5615bf4ab283fce702c6b317a3947052887d40740faa2a042c",
+  "matchedSummaries": true,
+  "commit": "143afea5d779d25b9592bee13847ea317b9683d3",
+  "controls": {
+    "isomorphic-git": "safe",
+    "basic-ftp": "safe"
+  },
+  "removed": {
+    "no-matching-published-version": 8,
+    "dangerous": 7,
+    "unknown": 2
+  },
+  "rawReceiptSha256": "d64a638a5ed051cbdb7261a8900786b92825fdc101a432d072d463c3a24177a8",
+  "cli": {
+    "removed": {
+      "summary": {
+        "safe": 0,
+        "suspicious": 0,
+        "dangerous": 7,
+        "unknown": 2,
+        "errors": 8,
+        "deepIncomplete": 7
+      },
+      "lockSha256": "38019b4c66d0622ebfd7855ecb785269f52ff73e77dde84d2656e17a0483daaf",
+      "exitCode": 2
+    },
+    "controls": {
+      "summary": {
+        "safe": 2,
+        "suspicious": 0,
+        "dangerous": 0,
+        "unknown": 0,
+        "errors": 0,
+        "deepIncomplete": 0
+      },
+      "lockSha256": "6348d5ce5bba7bfdd12e3470bccd8e3556507583e69c31974846e3cc3f3d2038",
+      "exitCode": 0
+    }
+  }
+}
