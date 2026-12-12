@@ -1,5 +1,5 @@
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
-import { MAX_SOURCE_TOKENS, tokenizeSourceDetailed } from './source-tokens.js';
+import { boundedSourceLimit, MAX_SOURCE_TOKENS, tokenizeSourceDetailed } from './source-tokens.js';
 
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
 const SCRIPT_TYPE = /^(?:module|(?:application|text)\/(?:java|ecma)script)(?:\s*;.*)?$/i;
@@ -7,12 +7,13 @@ const SCRIPT_TYPE = /^(?:module|(?:application|text)\/(?:java|ecma)script)(?:\s*
 /** Apply JS argument-local evidence and a shared token budget to executable inline code. */
 export function findHtmlDynamicExecution(html: string, maxTokens = MAX_SOURCE_TOKENS) {
   const tagName = /<\/?([A-Za-z][A-Za-z0-9:-]*)/y;
-  let cursor = 0, remaining = maxTokens, truncated = false;
+  let cursor = 0, truncated = false;
+  let remaining = boundedSourceLimit(maxTokens, MAX_SOURCE_TOKENS);
   function inspect(body: string, start: number) {
     if (!hasDynamicExecutionCandidate(body)) return null;
     if (remaining <= 0) { truncated = true; return null; }
     const lexical = tokenizeSourceDetailed(body, { maxTokens: remaining });
-    remaining -= lexical.tokens.length;
+    remaining -= lexical.rawTokenCount;
     truncated ||= lexical.truncated;
     const hit = findDynamicExecution(body, lexical.tokens);
     return hit && { ...hit, line: html.slice(0, start).split(/\r?\n/).length - 1 + hit.line };

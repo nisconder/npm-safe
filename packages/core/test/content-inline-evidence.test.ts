@@ -17,6 +17,11 @@ describe('executable source evidence', () => {
     assert.equal(dynamic('<button\nonclick="' + marker + '">Show</button>')?.lineNumber, 2);
     assert.equal(scan('report.html', '<script>let a; let b; ' + marker + ';</script>', 3).summary.status, 'partial');
   });
+  it('shares the raw token budget across scripts before folding adjacent strings', () => {
+    const scripts = "<script>Function('return ' + '42');</script>".repeat(2);
+    assert.equal(scan('report.html', scripts, 13).summary.status, 'partial');
+    assert.equal(scan('report.html', scripts, 14).summary.status, 'complete');
+  });
   it('ignores inert script text, attributes, unrelated assets and prose', () => {
     for (const html of [
       '<!-- <script>' + marker + '</script> -->', '<script type="application/json">' + marker + '</script>',
