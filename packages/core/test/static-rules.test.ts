@@ -683,6 +683,20 @@ describe("registry-mismatch rule", () => {
     assert.strictEqual(finding, undefined);
   });
 
+  it("accepts both npm HTTPS root spellings without trusting non-root destinations", () => {
+    const mismatched = (registry: string) =>
+      analyzer.analyze("", { name: "fixture", version: "1.0.0", publishConfig: { registry } })
+        .findings.some(f => f.ruleId === "registry-mismatch");
+    for (const url of ["https://registry.npmjs.org", "https://registry.npmjs.org/"]) {
+      assert.equal(mismatched(url), false, url);
+    }
+    for (const url of [
+      "http://registry.npmjs.org/", "https://registry.npmjs.org.example.invalid/",
+      "https://registry.npmjs.org:8443/", "https://registry.npmjs.org/private/",
+      "https://registry.npmjs.org/?custom=1", "https://registry.npmjs.org/#test",
+    ]) assert.equal(mismatched(url), true, url);
+  });
+
   it("does not flag when no publishConfig", () => {
     const pkg = { name: "pkg", version: "1.0.0" };
     const report = analyzer.analyze("", pkg);
