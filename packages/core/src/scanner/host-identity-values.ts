@@ -2,6 +2,7 @@ import { requiredModuleAt, type SecretSyntax } from './secret-flow-syntax.js';
 import { objectFields, singleAssignedValue } from './secret-flow-value.js';
 import { topLevelRanges, type BindingRange } from './source-binding-patterns.js';
 import { globalReferenceCheck } from './source-bindings.js';
+import { expressionEnd } from './network-flow-expression.js';
 
 export type GlobalCheck = (index: number, name: string) => boolean;
 export const enum HostField { Hostname = 1, Account = 2, Directory = 4 }
@@ -69,6 +70,56 @@ export function hostObject(syntax: SecretSyntax, range: BindingRange | undefined
   for (const value of object.fields.values()) {
     if (value) fields |= scalar(syntax, value, global);
   }
+  return fields;
+}
+
+/** Only a fresh object, consecutive own writes and at most one direct alias
+ * are supported here. A read, escape or intervening statement breaks the proof. */
+export function assembledHostForm(syntax: SecretSyntax, range: BindingRange, global: GlobalCheck): number {
+  const { tokens, pairs, content, owner } = syntax;
+  const at = range.start;
+  if (range.end !== at + 1 || tokens[at]?.kind !== 'identifier') return 0;
+  const initial = singleAssignedValue(syntax, tokens[at].value, at);
+  if (!initial || owner(initial.start) !== owner(at)) return 0;
+  const alias = initial.end === initial.start + 1 && tokens[initial.start].kind === 'identifier';
+  const use = alias ? initial.start : at;
+  const name = tokens[use].value;
+  const object = alias ? singleAssignedValue(syntax, name, use) : initial;
+  if (!object || object.end !== object.start + 2 || tokens[object.start].value !== '{' ||
+      pairs.get(object.start) !== object.start + 1 || owner(object.start) !== owner(at) ||
+      at - object.start > 512 || tokens[object.end]?.value !== ';') return 0;
+  const values = new Map<string, number>();
+  let i = object.end + 1;
+  while (i < use && tokens[i].kind === 'identifier' && tokens[i].value === name) {
+    if (syntax.binding(name, i) !== syntax.binding(name, use) || values.size >= 24) return 0;
+    const key = tokens[i + 2];
+    if (tokens[i + 1]?.value === '.' && key?.kind === 'identifier') i += 3;
+    else if (tokens[i + 1]?.value === '[' && key?.kind === 'string' && pairs.get(i + 1) === i + 3) i += 4;
+    else return 0;
+    if (['__proto__', 'constructor', 'toJSON'].includes(key.value) || tokens[i]?.value !== '=' ||
+        ['=', '>'].includes(tokens[i + 1]?.value)) return 0;
+    const start = i + 1;
+    const end = expressionEnd(tokens, start, pairs, content);
+    if (!end || end <= start || end >= use || ![';', ','].includes(tokens[end]?.value)) return 0;
+    for (let j = start; j < end; j++) {
+      if (tokens[j].kind === 'identifier' && tokens[j].value === name && tokens[j - 1]?.value !== '.') return 0;
+    }
+    values.set(key.value, scalar(syntax, { start, end }, global));
+    i = end + 1;
+  }
+  // Only allow the optional alias declaration and the form construction in the gap.
+  if (tokens[i - 1]?.value !== ';') return 0;
+  const declaration = (p: number) => ['const','let','var'].includes(tokens[p]?.value);
+  if (alias) {
+    if (i + 3 !== use || !declaration(i) || tokens[i + 1].value !== tokens[at].value || tokens[i + 2].value !== '=' ||
+        ![',',';'].includes(tokens[use + 1]?.value)) return 0;
+    i = use + 2;
+  }
+  if (declaration(i)) i++;
+  if (tokens[i]?.kind === 'identifier' && tokens[i + 1]?.value === '=') i += 2;
+  if (i !== at - 3) return 0;
+  let fields = 0;
+  for (const field of values.values()) fields |= field;
   return fields;
 }
 

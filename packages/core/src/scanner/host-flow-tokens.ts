@@ -24,6 +24,20 @@ export function hostFlowTokens(tokens: readonly SourceToken[], constants: Return
       previous.value === 'require' && tokens[i-2]?.value !== '.';
     const property = token.kind === 'punctuation' && token.value === '[' &&
       (previous?.kind === 'identifier' || previous?.value === ')');
+    if (token.kind === 'identifier' && previous?.kind === 'punctuation' && ['[', ','].includes(previous.value) &&
+        tokens[i+1]?.value === '(') {
+      const end = pairs.get(i+1);
+      if (end !== undefined && end-i <= 40 && tokens[end+1]?.value === '+') {
+        if (--budget < 0) return;
+        const prefix = value(i, end+1);
+        if (typeof prefix === 'string' && prefix.length <= 512 && /^https?:\/\/[^\\\s#]+[?&]$/i.test(prefix)) {
+          view.push({ kind: 'string', value: prefix, start: token.start, end: tokens[end].end, concealed: true });
+          i = end;
+          changed = true;
+          continue;
+        }
+      }
+    }
     if (property && close === i+2 && tokens[i+1].kind === 'string' && METHODS.has(tokens[i+1].value)) {
       view.push({ ...token, value: '.' }, { ...tokens[i+1], kind: 'identifier', end: tokens[close].end });
       changed = true;
@@ -40,7 +54,9 @@ export function hostFlowTokens(tokens: readonly SourceToken[], constants: Return
         i = close;
         continue;
       }
-      if (typeof name === 'string' && property && METHODS.has(name)) {
+      const write = tokens[close+1]?.value === '=' && !['=', '>'].includes(tokens[close+2]?.value);
+      if (typeof name === 'string' && property && (METHODS.has(name) ||
+          (write && /^[A-Za-z_$][\w$]{0,63}$/.test(name)))) {
         view.push({ ...token, value: '.' }, { kind: 'identifier', value: name, start: tokens[i+1].start,
           end: tokens[close].end, concealed: true });
         changed = true;

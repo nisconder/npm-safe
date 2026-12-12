@@ -25,7 +25,7 @@ const domain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 const hostnamePrefix = /^[a-z0-9.-]*$/i;
 const declaration = /^(?:const|let|var)$/;
 
-function external(host: string): boolean {
+export function externalHost(host: string): boolean {
   if (isIPv4(host)) {
     const [a,b] = host.split('.').map(Number);
     return a > 0 && a < 224 && ![10,127].includes(a) && !(a === 192 && b === 168) &&
@@ -40,7 +40,7 @@ function hostInDomain(value: string | undefined): boolean {
   const suffix = value.slice(value.indexOf('.', last) + 1);
   const expanded = value.replaceAll(HOST, 'machine').replaceAll(RANDOM, 'nonce');
   return value.indexOf('.', last) >= 0 && domain.test(suffix) && hostnamePrefix.test(expanded) &&
-    domain.test(expanded) && external(suffix);
+    domain.test(expanded) && externalHost(suffix);
 }
 
 /** Follow a very small string grammar. Keep unknown, mutable and discarded values out of the proof. */
@@ -202,7 +202,7 @@ export function findStartupHostDisclosure(source: string, path: string, tokens: 
       const fields = options.fields;
       const host = trace(fields.get(fields.has('hostname') ? 'hostname' : 'host'));
       if (hostInDomain(host)) channel = 'http-host';
-      else if (host && external(host)) {
+      else if (host && externalHost(host)) {
         const target = trace(fields.get('path'));
         const headers = objectFields(syntax,fields.get('headers'),0,budget);
         if (!target?.startsWith('/') || !target.split('#',1)[0].includes(HOST) || !headers || headers.unknown) continue;

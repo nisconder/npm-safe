@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { scanConcealedContent, hasConcealedCodeCandidate } from '../src/scanner/content-concealed-code.js';
 import { concealedConstants } from '../src/scanner/concealed-string-table.js';
+import { hostFlowTokens } from '../src/scanner/host-flow-tokens.js';
 import { tokenizeSource } from '../src/scanner/source-tokens.js';
 import { analyzePackageTarball } from '../src/scanner/package-content.js';
 import { makeTarball } from './helpers/package-tarball.js';
@@ -32,6 +33,25 @@ const calls = `
 const scan = (source: string) => scanConcealedContent(source, 'index.js');
 
 describe('concealed capability combinations', () => {
+  it('preserves offsets for resolved data keys and query prefixes without expanding arbitrary strings', () => {
+    const values = ['77','displayKey','https://audit.invalid/?','random','field-name','not a URL','forEach','spare'];
+    const text = tableSource(values) + [
+      'record[lookup(257)] = label;',
+      'record[lookup(260)] = label;',
+      'const items = [lookup(258) + data, lookup(261) + data];',
+      "items['forEach'](display);",
+      'const other = record[lookup(259)];',
+    ].join('\n');
+    const tokens = tokenizeSource(text);
+    const constants = concealedConstants(tokens, text);
+    const view = hostFlowTokens(tokens, constants);
+    assert.ok(view);
+    const expanded = view.filter(t => t.concealed);
+    assert.deepEqual(expanded.map(t => t.value), ['displayKey', 'https://audit.invalid/?']);
+    assert.equal(text.slice(expanded[1].start, expanded[1].end), 'lookup(258)');
+    assert.ok(view.some(t => t.kind === 'identifier' && t.value === 'forEach'));
+    assert.equal(hostFlowTokens(Array(8193).fill(tokens[0]), constants), undefined);
+  });
   it('reuses a uniquely resolved table for body analysis without promoting table data alone', () => {
     const keys = ['77','node:os','hostname','homedir','stringify','node:https','request','end'];
     const table = tableSource(keys);
