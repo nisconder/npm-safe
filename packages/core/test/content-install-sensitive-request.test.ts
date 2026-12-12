@@ -97,6 +97,19 @@ describe('sensitive data reaches an HTTP request during package load', () => {
     assert.ok(findings({ type: 'module' }, 'index.js').every(finding => finding.ruleId !== loadRule));
   });
 
+  it('connects an eager local import to the entry chosen by exports', () => {
+    const through = (exports: object) => analyzePackageTarball(makeTarball([
+      { path: 'package/index.js', content: "require('./inner.cjs');" },
+      { path: 'package/inner.cjs', content: transfer },
+      { path: 'package/other.js', content: 'module.exports = 42;' },
+      { path: 'package/package.json', content: JSON.stringify({ exports }) },
+    ])).findings.find(finding => finding.ruleId === loadRule);
+    const found = through({ require: './index.js', default: './other.js' });
+    assert.deepEqual(found?.startupPath, ['package/index.js', 'package/inner.cjs']);
+    assert.equal(found?.filePath, 'package/inner.cjs');
+    assert.equal(through({ default: './other.js', require: './index.js' }), undefined);
+  });
+
   it('resolves the CommonJS export and follows its property order', () => {
     assert.ok(findings({ exports: { '.': { import: './ordinary.cjs', require: './index.cjs' } } })
       .some(finding => finding.ruleId === loadRule));

@@ -392,7 +392,7 @@ function* scanTar(
   let nextPath: string | undefined;
   let nextLinkPath: string | undefined;
   const filePaths: string[] = [];
-  const installHooks = new InstallHookEntries();
+  const installHooks = new InstallHookEntries(options.maxTokensPerFile);
   let ordinaryArchive = integrity.strong;
   let review: { index: number; path: string; data: Buffer; other?: ScanFinding } | undefined;
   const reportedSessions = integrity.strong ? new ReportedSessionFiles() : undefined;
@@ -550,6 +550,7 @@ function* scanTar(
         if (entry.path.includes('package.json')) reportedSessions?.readRootManifest(archivePath(entry.path), content);
       }
       const javascript = JAVASCRIPT_EXTENSIONS.has(extension);
+      if (javascript) installHooks.graph.observe(archivePath(entry.path), content);
       const processCandidate = content.includes('require') && (content.includes('+') || content.includes('\\'));
       const browserCandidate = content.includes('fetch') && content.includes('XMLHttpRequest') && content.includes('Response');
       const dynamicCandidate = hasDynamicExecutionCandidate(content);

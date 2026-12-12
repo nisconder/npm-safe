@@ -4,6 +4,7 @@ import { selfRemovingTransferFinding } from './content-install-written-transfer.
 import { sensitiveRequestFinding } from './content-install-sensitive-request.js';
 import type { PluginResponseEvidence } from './content-plugin-response.js';
 import { shellTokens } from './readme-shell-signals.js';
+import { StartupGraph } from './startup-graph.js';
 import type { ScanFinding } from './types.js';
 import type { ArchiveLifecycleFacts } from './github-api-maintenance-auth.js';
 
@@ -71,6 +72,10 @@ function commonJsExport(value: unknown, depth = 0): string | undefined {
 
 /** Link evidence to verified package entries after all TAR members have been seen. */
 export class InstallHookEntries {
+  readonly graph: StartupGraph;
+  constructor(tokenLimit?: number) {
+    this.graph = new StartupGraph(tokenLimit);
+  }
   private root?: string;
   private hasRootManifest = false;
   private simpleLayout = true;
@@ -245,6 +250,28 @@ export class InstallHookEntries {
       const requestLine = this.requests.get(entry);
       if (requestLine !== undefined) yield sensitiveRequestFinding(entry, requestLine, false);
       yield* this.startupFindings.get(entry) ?? [];
+    }
+    // Keep direct evidence first. A normal import cannot turn a lifecycle-only signal into an alert.
+    if (!this.requests.size && !this.startupFindings.size && !this.candidates.size) return;
+    const starts = new Set(this.hooks);
+    if (entry) starts.add(entry);
+    for (const start of starts) {
+      const install = this.hooks.has(start);
+      const usable = (path: string) => this.ownsRegularFile(path) && this.commonJsEntry(path);
+      for (const chain of this.graph.walk(this.root, this.entries, start, usable)) {
+        const file = chain[chain.length - 1];
+        const request = this.requests.get(file);
+        if (request !== undefined) {
+          const finding = sensitiveRequestFinding(file, request, install);
+          yield { ...finding, startupPath: chain,
+            message: 'A module loaded at package startup supplies sensitive host data as an HTTP request body.' };
+        }
+        for (const finding of this.startupFindings.get(file) ?? []) yield { ...finding, startupPath: chain };
+        if (!install) continue;
+        for (const { finding, requiredFile } of this.candidates.get(file) ?? []) {
+          if (!requiredFile || this.ownsRegularFile(requiredFile)) yield { ...finding, startupPath: chain };
+        }
+      }
     }
   }
 }

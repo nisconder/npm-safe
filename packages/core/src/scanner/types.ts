@@ -69,6 +69,8 @@ export interface ScanFinding {
   readonly lineNumber?: number;
   /** Optional archive-relative path of the file that triggered the finding. */
   readonly filePath?: string;
+  /** Verified archive paths from a startup entry through eager local imports, when present. */
+  readonly startupPath?: readonly string[];
   /** Optional remediation guidance. */
   readonly recommendation?: string;
   /** Category classifying the nature of this finding. */
