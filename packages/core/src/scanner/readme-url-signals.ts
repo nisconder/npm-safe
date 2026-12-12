@@ -11,6 +11,10 @@ export function findExecutableLinks(readme: string): readonly { url: string; lin
       candidate = candidate.slice(0, end);
       try {
         const url = new URL(candidate);
+        // A commit-pinned source viewer is an HTML page. Never suppress a
+        // download query, an executable binary, or an arbitrary lookalike host.
+        if (url.origin === 'https://github.com' && !url.username && !url.password && !url.search &&
+            /^\/[\w-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\/(?:[\w.-]+\/)*[\w.-]+\.(?:sh|bat|ps1|cmd)$/i.test(url.pathname)) continue;
         let pathname = url.pathname;
         try { pathname = decodeURIComponent(pathname); } catch { /* Keep malformed escapes literal. */ }
         if (/\.(?:exe|sh|bat|ps1|cmd|scr|msi)$/i.test(pathname)) {

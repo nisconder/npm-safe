@@ -12,6 +12,7 @@ import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
+import { CREDENTIAL_CHECK_RULE, onlyCredentialGuards } from './credential-guard.js';
 import { DYNAMIC_INPUT_RULE, findDynamicInput, hasDynamicInputCandidate } from './content-dynamic-input.js';
 import { findHtmlDynamicExecution } from './content-html-script.js';
 import { globalReferenceCheck } from './source-bindings.js';
@@ -90,6 +91,7 @@ export const CONTENT_SCAN_RULES = [
   STARTUP_HOST_QUERY_RULE,
   STARTUP_HOST_DISCLOSURE_RULE,
   DYNAMIC_INPUT_RULE,
+  CREDENTIAL_CHECK_RULE,
   STARTUP_STREAM_COMMAND_RULE,
   INSTALL_SENSITIVE_REQUEST_RULE,
   LOAD_SENSITIVE_REQUEST_RULE,
@@ -751,9 +753,18 @@ function* scanTar(
 
       const knownEnvironment = !sensitiveCandidate ? undefined : javascript
         ? sensitiveJsRead(content, sourceTokens ?? []) : lineForMatch(content, SENSITIVE_ENV_PATTERN);
-      const transmitted = !knownEnvironment && environmentCandidate && sourceTokens
+      const guard = knownEnvironment && javascript && !truncated && sourceTokens && onlyCredentialGuards(sourceTokens);
+      const transmitted = (!knownEnvironment || guard) && environmentCandidate && sourceTokens
         ? findEnvironmentRequest(content, sourceTokens) : undefined;
-      if (transmitted || knownEnvironment) {
+      if (guard && !transmitted) {
+        emit({
+          ruleId: CREDENTIAL_CHECK_RULE.id, ruleName: CREDENTIAL_CHECK_RULE.name,
+          severity: CREDENTIAL_CHECK_RULE.severity, category: CREDENTIAL_CHECK_RULE.category,
+          filePath: entry.path, lineNumber: knownEnvironment?.line,
+          message: 'A credential presence check reports a fixed error when configuration is missing.',
+          recommendation: 'Verify that these credentials are needed for this package.',
+        });
+      } else if (transmitted || knownEnvironment) {
         const finding: ScanFinding = {
           ruleId: 'content-sensitive-network',
           ruleName: 'Sensitive environment access with networking',

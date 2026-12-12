@@ -143,6 +143,20 @@ describe('README executable URL paths', () => {
     ]) assert.deepEqual(findExecutableLinks(url), [], url);
   });
 
+  it('separates pinned GitHub source views from download URLs', () => {
+    const pinned = 'https://github.com/team/project/blob/' + 'a'.repeat(40) + '/scripts/build.sh';
+    for (const link of [pinned, pinned + '#L10-L17', pinned.replace('build.sh', 'build.ps1')]) {
+      assert.deepEqual(findExecutableLinks(link), [], link);
+    }
+    for (const link of [
+      pinned + '?raw=true', pinned + '?download=1', pinned.replace('blob/', 'raw/'),
+      pinned.replace('github.com', 'github.com.example.invalid'), pinned.replace('github.com', 'raw.githubusercontent.com'),
+      pinned.replace('github.com', 'github.com@other.invalid'), pinned.replace('github.com', 'github.com:8443'),
+      pinned.replace('build.sh', 'build.exe'), pinned.replace('blob/', 'releases/download/'),
+    ]) assert.equal(findExecutableLinks(link)[0]?.url, link, link);
+    assert.equal(findExecutableLinks(pinned + ' https://unit.invalid/tool.sh')[0]?.url, 'https://unit.invalid/tool.sh');
+  });
+
   it('preserves per-line finding counts and original evidence URLs', () => {
     const links = findExecutableLinks('Intro\nhttps://service.sh https://example.invalid/install.sh\nhttps://example.invalid/a.exe https://example.invalid/b.exe');
     assert.deepEqual(links, [
