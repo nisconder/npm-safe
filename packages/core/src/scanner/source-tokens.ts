@@ -103,21 +103,50 @@ function commentEnd(text: string, start: number): number {
   return close < 0 ? text.length : close + 2;
 }
 
+const regexPrefixes = new Set(['return', 'throw', 'case', 'yield', 'await', 'void', 'typeof', 'delete', 'else', 'do', 'instanceof', 'in', 'of']);
+const controlKeywords = new Set(['if', 'while', 'for', 'with', 'catch', 'switch']);
+
 /** Skip interpolations too: none of a template is treated as a constant string. */
 function templateEnd(text: string, start: number, depth = 0): number {
   if (depth >= 16) return text.length;
   let index = start + 1, braces = 0;
+  let operand = false, control = false, property = false;
+  const heads: boolean[] = [];
   while (index < text.length) {
     const char = text[index];
     if (char === '\\') { index += 2; continue; }
     if (!braces) {
       if (char === '`') return index + 1;
-      if (char === '$' && text[index + 1] === '{') { braces = 1; index += 2; continue; }
+      if (char === '$' && text[index + 1] === '{') {
+        braces = 1; operand = control = property = false;
+        index += 2; continue;
+      }
     } else {
-      if (char === '"' || char === "'") { index = quoted(text, index).end; continue; }
-      if (char === '`') { index = templateEnd(text, index, depth + 1); continue; }
+      if (/\s/.test(char)) { index++; continue; }
       if (char === '/' && ['/','*'].includes(text[index + 1])) { index = commentEnd(text, index); continue; }
-      if (char === '/') { index = regexEnd(text, index).end; continue; }
+      // Division follows a completed operand. Treating it as a regex opener
+      // could swallow the template end and unrelated subsequent statements.
+      const code = text.charCodeAt(index);
+      if (identifierStart(code)) {
+        const first = index++;
+        while (identifierPart(text.charCodeAt(index))) index++;
+        const word = text.slice(first, index);
+        control = !property && controlKeywords.has(word);
+        operand = property || !regexPrefixes.has(word);
+        property = false;
+        continue;
+      }
+      if (char === '(') {
+        if (heads.length >= 512) return text.length;
+        heads.push(control);
+      }
+      control = false;
+      property = char === '.';
+      if (char === '"' || char === "'") { index = quoted(text, index).end; operand = true; continue; }
+      if (char === '`') { index = templateEnd(text, index, depth + 1); operand = true; continue; }
+      if (char === '/' && !operand) { index = regexEnd(text, index).end; operand = true; continue; }
+      if (operand && (char === '+' || char === '-') && char === text[index + 1]) { index += 2; continue; }
+      operand = (code >= 48 && code <= 57) || char === ']' || (char === ')' && !heads.pop());
       if (char === '{') braces++;
       else if (char === '}') braces--;
     }
@@ -129,7 +158,7 @@ function templateEnd(text: string, start: number, depth = 0): number {
 function canStartRegex(previous?: SourceToken, afterControlHead = false): boolean {
   if (!previous) return true;
   return afterControlHead || (previous.kind === 'punctuation' && '=(:,[!&|?{;~^+*-<>%}'.includes(previous.value)) ||
-    (previous.kind === 'identifier' && ['return', 'throw', 'case', 'yield', 'await', 'void', 'typeof', 'delete', 'else', 'do', 'instanceof', 'in', 'of'].includes(previous.value));
+    (previous.kind === 'identifier' && regexPrefixes.has(previous.value));
 }
 
 export interface SourceTokenization {
@@ -197,7 +226,7 @@ export function tokenizeSourceDetailed(content: string, limits: SourceTokenLimit
         const previous = tokens.at(-1);
         const head = previous?.value === 'await' && tokens.at(-2)?.value === 'for' ? tokens.at(-2) : previous;
         controlHeads.push(head?.kind === 'identifier' &&
-          ['if', 'while', 'for', 'with', 'catch', 'switch'].includes(head.value) && tokens.at(-2)?.value !== '.');
+          controlKeywords.has(head.value) && tokens.at(-2)?.value !== '.');
       } else if (char === ')') afterControlHead = controlHeads.pop() ?? false;
       token = { kind: 'punctuation', value: char, start, end: ++index };
     }

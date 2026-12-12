@@ -39,6 +39,21 @@ describe('bounded source tokens', () => {
     assert.ok(tokens.some((token) => token.value === 'actual'));
   });
 
+  it('keeps division, regexes and nested expressions inside the template boundary', () => {
+    for (const expression of [
+      'elapsed / total', '(now() - then) / 1000', 'items[0] / 2', '12 / 3 / 2',
+      'amount /* } */ / rate', 'value / /[}]/.test(text)', '`nested ${count / 2}` / scale',
+      'enabled ? /}/.test(text) : fallback', '(() => { return /[}]/; })()',
+      '(() => { if (enabled) /[}]/.test(text); return value / scale; })()',
+    ]) {
+      const text = '`unit ${' + expression + '} more`';
+      const tokens = tokenizeSource(text + '; after();');
+      assert.deepEqual(tokens.map(t => t.value), ['', ';', 'after', '(', ')', ';'], expression);
+      assert.equal(tokens[0].kind, 'opaque');
+      assert.equal(tokens[0].end, text.length);
+    }
+  });
+
   it('resumes after a shebang instead of skipping executable code', () => {
     const tokens = tokenizeSource('#!/usr/bin/env node\nrequire("child_process");');
     assert.equal(tokens[0].value, 'require');
