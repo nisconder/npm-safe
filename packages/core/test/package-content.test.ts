@@ -100,6 +100,20 @@ describe('package-content deep scanner', () => {
     assert.ok(result.findings.some((entry) => entry.ruleId === 'content-archive-link'));
   });
 
+  it('reports missing or incomplete TAR end markers without discarding earlier evidence', async () => {
+    const complete = gunzipSync(makeTarball([{ path: '../outside.js', content: 'fixture' }]));
+    for (const trailerBytes of [0, 44, 511, 512, 513, 1023, 1024]) {
+      const archive = gzipSync(complete.subarray(0, complete.length - 1024 + trailerBytes));
+      const options = { integrity: integrity(archive) };
+      const scan = analyzePackageTarball(archive, options);
+      assert.equal(scan.summary.status, trailerBytes < 1024 ? 'partial' : 'complete', String(trailerBytes));
+      assert.equal(scan.summary.truncated, trailerBytes < 1024);
+      assert.equal(scan.summary.integrityVerified, true);
+      assert.ok(scan.findings.some(f => f.ruleId === 'content-archive-path'));
+      assert.equal(scan.findings.some(f => f.ruleId === 'content-scan-incomplete'), trailerBytes < 1024);
+    }
+  });
+
   it('treats non-zero data after the tar terminator as an invalid archive', () => {
     const archive = makeTarball([{ path: 'package/index.js', content: 'ok' }]);
     const tar = gunzipSync(archive);

@@ -577,6 +577,10 @@ export function analyzePackageTarball(
     if (!truncated && offset < tar.length && tar.subarray(offset).some((byte) => byte !== 0)) {
       throw new Error('tar archive has a truncated or non-zero trailing block');
     }
+    if (!truncated && tar.length - offset < 1024) {
+      truncated = true;
+      partialReason = 'Archive is missing a complete TAR end marker.';
+    }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     emit({
