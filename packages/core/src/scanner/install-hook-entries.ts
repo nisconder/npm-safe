@@ -91,7 +91,9 @@ export class InstallHookEntries {
   private readonly hooks = new Set<string>();
   private readonly selfRemoving = new Set<string>();
   private readonly writtenTransfers = new Map<string, number>();
-  private readonly candidates = new Map<string, { finding: ScanFinding; requiredFile?: string }[]>();
+  private readonly candidates = new Map<string, {
+    finding: ScanFinding; requiredFile?: string; format: 'commonjs' | 'module';
+  }[]>();
   private readonly requests = new Map<string, number>();
   private readonly startupFindings = new Map<string, ScanFinding[]>();
 
@@ -142,9 +144,9 @@ export class InstallHookEntries {
     } catch { /* Invalid package JSON does not establish a lifecycle entry or module type. */ }
   }
 
-  add(path: string, finding: ScanFinding, requiredFile?: string): void {
+  add(path: string, finding: ScanFinding, requiredFile?: string, format: 'commonjs' | 'module' = 'commonjs'): void {
     const candidates = this.candidates.get(path) ?? [];
-    candidates.push({ finding, requiredFile });
+    candidates.push({ finding, requiredFile, format });
     this.candidates.set(path, candidates);
   }
 
@@ -223,25 +225,41 @@ export class InstallHookEntries {
   }
 
   private commonJsEntry(path: string): boolean {
-    if (path.endsWith('.cjs')) return true;
-    if (!path.endsWith('.js')) return false;
+    return this.entryFormat(path) === 'commonjs';
+  }
+
+  private entryFormat(path: string): 'commonjs' | 'module' | undefined {
+    if (path.endsWith('.cjs')) return 'commonjs';
+    if (path.endsWith('.mjs')) return 'module';
+    if (!path.endsWith('.js')) return;
     for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
       const manifest = posix.join(dir, 'package.json');
-      if (this.entries.has(manifest)) return this.regular(manifest) && this.commonJs.get(manifest) === true;
+      if (!this.entries.has(manifest)) continue;
+      if (!this.regular(manifest) || !this.commonJs.has(manifest)) return;
+      return this.commonJs.get(manifest) ? 'commonjs' : 'module';
     }
-    return false;
   }
 
   *findings(): Generator<ScanFinding> {
     if (this.ambiguousRoot || !this.root || !this.regular(posix.join(this.root, 'package.json'))) return;
     for (const hook of this.hooks) {
-      if (!this.regular(hook) || !this.commonJsEntry(hook)) continue;
+      if (!this.regular(hook)) continue;
+      const format = this.entryFormat(hook);
+      if (format !== 'commonjs') {
+        // ESM evidence requires explicit support from its own detector. Never
+        // run require-based summaries or the CJS dependency walk as ESM.
+        for (const item of this.candidates.get(hook) ?? []) {
+          if (item.format === format && (!item.requiredFile || this.regular(item.requiredFile))) yield item.finding;
+        }
+        continue;
+      }
       const requestLine = this.requests.get(hook);
       if (requestLine !== undefined) yield sensitiveRequestFinding(hook, requestLine, true);
       yield* this.startupFindings.get(hook) ?? [];
       const transferLine = this.writtenTransfers.get(hook);
       if (transferLine !== undefined && this.selfRemoving.has(hook)) yield selfRemovingTransferFinding(hook, transferLine);
-      for (const { finding, requiredFile } of this.candidates.get(hook) ?? []) {
+      for (const { finding, requiredFile, format: kind } of this.candidates.get(hook) ?? []) {
+        if (kind !== format) continue;
         if (!requiredFile || this.regular(requiredFile)) yield finding;
       }
     }
@@ -268,7 +286,8 @@ export class InstallHookEntries {
         }
         for (const finding of this.startupFindings.get(file) ?? []) yield { ...finding, startupPath: chain };
         if (!install) continue;
-        for (const { finding, requiredFile } of this.candidates.get(file) ?? []) {
+        for (const { finding, requiredFile, format } of this.candidates.get(file) ?? []) {
+          if (format !== 'commonjs') continue;
           if (!requiredFile || this.ownsRegularFile(requiredFile)) yield { ...finding, startupPath: chain };
         }
       }

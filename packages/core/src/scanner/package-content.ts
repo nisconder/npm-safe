@@ -12,6 +12,7 @@ import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
+import { findInstallEnvironmentStream, hasEnvironmentStreamCandidate, INSTALL_ENVIRONMENT_STREAM_RULE } from './content-install-environment-stream.js';
 import { CREDENTIAL_CHECK_RULE, onlyCredentialGuards } from './credential-guard.js';
 import { DYNAMIC_INPUT_RULE, findDynamicInput, hasDynamicInputCandidate } from './content-dynamic-input.js';
 import { findHtmlDynamicExecution } from './content-html-script.js';
@@ -91,6 +92,7 @@ export const CONTENT_SCAN_RULES = [
   STARTUP_HOST_QUERY_RULE,
   STARTUP_HOST_DISCLOSURE_RULE,
   DYNAMIC_INPUT_RULE,
+  INSTALL_ENVIRONMENT_STREAM_RULE,
   CREDENTIAL_CHECK_RULE,
   STARTUP_STREAM_COMMAND_RULE,
   INSTALL_SENSITIVE_REQUEST_RULE,
@@ -570,6 +572,7 @@ function* scanTar(
       const downloadCandidate = hasDownloadExecutionCandidate(content);
       const concealedCandidate = hasConcealedCodeCandidate(content);
       const installWorkerCandidate = javascript && hasInstallWorkerCandidate(content);
+      const environmentStreamCandidate = javascript && hasEnvironmentStreamCandidate(content);
       const installHistoryCandidate = javascript && hasInstallHistoryCandidate(content);
       const streamLaunchCandidate = javascript && hasInstallStreamLaunchCandidate(content);
       const writtenTransferCandidate = javascript && hasWrittenTransferCandidate(content);
@@ -584,7 +587,7 @@ function* scanTar(
       let sourceTokens: readonly SourceToken[] | undefined;
       let lexical: SourceTokenization | undefined;
       // Each gate is a necessary condition of its lexical detector, not an allowlist.
-      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || inputCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
+      if (javascript && (processCandidate || browserCandidate || dynamicCandidate || inputCandidate || sensitiveCandidate || networkCandidate || socketShellCandidate || remoteShellCandidate || secretCandidate || environmentCandidate || downloadCandidate || concealedCandidate || installWorkerCandidate || environmentStreamCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate || probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
         lexical = tokenizeSourceDetailed(content, { maxTokens: options.maxTokensPerFile });
         sourceTokens = lexical.tokens;
         if (!lexical.truncated && (probeCandidate || sshAuthorizationCandidate || pluginResponseCandidate || hostQueryCandidate || hostDisclosureCandidate || streamCommandCandidate)) {
@@ -611,8 +614,12 @@ function* scanTar(
             if (finding) ownedFileFindings.push([path, finding]);
           }
         }
-        if (!lexical.truncated && (installWorkerCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate)) {
+        if (!lexical.truncated && (installWorkerCandidate || environmentStreamCandidate || installHistoryCandidate || streamLaunchCandidate || writtenTransferCandidate || sensitiveRequestCandidate || serviceCandidate)) {
           const path = archivePath(entry.path);
+          if (environmentStreamCandidate) {
+            const stream = findInstallEnvironmentStream(content, path, sourceTokens);
+            if (stream) installHooks.add(path, stream.finding, undefined, stream.format);
+          }
           if (installWorkerCandidate) {
             const worker = findInstallWorker(content, path, sourceTokens);
             if (worker) installHooks.add(path, worker.finding, worker.target);
@@ -684,7 +691,7 @@ function* scanTar(
       const remoteShell = javascript
         ? shellExecution && {
           line: content.slice(0, shellExecution.start).split(/\r?\n/).length,
-          snippet: content.slice(shellExecution.start, shellExecution.end).slice(0, 240),
+          snippet: shellExecution.redact ? undefined : content.slice(shellExecution.start, shellExecution.end).slice(0, 240),
         }
         : lineForMatch(content, REMOTE_SHELL_PATTERN);
       if (remoteShell) {

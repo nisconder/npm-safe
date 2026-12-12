@@ -4,6 +4,9 @@ import { delimiterPairs } from './network-flow-expression.js';
 import { topLevelRanges, type BindingRange } from './source-binding-patterns.js';
 import { tokenizeSource, type SourceToken } from './source-tokens.js';
 import { hasFileDownloadCommand, launchesDownloadedFile } from './shell-file-launch.js';
+import { shellTokens } from './readme-shell-signals.js';
+import { secretSyntax } from './secret-flow-syntax.js';
+import { executablePositions } from './startup-control-flow.js';
 
 export const REMOTE_SHELL_PATTERN =
   /(?:\b(?:curl|wget)\b[^\r\n]{0,400}(?:\||&&|;)\s*(?:sudo\s+)?(?:sh|bash|zsh|powershell|pwsh|cmd)\b|(?:Invoke-WebRequest|DownloadString|WebClient)[^\r\n]{0,500}(?:Invoke-Expression|\biex\b|Start-Process))/i;
@@ -11,12 +14,32 @@ export const REMOTE_SHELL_PATTERN =
 /** A necessary lexical gate, including statically concealed module/command strings. */
 export function hasRemoteShellCandidate(content: string): boolean {
   return REMOTE_SHELL_PATTERN.test(content) || /[+\\]/.test(content) ||
+    (content.includes('curl') && content.includes('|') && content.includes('/bin/')) ||
     (content.includes('child_process') && hasFileDownloadCommand(content));
 }
 
 export interface RemoteShellExecutionSignal {
   readonly start: number;
   readonly end: number;
+  readonly redact?: boolean;
+}
+
+/** A simple HTTP download must write to stdout and its sole consumer must
+ * be a standard absolute shell path with no script or command argument. */
+function feedsAbsoluteInterpreter(command: string): boolean {
+  if (command.length > 1024 || !command.includes('/bin/') || /[\r\n$<>;&\x60\\]/.test(command)) return false;
+  const words = shellTokens(command, true);
+  if (words.length < 4 || words.length > 12 || words.at(-1)!.end !== command.trimEnd().length ||
+      !/^(?:\/(?:usr\/)?bin\/)?curl$/.test(words[0].value)) return false;
+  const shell = words.at(-1)!, pipe = words.at(-2)!, target = words.at(-3)!;
+  if (!pipe.operator || pipe.value !== '|' || !/^\/(?:usr\/)?bin\/(?:sh|bash|dash|zsh)$/.test(shell.value) ||
+      !words.slice(1,-3).every(w => /^-[fsSLk]+$/.test(w.value))) return false;
+  if (target.operator || target.value.startsWith('-') ||
+      !/^(?:https?:\/\/)?[a-z\d.-]+\.[a-z\d-]+(?::\d+)?(?:\/[^\s|]*)?$/i.test(target.value)) return false;
+  try {
+    const url = new URL(target.value.includes('://') ? target.value : 'https://' + target.value);
+    return !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
 }
 
 /**
@@ -30,12 +53,21 @@ export function findRemoteShellExecution(
 ): RemoteShellExecutionSignal | undefined {
   const tokens = suppliedTokens ?? tokenizeSource(content);
   const pairs = delimiterPairs(tokens);
-  return findProcessCommand(content, tokens, ({ method, args, constant, start, end }) => {
+  let syntax: ReturnType<typeof secretSyntax> | undefined;
+  let enabled: ReturnType<typeof executablePositions> | undefined;
+  return findProcessCommand(content, tokens, ({ method, args, constant, start, end, firstToken }) => {
     const command = constant(args[0]);
     if (command === undefined) return;
     const signal = { start, end };
     const launchesRemoteContent = (text: string): boolean => REMOTE_SHELL_PATTERN.test(text) || launchesDownloadedFile(text);
     if (['exec', 'execSync'].includes(method) && launchesRemoteContent(command)) return signal;
+    if (['exec', 'execSync'].includes(method) && tokens.length <= 8192 && feedsAbsoluteInterpreter(command)) {
+      syntax ??= secretSyntax(content, tokens);
+      enabled ??= executablePositions(syntax);
+      if (enabled(firstToken) && !syntax.mutated(tokens[firstToken].value, firstToken, method)) {
+        return { ...signal, redact: true };
+      }
+    }
 
     const array = args[1];
     const argv = array && tokens[array.start]?.value === '[' && pairs.get(array.start) === array.end - 1
