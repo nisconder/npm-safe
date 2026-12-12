@@ -24,6 +24,37 @@ npm-safe search <query>             # search the npm registry
 npm-safe search <query> -s 10       # limit the number of results
 ```
 
+## Check the public npm advisory snapshot
+
+From the repository root, use Python 3.9 or later to build the public
+[OSV npm index](https://google.github.io/osv.dev/data/) and check it before CI.
+Run the first command for the initial build or a deliberate refresh.
+
+```sh
+python packages/core/scripts/build-malware-index.py
+python packages/core/scripts/build-malware-index.py --check-updates
+npm-safe ci --local-first --fail-level suspicious
+```
+
+The default file is `~/.npm-safe/malware-index.sqlite`. For a custom file, pass
+`--output <file>` to both Python commands and set `NPM_SAFE_MALWARE_INDEX` to that
+file for the scanner. Keep the same optional Datadog arguments on each rebuild.
+
+The read-only check compares the saved OSV generation with public object
+metadata. It sends no package names, downloads no ZIP and leaves the file
+untouched. Run it as a separate CI step and check the exit status.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | `current` means both OSV generation identifiers agree. |
+| 3 | `different` means a refresh is available. `missing`, `filtered` or `unverifiable` means the file is absent, time-limited or built without a remote generation. |
+| 1 | `error` means the local index or public metadata could not be verified. |
+| 2 | Command-line arguments were invalid. |
+
+This comparison covers the OSV generation only. A supplemental Datadog
+manifest has its own snapshot date. New or unreported threats can be absent
+from a current index. Preserve historical indexes separately for evaluation.
+
 ## Watch and refresh
 
 ```bash
