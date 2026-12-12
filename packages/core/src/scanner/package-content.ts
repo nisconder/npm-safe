@@ -408,8 +408,20 @@ function* scanTar(
     while (true) {
       const header = yield { bytes: 512, retain: 512, allowShort: true };
       if (header.every((byte) => byte === 0)) {
-        if (header.length === 512) yield { trailer: true };
-        directoryComplete = header.length === 512;
+        // A short read (including EOF) also satisfies every(). Require both
+        // zero blocks before finalizing any whole-archive evidence.
+        if (header.length === 512) {
+          const end = yield { bytes: 512, retain: 512, allowShort: true };
+          if (end.some(byte => byte !== 0)) throw new Error('tar archive has non-zero trailing data');
+          if (end.length === 512) {
+            yield { trailer: true };
+            directoryComplete = true;
+          }
+        }
+        if (!directoryComplete) {
+          truncated = true;
+          partialReason ??= 'Archive is missing a complete TAR end marker.';
+        }
         break;
       }
       if (header.length < 512) throw new Error('tar archive has a truncated header');
