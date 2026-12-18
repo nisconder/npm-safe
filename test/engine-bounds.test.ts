@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NpmSafeEngine, type CheckResult } from '../src/index.js';
+import { mockFetch } from './helpers/mock-fetch.js';
 
 function open(t: import('node:test').TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'sdk-bounds-'));
@@ -19,7 +20,7 @@ it('cancels oversized GitHub JSON during a chunked read, even if cancellation re
   const engine = open(t);
   let cancelled = false;
   const slab = new Uint8Array(1024 * 1024);
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+  const fetch = mockFetch(t, async () => new Response(new ReadableStream({
     pull(controller) { controller.enqueue(slab); },
     cancel() { cancelled = true; throw new Error('late transport failure'); },
   })));
@@ -31,7 +32,7 @@ it('cancels oversized GitHub JSON during a chunked read, even if cancellation re
 it('bounds declared GitHub JSON without pulling or parsing it', async t => {
   const engine = open(t);
   let cancelled = false;
-  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+  mockFetch(t, async () => new Response(new ReadableStream({
     pull() { assert.fail('unexpected read'); },
     cancel() { cancelled = true; },
   }, { highWaterMark: 0 }), { headers: { 'content-length': String(5 * 1024 * 1024 + 1) } }));

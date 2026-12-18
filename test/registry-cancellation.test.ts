@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { NpmRegistryClient } from '../src/registry/client.js';
+import { mockFetch } from './helpers/mock-fetch.js';
 
 it('normalizes backoff cancellation to the same DOMException as in-flight requests', async t => {
   const controller = new AbortController();
   const client = new NpmRegistryClient({ baseUrl: 'https://registry.example.invalid', proxy: '' });
-  const request = t.mock.method(globalThis, 'fetch', async () => {
+  const request = mockFetch(t, async () => {
     setImmediate(() => controller.abort());
     return new Response(null, { status: 503 });
   });
@@ -18,7 +19,7 @@ it('releases an oversized response without consuming its body or retrying', asyn
   const registry = 'https://registry.example.invalid';
   const client = new NpmRegistryClient({ baseUrl: registry, proxy: '' });
   let cancelled = 0;
-  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+  const fetch = mockFetch(t, async () =>
     new Response(new ReadableStream({ cancel() { cancelled++; } }), { headers: { 'content-length': '25' } }));
   await assert.rejects(client.downloadTarball(registry + '/a', 24), /25 bytes/);
   assert.equal(fetch.mock.callCount(), 1);
@@ -29,7 +30,7 @@ it('releases failed HTTP responses before backing off', async t => {
   const controller = new AbortController();
   const client = new NpmRegistryClient({ baseUrl: 'https://registry.example.invalid', proxy: '' });
   let cancelled = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
+  mockFetch(t, async () => {
     setImmediate(() => controller.abort());
     return new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
   });
@@ -40,7 +41,7 @@ it('releases failed HTTP responses before backing off', async t => {
 it('rejects invalid size limits or credentials before attempting a tarball download', async t => {
   const registry = 'https://registry.example.invalid';
   const client = new NpmRegistryClient({ baseUrl: registry, proxy: '' });
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response());
+  const fetch = mockFetch(t, async () => new Response());
   for (const limit of [NaN, -1, Infinity, 1.25]) {
     await assert.rejects(client.downloadTarball(registry + '/file', limit), /limit/);
   }
@@ -52,7 +53,7 @@ it('stops an oversized body without a declared content length at the first exces
   const registry = 'https://registry.example.invalid';
   const client = new NpmRegistryClient({ baseUrl: registry, proxy: '' });
   let cancelled = 0;
-  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+  const fetch = mockFetch(t, async () =>
     new Response(new ReadableStream({
       start(controller) { for (const size of [0, 20, 4, 1]) controller.enqueue(new Uint8Array(size)); },
       cancel() { cancelled++; },

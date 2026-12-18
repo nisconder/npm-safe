@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from "node:test";
+import { describe, it, afterEach, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { NpmRegistryClient } from "../src/registry/client.js";
 import { NpmRegistryError } from "../src/registry/types.js";
@@ -40,6 +40,15 @@ function mockFetch(
 
 function mockFetchReject(error: Error): void {
   globalThis.fetch = (() => Promise.reject(error)) as typeof fetch;
+}
+
+function mockDownloadTimers(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // Node 20.12's mock rejects clearTimeout(undefined), unlike a real timer.
+  const clear = globalThis.clearTimeout;
+  t.mock.method(globalThis, "clearTimeout", (timer: NodeJS.Timeout | undefined) => {
+    if (timer !== undefined) clear(timer);
+  });
 }
 
 describe("NpmRegistryClient", () => {
@@ -241,7 +250,7 @@ describe("NpmRegistryClient", () => {
     });
 
     it("keeps a progressing tarball transfer alive beyond the response deadline", async (t) => {
-      t.mock.timers.enable({ apis: ["setTimeout"] });
+      mockDownloadTimers(t);
       let stream!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
       let requestSignal: AbortSignal | null | undefined;
@@ -266,7 +275,7 @@ describe("NpmRegistryClient", () => {
     });
 
     it("bounds a tarball body even when chunks keep arriving", async (t) => {
-      t.mock.timers.enable({ apis: ["setTimeout"] });
+      mockDownloadTimers(t);
       let stream!: ReadableStreamDefaultController<Uint8Array>;
       const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
       let requestSignal: AbortSignal | null | undefined;
@@ -289,9 +298,6 @@ describe("NpmRegistryClient", () => {
 
       t.mock.timers.tick(6_000);
       assert.equal(requestSignal?.aborted, true);
-      // Node 20.12's mock clearTimeout throws on an already-fired timer.
-      // Restore it after checking the deadline, before the request cleans up.
-      t.mock.timers.reset();
       caller.abort();
       stream.error(caller.signal.reason);
       await rejection;
