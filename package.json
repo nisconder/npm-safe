@@ -53,12 +53,12 @@
   "dependencies": {
     "@clack/prompts": "^1.7.0",
     "acorn": "8.19.2",
-    "better-sqlite3": "^12.11.1",
-    "commander": "^14.0.3",
-    "npm-package-arg": "12.0.2",
+    "better-sqlite3": "^13.2.0",
+    "commander": "^15.1.0",
+    "npm-package-arg": "14.0.0",
     "semver": "^7.8.5",
-    "type-fest": "^4.0.0",
-    "undici": "^6.29.1"
+    "type-fest": "^6.0.3",
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",
