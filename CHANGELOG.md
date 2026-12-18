@@ -3,27 +3,29 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
-## Unreleased
+## 2.1.0 - 2026-12-18
 
-- The CLI and SDK now build at the repository root. Desktop and evaluation moved to independent repositories. See the [migration guide](docs/repositories.md#english-quick-start).
+### What's new
 
-- Wails v2 is the default desktop host. Keep the extracted runtime folder with the executable. The optional Neutralino build shares the same engine and history.
-- Static startup checks follow additional synchronous calls, iteration, class initialization and unambiguous extensionless main entries. Both archive readers now honor PAX byte counts.
-- CLI history write failures preserve the scan result and signal failure. Skill removal preserves sibling files.
+Install the CLI with `npm install -g @npm-safe/core@2.1.0`. The [desktop app](https://github.com/nisconder/npm-safe-desktop/releases) now uses Wails and includes its own copy of the engine. To upgrade the desktop app, extract the full ZIP into a fresh folder and keep the runtime alongside the executable.
 
+- Static startup checks follow additional synchronous calls, iteration, class initialization and unambiguous extensionless main entries.
 - Deep scans follow separate `import` and `require` root exports, including fallback after an unmatched nested condition. Findings identify the loading method when the roots differ.
-
 - Deep scans check for a complete script-readable cookie string in supported browser module requests. The CLI and SDK identify the getter, request field and encoding without recording cookie contents or URLs.
 - Deep scans link Base64 literals to JavaScript imports and installer writes to subsequent Windows process calls. Evidence includes the source locations and activation method.
 - Axios analysis tracks active request parameters, headers, client defaults and replacements. The scanner ignores overwritten fields and distinguishes data arguments from configuration.
 - Installation analysis can trace a file read into a request body, including a JSON record with machine details. The CLI and SDK show the read, optional nonempty check and request client.
-
 - Deep scans trace linked host and account identifiers in DNS queries, including pairs sent by a single bounded array traversal. Startup evidence distinguishes one query from two and respects synchronous exits and deferred callbacks.
 - Deep scans flag install hooks that pass decoded text from a bundled JSON field to a command or code interpreter. CLI and SDK evidence identifies the read, decode and interpreter call without including the field or payload.
-- Deep scans can trace linked host details through supported startup shell commands and follow nonempty fetch text into an interpreter. The SDK and CLI show the transfer or check that connects the input to the action. See the [paired evaluation](docs/repositories.md#evaluation).
+- Deep scans can trace linked host details through supported startup shell commands and follow nonempty fetch text into an interpreter. The SDK and CLI show the transfer or check that connects the input to the action.
 - Deep scans now link the published default configuration and protocol files to an advisory-backed subscription finding in one additional release.
 - Local-first checks of exact public npm versions retain explicit malware advisories after a release is withdrawn. Lockfile CI shows the affected version, advisory and incomplete scan. A valid takedown notice with only package-wide evidence returns an unknown verdict for the requested version.
-- Added a paired scanner evaluation and a standalone offline scorer. The [December 10 evaluation](docs/repositories.md#evaluation) records the historical baseline, throughput, model costs and the limits of the available malicious sample panels.
+
+### Fixes and migration
+
+- CLI history write failures preserve the scan result and signal failure. Skill removal preserves sibling files. Both archive readers now honor PAX byte counts.
+- The CLI and SDK now build at the repository root. Desktop and offline evaluation moved to independent repositories. The package name and CLI command are unchanged. See the [migration guide](docs/repositories.md#english-quick-start).
+- Added a paired scanner evaluation and a standalone offline scorer. The historical evaluation reports are maintained [privately](docs/repositories.md#evaluation).
 
 ## 2.0.4 - 2026-12-04
 
