@@ -5,9 +5,25 @@ semantic versioning for `@npm-safe/core`.
 
 ## Unreleased
 
+- The CLI and SDK now build at the repository root. Desktop and evaluation moved to independent repositories. See the [migration guide](docs/repositories.md#english-quick-start).
+
+- Wails v2 is the default desktop host. Keep the extracted runtime folder with the executable. The optional Neutralino build shares the same engine and history.
+- Static startup checks follow additional synchronous calls, iteration, class initialization and unambiguous extensionless main entries. Both archive readers now honor PAX byte counts.
+- CLI history write failures preserve the scan result and signal failure. Skill removal preserves sibling files.
+
+- Deep scans follow separate `import` and `require` root exports, including fallback after an unmatched nested condition. Findings identify the loading method when the roots differ.
+
+- Deep scans check for a complete script-readable cookie string in supported browser module requests. The CLI and SDK identify the getter, request field and encoding without recording cookie contents or URLs.
+- Deep scans link Base64 literals to JavaScript imports and installer writes to subsequent Windows process calls. Evidence includes the source locations and activation method.
+- Axios analysis tracks active request parameters, headers, client defaults and replacements. The scanner ignores overwritten fields and distinguishes data arguments from configuration.
+- Installation analysis can trace a file read into a request body, including a JSON record with machine details. The CLI and SDK show the read, optional nonempty check and request client.
+
+- Deep scans trace linked host and account identifiers in DNS queries, including pairs sent by a single bounded array traversal. Startup evidence distinguishes one query from two and respects synchronous exits and deferred callbacks.
+- Deep scans flag install hooks that pass decoded text from a bundled JSON field to a command or code interpreter. CLI and SDK evidence identifies the read, decode and interpreter call without including the field or payload.
+- Deep scans can trace linked host details through supported startup shell commands and follow nonempty fetch text into an interpreter. The SDK and CLI show the transfer or check that connects the input to the action. See the [paired evaluation](docs/repositories.md#evaluation).
 - Deep scans now link the published default configuration and protocol files to an advisory-backed subscription finding in one additional release.
 - Local-first checks of exact public npm versions retain explicit malware advisories after a release is withdrawn. Lockfile CI shows the affected version, advisory and incomplete scan. A valid takedown notice with only package-wide evidence returns an unknown verdict for the requested version.
-- Added a paired scanner evaluation and a standalone offline scorer. The [December 10 evaluation](docs/evaluation/2026-12-10-100x/README.md) records the historical baseline, throughput, model costs and the limits of the available malicious sample panels.
+- Added a paired scanner evaluation and a standalone offline scorer. The [December 10 evaluation](docs/repositories.md#evaluation) records the historical baseline, throughput, model costs and the limits of the available malicious sample panels.
 
 ## 2.0.4 - 2026-12-04
 
@@ -18,7 +34,7 @@ semantic versioning for `@npm-safe/core`.
 - Deep scans now detect concealed process imports, percent-encoded dynamic
   code and environment data sent to recognized network clients. The private
   key rule recognizes abbreviated documentation examples. See the [paired
-  static evaluation](docs/evaluation/static-blind-2026-12-03.md).
+  static evaluation](docs/repositories.md#evaluation).
 
 ## 2.0.3 - 2026-12-03
 
@@ -27,7 +43,7 @@ semantic versioning for `@npm-safe/core`.
 - Deep scans now flag direct Node install hooks that detach a bundled worker
   with ignored output or enable an embedded program as a user service. The
   dynamic-execution rule also recognizes invisible Unicode data in an
-  executable argument. See the [static rule evaluation](docs/evaluation.md#static-rules-derived-from-source-reviews-2026-12-02).
+  executable argument. See the [static rule evaluation](docs/repositories.md#evaluation).
 - Reduce short-name typosquatting false positives. Short names require one
   edit or one adjacent swap. Earlier cached scanner reports are re-evaluated.
 - Accept a valid source-review JSON object inside a code fence or short prose.
@@ -126,7 +142,7 @@ semantic versioning for `@npm-safe/core`.
 - Source review sends bounded excerpts to the configured model service and
   may make two API calls. Reviews are not cached. See
   [source review](docs/source-review.md) for data transmission, limits and
-  [the integration evaluation](docs/evaluation/source-integration-2026-11-12.md)
+  [the integration evaluation](docs/repositories.md#evaluation)
   for observed results and remaining misses/false positives.
 
 ## 1.1.3 - 2026-11-10

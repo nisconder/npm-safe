@@ -1,0 +1,16 @@
+{
+  "folders": [
+    {
+      "name": "npm-safe · core",
+      "path": "."
+    },
+    {
+      "name": "npm-safe · desktop",
+      "path": "../npm-safe-desktop"
+    },
+    {
+      "name": "npm-safe · evaluation",
+      "path": "../npm-safe-evaluation"
+    }
+  ]
+}

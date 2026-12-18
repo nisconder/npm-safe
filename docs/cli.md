@@ -31,8 +31,8 @@ From the repository root, use Python 3.9 or later to build the public
 Run the first command for the initial build or a deliberate refresh.
 
 ```sh
-python packages/core/scripts/build-malware-index.py
-python packages/core/scripts/build-malware-index.py --check-updates
+python scripts/build-malware-index.py
+python scripts/build-malware-index.py --check-updates
 npm-safe ci --local-first --fail-level suspicious
 ```
 

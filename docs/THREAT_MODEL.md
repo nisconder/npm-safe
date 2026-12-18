@@ -116,7 +116,7 @@ even that does not establish runtime safety.
 
 False positives and missed detections are possible. Automated tests verify
 the behaviors covered by their cases; passing them does not establish
-real-world detection accuracy. See the [evaluation protocol and reports](evaluation.md)
+real-world detection accuracy. See the [evaluation protocol and reports](repositories.md#evaluation)
 for sample coverage and remaining limitations.
 
 ## Data Flow

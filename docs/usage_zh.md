@@ -1,0 +1,185 @@
+# npm-safe 使用指南
+
+[返回首页](../README_zh.md) · [English](usage.md)
+
+## 深度扫描
+
+`--deep` 从所配置注册表下载所选版本的 tarball，存在 npm SRI/`shasum` 元数据时先行校验，完全在内存中解析归档，并为高置信度发现附带文件路径与行号。绝不解压包文件、绝不执行包代码。
+
+| 限额 | 数值 |
+|---|---|
+| 压缩归档 | 32 MiB |
+| 解压归档 | 96 MiB |
+| 归档条目 | 5,000 |
+| 单文本文件 | 4 MiB |
+| 检查文本总量 | 8 MiB |
+
+tarball 地址与重定向必须保持在所配置注册表同源。触及限额会给出可见的部分结果；`ci --deep` 对任何不完整或不可用的深度扫描一律失败关闭。
+
+```bash
+npm-safe check lodash --deep
+npm-safe ci --lockfile --deep
+npm-safe install axios --deep --dry-run
+```
+
+CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-level suspicious`，禁止模型调用，遇到高危告警也让检查失败。这个命令仍需访问注册表。深度扫描的 JSON 结果中可查看 `startupFlow`，区分安装、模块加载和命令入口。条件导出指向不同文件时，可用 `startupFlow.moduleLoad` 判断命中的是 `import` 还是 `require` 路径。单独观察到文件读取、进程或 DNS 操作，无法证明发生了数据传输。[规则说明](source-review.md#startup-evidence-and-review-limits)列出了支持的行为和分析边界。可选的源码复核另有上限，压缩归档为 20 MiB，解压后为 50 MiB。
+
+## LLM 分析与源码复核
+
+基于 LLM 的语义扫描可选、默认关闭；未配置 API key 时静态分析照常运行。提供方：OpenAI、Gemini、Anthropic。配置持久化在 `~/.npm-safe/llm.json`，也可来自环境变量 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY`。
+
+```bash
+npm-safe llm enable
+npm-safe llm set-provider openai
+npm-safe llm set-key $OPENAI_API_KEY
+npm-safe llm set-model gpt-4o-mini
+npm-safe llm test-connection
+```
+
+**源码复核**（2.0）使用独立开关、默认关闭。深度检查时它取代仅元数据的模型调用：模型复核同一份已校验 tarball 中的受限源码摘录，且必须引用带原始文件 UTF-16 偏移的精确原文。模型可请求一次补充材料；协调器强制执行严格 schema、索引内路径与字符预算。最多两次模型调用。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/source-review-zh-dark.svg">
+  <img alt="源码复核协议：受限证据包、一次可选补充、经校验的最终复核" src="assets/source-review-zh-light.svg">
+</picture>
+
+```bash
+npm-safe llm enable-source
+npm-safe check lodash --deep
+```
+
+只有所配置的提供方会收到所选摘录；延迟与模型费用会增加。报告保留精确证据、遗漏与 `unknown` 结果。模型结论不能消除静态告警或抬高静态分数；被请求的复核失败会使原本 safe 的结果变为 `unknown`。源码复核不缓存。[行为与限制 →](source-review.md)
+
+## 安装门禁
+
+可选、默认关闭。启用后每个目标包都会先被检查；**低于阈值（默认 85）**的包需人工确认后才继续安装。被检查的版本即被安装的版本。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/install-gate-zh-dark.svg">
+  <img alt="安装门禁：先检查，低于阈值需确认，然后安装" src="assets/install-gate-zh-light.svg">
+</picture>
+
+```bash
+npm-safe gate enable            # 安装 shell 包装器 + PATH shim
+npm-safe gate set-threshold 90
+npm-safe install axios          # 受门禁保护的安装（低于阈值时询问）
+npm-safe install axios --yes    # 自动确认
+npm-safe install axios --dry-run
+npm-safe doctor                 # 诊断包装器 / PATH
+```
+
+- 包装器保留你的包管理器与子命令：`pnpm install` 仍是 install，`yarn add` 仍是 add。裸安装扫描清单直接依赖并一律要求确认。
+- EOF 拒绝确认，退出码 3。启用后的门禁会拒绝它无法检查的来源与注册表配置。
+- 包管理器选项与门禁选项重叠时放在 `--` 之后（`npm-safe install -- lodash --dry-run`）；门禁自己的 `--yes` 必须出现在分隔符之前。
+- `gate enable` 将 PATH shim 安装到 `~/.npm-safe/bin`，并向 shell 配置追加包装函数（PowerShell `$PROFILE`、`~/.zshrc`/`~/.bashrc`）。Windows 持久 PATH 变更需显式 `gate shell --user` 或 `--machine`（管理员）；`npm-safe doctor` 验证解析顺序。`gate shell --remove` 移除全部。
+
+门禁与桌面 GUI 共享设置，CLI 与 GUI 开关保持同步。[完整门禁参考 →](cli.md#install-gate-opt-in)
+
+## CI/CD
+
+`npm-safe ci` 扫描项目依赖，任一依赖达到可配置的安全等级即令构建失败：
+
+```bash
+npm-safe ci --dir .                    # 默认失败等级：dangerous
+npm-safe ci --fail-level suspicious    # 更严格的门禁
+npm-safe ci --prod                     # 跳过 devDependencies
+npm-safe ci --lockfile                 # 锁文件全部依赖（含传递）
+npm-safe ci --lockfile --deep          # 检查 tarball；不完整即失败关闭
+npm-safe ci --json --rate-limit 50
+```
+
+退出码：`0` 通过 · `1` 用法/配置错误 · `2` 有依赖达到失败等级或扫描出错。Critical 发现即使分数很高也一律阻断；未知包与不完整深度扫描失败关闭。锁文件扫描按每个不同包名的精确锁定版本检查；生产模式沿锁树跟踪 dependencies、optionalDependencies 与已安装 peers。不支持的本地/Git/自定义注册表归档会直接报错停止，而不是替换为最新公共包。
+
+开箱即用的工作流：[`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml)。
+
+## 规则与插件
+
+内置元数据规则与可选内容规则检测安装脚本、混淆、仿冒包名、密钥泄露、不安全归档、可执行内容、进程与网络操作等。配置保存在 `~/.npm-safe/rules.json`。
+
+```bash
+npm-safe rules list
+npm-safe rules disable install-script
+npm-safe rules severity typosquatting critical
+```
+
+第三方插件是放入 `~/.npm-safe/rules/` 的 ES 模块文件（`*.mjs` / `*.js`），引擎启动时加载，坏文件被跳过。每个文件可导出符合 `ScanRule` 的 `rule`、`rules` 或 `default`：
+
+```js
+// ~/.npm-safe/rules/my-rule.mjs
+export const rule = {
+  id: "my-rule",
+  name: "My rule",
+  description: "Detects something bad",
+  severity: "high",
+  category: "informational",
+  enabled: true,
+  match(readme, packageJson) {
+    return packageJson?.scripts?.postinstall?.includes("wget")
+      ? [{ ruleId: "my-rule", ruleName: "My rule", severity: "high",
+           message: "postinstall uses wget", category: "informational" }]
+      : [];
+  },
+};
+```
+
+完整规则 API（`registerRule`、`unregisterRule`、`listRules`、`setRuleEnabled`、`setRuleSeverity`）由 `@npm-safe/core` 导出。[规则参考 →](../SCANNER_RULES.md)
+
+## 版本对比
+
+`npm-safe diff <package> <from> <to> --json` 用同一套静态规则对比两个精确的已发布版本，保留新增/消失/持续的证据、注册表清单变化与两份深度扫描报告。不完整的扫描给出不确定结论，而不是声称某发现已消失。[版本对比与退出码 →](release-diff.md)
+
+## 批量、报告与历史
+
+```bash
+npm-safe check lodash express axios          # 并发批量（默认 5）
+npm-safe check --file deps.txt --concurrency 10
+npm-safe check detail 2                      # 重新渲染上次批量的第 2 个包
+npm-safe report --format csv lodash express  # JSON/CSV 导出，标准输出或文件
+npm-safe report --batch
+```
+
+每次 CLI 与桌面端检查都写入共享 SQLite 数据库（`~/.npm-safe/npm-safe.db`，`check_history`，最新优先，上限 1000），命令行扫过的包会出现在桌面仪表盘，反之亦然。编程接口：`engine.getCheckHistory()`、`engine.recordCheckHistory()`、`engine.clearCheckHistory()`。
+
+## 代理、遥测与命令日志
+
+- **代理**解析顺序：`--proxy` 参数 > 持久化 `proxy` 设置 > `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`；`NO_PROXY` 绕过。`npm-safe settings set proxy http://127.0.0.1:7897`。
+- **遥测**本地、可选（默认关闭，不向任何地方发送）：`npm-safe telemetry enable|status|export|reset`，存于 `~/.npm-safe/telemetry.json`。
+- **命令日志**：每次 CLI 调用向 `~/.npm-safe/commands.jsonl` 追加一行 JSONL（`timestamp, command, argv, exitCode, durationMs`）。API key、代理凭据与令牌替换为 `[REDACTED]`；平台支持时文件仅限当前用户。可用 `NPM_SAFE_COMMAND_LOG` 重定向。
+
+## AI 技能
+
+`npm-safe-scan` 技能随包附带但**绝不自动安装**——安装 `@npm-safe/core` 不运行 postinstall 钩子、不写入任何助手配置。它让 AI 助手把 npm-safe 当作"先检查再安装"的安全门禁。
+
+```bash
+npm-safe skill install                          # 通用 ~/.agents/skills/
+npm-safe skill install --agent codex,claude-code
+npm-safe skill status                           # 各助手安装状态
+npm-safe skill uninstall
+npm-safe skill                                  # 交互式向导
+```
+
+| 助手 | 安装目标 | 类型 |
+|---|---|---|
+| 通用 | `~/.agents/skills/npm-safe-scan/SKILL.md` | skill |
+| Claude Code | `~/.claude/skills/npm-safe-scan/SKILL.md` | skill |
+| Codex | `~/.codex/AGENTS.md` | instructions |
+| Gemini CLI | `~/.gemini/GEMINI.md` | instructions |
+| OpenCode | `~/.config/opencode/AGENTS.md` | instructions |
+| Trae / Qoder / Zcode | `~/.trae|.qoder|.zcode/skills/npm-safe-scan/SKILL.md` | skill |
+
+## 配置与数据
+
+全部位于 `~/.npm-safe/`：
+
+| 路径 | 用途 |
+|---|---|
+| `npm-safe.db` | SQLite：缓存、关注列表、设置、共享检查历史 |
+| `llm.json` | LLM 提供方配置（日志中密钥脱敏） |
+| `rules.json` | 规则启用/严重性覆盖 |
+| `rules/` | 本地规则插件（`*.mjs` / `*.js`） |
+| `telemetry.json` | 可选本地遥测 |
+| `commands.jsonl` | 脱敏命令日志 |
+| `last-batch.json` | 最近一次批量检查 |
+| `bin/` | 安装门禁 PATH shim |
+
+环境变量：`OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`、`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY`、`NPM_SAFE_COMMAND_LOG`。

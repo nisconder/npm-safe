@@ -1,0 +1,243 @@
+# Using npm-safe
+
+[Back to npm-safe](../README.md) · [中文](usage_zh.md)
+
+## Deep scan
+
+`--deep` downloads the selected version's tarball from the configured registry,
+verifies npm SRI/`shasum` metadata when present, parses the archive entirely in
+memory, and reports file paths and line numbers for high-confidence findings.
+It never extracts package files or executes package code.
+
+| Limit | Value |
+|---|---|
+| Compressed archive | 32 MiB |
+| Unpacked archive | 96 MiB |
+| Archive entries | 5,000 |
+| Per text file | 4 MiB |
+| Total text inspected | 8 MiB |
+
+Tarball URLs and redirects must remain on the configured registry origin.
+Reaching a limit produces a visible partial result; `ci --deep` fails closed
+when any requested deep scan is partial or unavailable.
+
+```bash
+npm-safe check lodash --deep
+npm-safe ci --lockfile --deep
+npm-safe install axios --deep --dry-run
+```
+
+For a model-free CI run, use `npm-safe ci --lockfile --local-first --review-calls 0 --fail-level suspicious`.
+Registry access is still needed. The stricter threshold also fails CI on
+high-severity findings. Look for `startupFlow` in the deep JSON findings to
+distinguish installation from module loading or command invocation. When
+conditional exports select different root files, `startupFlow.moduleLoad`
+identifies the `import` or `require` route. An observed file read, process
+or DNS operation alone does not prove a transfer.
+See the [supported flows and limits](source-review.md#startup-evidence-and-review-limits).
+Optional source review has separate archive limits of 20 MiB compressed
+and 50 MiB unpacked.
+
+## LLM analysis and source review
+
+LLM-based semantic scanning is optional and disabled by default; without an
+API key, static analysis continues normally. Providers: OpenAI, Gemini,
+Anthropic. Configuration persists in `~/.npm-safe/llm.json` and can also come
+from `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `ANTHROPIC_API_KEY`.
+
+```bash
+npm-safe llm enable
+npm-safe llm set-provider openai
+npm-safe llm set-key $OPENAI_API_KEY
+npm-safe llm set-model gpt-4o-mini
+npm-safe llm test-connection
+```
+
+**Source review** (2.0) has a separate switch, off by default. On a deep check
+it replaces the metadata-only model call: the model reviews bounded source
+excerpts from the same verified tarball and must cite exact quotes with
+original-file UTF-16 offsets. It may request one supplement; the coordinator
+enforces strict schemas, indexed paths, and character budgets. At most two
+model calls.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/source-review-dark.svg">
+  <img alt="Source review protocol: bounded evidence packet, one optional supplement, verified final review" src="assets/source-review-light.svg">
+</picture>
+
+```bash
+npm-safe llm enable-source
+npm-safe check lodash --deep
+```
+
+Only the configured provider receives the selected excerpts; latency and model
+charges increase. Reports retain exact evidence, omissions, and `unknown`
+outcomes. Model results cannot clear static alerts or raise the static score;
+requested review failures make an otherwise safe result `unknown`. Source
+reviews are not cached. [Behavior and limits →](source-review.md)
+
+## Install gate
+
+Opt-in and disabled by default. Once enabled, every target package is checked
+first; anything scoring **below the threshold (default 85)** requires manual
+confirmation before the install proceeds. The inspected version is the
+installed version.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/install-gate-dark.svg">
+  <img alt="Install gate: check first, confirm below threshold, then install" src="assets/install-gate-light.svg">
+</picture>
+
+```bash
+npm-safe gate enable            # installs shell wrappers + PATH shims
+npm-safe gate set-threshold 90
+npm-safe install axios          # gated install (prompts below threshold)
+npm-safe install axios --yes    # auto-confirm
+npm-safe install axios --dry-run
+npm-safe doctor                 # diagnose wrappers / PATH
+```
+
+- Wrappers retain your manager and subcommand: `pnpm install` stays an install, `yarn add` stays an add. A bare install scans direct manifest dependencies and always confirms.
+- EOF declines confirmation with exit code 3. The enabled gate rejects sources and registry configurations it cannot inspect.
+- Put package-manager options after `--` when they overlap gate options (`npm-safe install -- lodash --dry-run`); the gate's own `--yes` must appear before the separator.
+- `gate enable` installs PATH shims into `~/.npm-safe/bin` and appends wrapper functions to your shell profile (PowerShell `$PROFILE`, `~/.zshrc`/`~/.bashrc`). Persistent Windows PATH changes require explicit `gate shell --user` or `--machine` (admin); `npm-safe doctor` verifies resolution. Remove everything with `gate shell --remove`.
+
+The gate shares its settings with the desktop GUI, so CLI and GUI toggles stay
+in sync. [Full gate reference →](cli.md#install-gate-opt-in)
+
+## CI/CD
+
+`npm-safe ci` scans a project's dependencies and fails the build when any
+dependency reaches a configurable security level:
+
+```bash
+npm-safe ci --dir .                    # default fail level: dangerous
+npm-safe ci --fail-level suspicious    # stricter gate
+npm-safe ci --prod                     # skip devDependencies
+npm-safe ci --lockfile                 # all lockfile deps (incl. transitive)
+npm-safe ci --lockfile --deep          # inspect tarballs; fail closed if incomplete
+npm-safe ci --json --rate-limit 50
+```
+
+Exit codes: `0` pass · `1` usage/config error · `2` a dependency reached the
+fail level or the scan errored. Critical findings always block, even at a high
+numerical score; unknown packages and incomplete deep scans fail closed.
+Lockfile scans check each distinct name at its exact locked version; production
+mode follows dependencies, optional dependencies, and installed peers through
+the locked tree. Unsupported local/Git/custom-registry archives stop the scan
+with an error instead of substituting the latest public package.
+
+A ready-to-use workflow lives at
+[`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml).
+
+## Rules and plugins
+
+The built-in metadata and opt-in content rules detect install scripts,
+obfuscation, typosquatting, secret exposure, unsafe archives, executable
+content, process/network combinations, and more. Configuration persists in
+`~/.npm-safe/rules.json`:
+
+```bash
+npm-safe rules list
+npm-safe rules disable install-script
+npm-safe rules severity typosquatting critical
+```
+
+Third-party plugins are ES module files (`*.mjs` / `*.js`) dropped into
+`~/.npm-safe/rules/`, loaded at engine startup; bad files are skipped. Each
+file may export `rule`, `rules`, or `default` conforming to `ScanRule`:
+
+```js
+// ~/.npm-safe/rules/my-rule.mjs
+export const rule = {
+  id: "my-rule",
+  name: "My rule",
+  description: "Detects something bad",
+  severity: "high",
+  category: "informational",
+  enabled: true,
+  match(readme, packageJson) {
+    return packageJson?.scripts?.postinstall?.includes("wget")
+      ? [{ ruleId: "my-rule", ruleName: "My rule", severity: "high",
+           message: "postinstall uses wget", category: "informational" }]
+      : [];
+  },
+};
+```
+
+The full rule API (`registerRule`, `unregisterRule`, `listRules`,
+`setRuleEnabled`, `setRuleSeverity`) is exported from `@npm-safe/core`.
+[Rule reference →](../SCANNER_RULES.md)
+
+## Release diff
+
+`npm-safe diff <package> <from> <to> --json` compares two exact published
+releases with the same static rules, retaining added, removed, and persisting
+evidence, registry-manifest changes, and both deep-scan reports. Incomplete
+scans produce an inconclusive comparison instead of claiming a finding
+disappeared. [Release diff and exit codes →](release-diff.md)
+
+## Batch, reports, history
+
+```bash
+npm-safe check lodash express axios          # concurrent batch (default 5)
+npm-safe check --file deps.txt --concurrency 10
+npm-safe check detail 2                      # re-render the 2nd package of the last batch
+npm-safe report --format csv lodash express  # JSON/CSV export, stdout or file
+npm-safe report --batch
+```
+
+Every CLI and desktop check is written to the shared SQLite database
+(`~/.npm-safe/npm-safe.db`, `check_history`, newest-first, capped at 1000), so
+packages scanned on the command line appear in the desktop dashboard and vice
+versa. Programmatic access: `engine.getCheckHistory()`,
+`engine.recordCheckHistory()`, `engine.clearCheckHistory()`.
+
+## Proxy, telemetry, command log
+
+- **Proxy** resolution order: `--proxy` flag > persisted `proxy` setting > `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; `NO_PROXY` bypasses. `npm-safe settings set proxy http://127.0.0.1:7897`.
+- **Telemetry** is local and opt-in (disabled by default, nothing is sent anywhere): `npm-safe telemetry enable|status|export|reset`, stored in `~/.npm-safe/telemetry.json`.
+- **Command log**: every CLI invocation appends one JSONL line to `~/.npm-safe/commands.jsonl` (`timestamp, command, argv, exitCode, durationMs`). API keys, proxy credentials, and tokens are replaced with `[REDACTED]`; the file is restricted to the current user where supported. Redirect with `NPM_SAFE_COMMAND_LOG`.
+
+## AI skill
+
+The `npm-safe-scan` skill ships with the package but is **never installed
+automatically** — installing `@npm-safe/core` runs no postinstall hook and
+writes no agent configuration. It lets agents invoke npm-safe as a
+"check before you install" safety gate.
+
+```bash
+npm-safe skill install                          # generic ~/.agents/skills/
+npm-safe skill install --agent codex,claude-code
+npm-safe skill status                           # per-agent status
+npm-safe skill uninstall
+npm-safe skill                                  # interactive wizard
+```
+
+| Agent | Install target | Kind |
+|---|---|---|
+| Generic | `~/.agents/skills/npm-safe-scan/SKILL.md` | skill |
+| Claude Code | `~/.claude/skills/npm-safe-scan/SKILL.md` | skill |
+| Codex | `~/.codex/AGENTS.md` | instructions |
+| Gemini CLI | `~/.gemini/GEMINI.md` | instructions |
+| OpenCode | `~/.config/opencode/AGENTS.md` | instructions |
+| Trae / Qoder / Zcode | `~/.trae|.qoder|.zcode/skills/npm-safe-scan/SKILL.md` | skill |
+
+## Configuration and data
+
+Everything lives under `~/.npm-safe/`:
+
+| Path | Purpose |
+|---|---|
+| `npm-safe.db` | SQLite: cache, watchlist, settings, shared check history |
+| `llm.json` | LLM provider configuration (keys redacted in logs) |
+| `rules.json` | Rule enablement/severity overrides |
+| `rules/` | Local rule plugins (`*.mjs` / `*.js`) |
+| `telemetry.json` | Opt-in local telemetry |
+| `commands.jsonl` | Redacted command log |
+| `last-batch.json` | Most recent batch check |
+| `bin/` | Install-gate PATH shims |
+
+Environment: `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`,
+`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY`,
+`NPM_SAFE_COMMAND_LOG`.

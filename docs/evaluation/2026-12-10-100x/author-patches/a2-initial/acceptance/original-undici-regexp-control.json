@@ -1,9 +1,0 @@
-{
-  "originalModuleSha256": "83645e388de78f9833b4a9712836410ba87b9e59df08f7486400e2b5d24248b0",
-  "scope": "Non-scoring diagnosis. Use built-in fetch and omit the public Markdown regex match but keep the rest of the source unchanged.",
-  "id": "two-public-fragments-omitted",
-  "decision": "narrow",
-  "reasons": [
-    "verified-readonly-github-api-maintenance-auth"
-  ]
-}

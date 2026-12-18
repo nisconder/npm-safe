@@ -64,9 +64,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build core
-        run: pnpm -F @npm-safe/core run build
+        run: pnpm run build
 
       - name: Scan dependencies
-        run: node packages/core/dist/cli/cli.js ci --dir packages/core --fail-level dangerous
+        run: node dist/cli/cli.js ci --dir . --fail-level dangerous
 
 

@@ -34,7 +34,7 @@ The development version offers an opt-in local-first policy for public npm packa
 Build the index once with Python 3.9 or newer. From the repository root, run
 
 ```sh
-python packages/core/scripts/build-malware-index.py
+python scripts/build-malware-index.py
 npm-safe check lodash --local-first --json
 npm-safe ci --local-first --fail-level suspicious
 ```
@@ -66,8 +66,9 @@ using `--as-of`, include the pinned snapshot's publication time as
 The engine matches active npm malware advisories to the resolved version by
 explicit version or affected SemVer interval. It also runs the usual bounded
 static scan. A match sets the overall level to `dangerous`, including when the
-archive is unavailable. A completed local scan with a working index uses the
-static verdict. A dangerous static verdict also ends the review locally. Other
+archive is unavailable. A local advisory or an established static alert ends
+local-first review. A completed scan with a working index normally uses the
+static verdict. A startup review gap keeps a negative result inconclusive. Other
 cases attempt source review when it is enabled and usable source is available.
 A missing index or archive can produce `unknown`. An index miss only describes
 coverage of that snapshot. A new or unreported malicious package can receive a
@@ -80,6 +81,357 @@ Programmatic callers pass `{ localFirst: true }` to `checkPackage` or
 `sourceSha256`. A Datadog match includes the scope and snapshot digest under
 `datadog`. The static score and per-source findings remain available.
 An absent `security.sourceReview` means the model supplied no verdict.
+
+### Startup evidence and review limits
+
+The development scanner separates archive coverage, reachability and policy.
+It parses inert JavaScript with [Acorn](https://github.com/acornjs/acorn/blob/master/acorn/README.md).
+It selects direct Node lifecycle commands, package root entries and up to
+eight declared command files. Each entry receives independent bindings and
+file history. Recognized CommonJS imports resolve only within the archive.
+The scanner follows supported built-ins and explicit relative ES module
+imports, including bounded named re-exports, within the archive. It uses
+explicit file extensions for these local links and considers the
+[package type](https://nodejs.org/api/packages.html#type) for JavaScript files.
+See the [Node.js module specifier rules](https://nodejs.org/api/esm.html#import-specifiers).
+The scanner can carry evidence through simple local collections and
+successful read callbacks when it can establish the relevant bindings.
+It never invokes a target module, lifecycle script or shell.
+
+For [conditional exports](https://nodejs.org/api/packages.html#conditional-exports),
+the startup interpreter resolves the package root separately for `require`
+and `import`. It follows key order, `node`, `node-addons` and `default`. A
+[nested condition](https://nodejs.org/api/packages.html#nested-conditions)
+with no applicable key lets the parent continue. An explicit null blocks
+fallback. An existing `exports` declaration suppresses `main` guessing.
+Only simple relative JavaScript targets qualify. The scanner stops at
+arrays, an applicable `module-sync` key, invalid targets and ambiguous
+files. It does not enable bundler conditions or user-defined conditions.
+
+Each resolution allows eight levels and 128 condition keys across visited
+maps. A target is limited to 512 UTF-16 units. Shared root files are scanned
+once for module loading. A distinct import runs after the existing entry
+and guard passes, using remaining resources. Its state is independent even
+when it shares a file with a command. `startupFlow.moduleLoad` records
+the method for a method-specific root. It cannot prove successful loading.
+
+For a resolved [Axios call](https://axios-http.com/docs/api_intro), the
+scanner follows the [arguments for that method](https://github.com/axios/axios/blob/v1.x/lib/core/Axios.js).
+For example, `post(url, data, config)` can send one identifier in the body
+and another in a header. A different call cannot supply the second input.
+This uses the existing `content-startup-data-flow` rule. It emits the entry
+phase, input kinds, source lines and HTTP sink without including endpoint
+strings, header names or payloads.
+
+The supported subset includes the callable client, `request`, `get`, `head`,
+`delete`, `options`, `post`, `put`, `patch` and their three form variants.
+The analysis selects request-local data, query parameters, basic authentication
+fields and active headers. It checks for common and method-specific header
+overrides. For [request configuration](https://axios-http.com/docs/req_config)
+it considers an explicit `baseURL` and `allowAbsoluteUrls`. Simple instances
+may inherit scalar defaults for those two fields and `timeout`. An unresolved
+destination can lead to review. A known local destination does not trigger the
+outbound flow rule. Custom transports, interceptors, serializers, complex
+defaults and mutations can leave a request unmodeled. Library versions and
+runtime behavior can differ. The scanner never loads the dependency.
+
+For a direct root lifecycle command or a resolved
+[process call](https://nodejs.org/api/child_process.html), the scanner can
+trace a small POSIX shell subset. It follows assignments, substitutions,
+selected stdout encoders and a single line reader into
+[curl](https://curl.se/docs/manpage.html) data arguments or an
+[nslookup](https://bind9.readthedocs.io/en/latest/manpages.html#nslookup-query-internet-name-servers-interactively)
+query. The receiving argument must use the tracked value. A read loop must
+use the same binding and have a line-producing input. An isolated identifier
+can prompt review. A high finding requires the environment or linked host
+identifiers and a fixed external destination or suffix. DNS resolution,
+command availability and successful delivery are outside the model.
+The scanner assumes POSIX behavior for a default shell. A specified Windows
+shell, a custom launcher or unsupported syntax can leave a transfer unseen.
+
+The command parser accepts up to 2,048 UTF-16 units, 128 words, 48 commands,
+48 expansions and two substitution levels per string. Candidate process
+commands and interpolated DNS queries share a 32,768-unit allowance. The three root hooks
+are parsed separately. A direct hook contributes an entry only when a transfer
+is recognized, so a manifest-only finding can have zero parsed JavaScript files.
+
+The scanner also follows [OS identity values](https://nodejs.org/api/os.html)
+through JavaScript templates and concatenation into selected
+[Node DNS calls](https://nodejs.org/api/dns.html) and explicit
+[`host` or `nslookup` invocations](https://bind9.readthedocs.io/en/stable/manpages.html).
+A tracked value must occupy a whole label before at least two fixed labels
+in a nonlocal suffix. The scanner accepts up to 32 literal or dynamic pieces
+and 2,048 literal UTF-16 units. A constrained resolver prefix can occupy
+one position. It does not count as a host or account identifier.
+The OS lookup API can exclude complete
+[localhost names](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.3)
+from review. This exception excludes direct resolver calls with a potential
+custom upstream.
+
+A linked pair of host and account identifiers can occur in one lookup or in
+two iterations of one synchronous `forEach` on a known array. Pairing requires
+the same syntax node, lookup client, name pattern and resolver argument.
+Different calls on the same source line are distinct. A single identifier
+can still require review. A query in a module requires loading that module.
+The result describes a possible disclosure. Resolver configuration, shell
+argument splitting, runtime label validity and delivery remain unverified.
+
+An unconditional [process exit](https://nodejs.org/api/process.html#processexitcode)
+ends the current path. An unresolved return can prevent the scanner from
+assuming a fixed fallback. Timers and supported process completions use
+the same 32-entry pending queue as file reads. Callbacks are approximations
+of successful paths. The scanner does not simulate event-loop races.
+
+An external fetch body read as text can reach a code or command interpreter
+behind a nonempty check. The startup pass replays up to four such tests per
+entry with fresh bindings, after scanning the ordinary entry paths. Only the
+same body read can support the finding, including via a supported trim or
+case conversion. Replays stop at the branch boundary. A different request,
+an arbitrary predicate or a value passed between sibling branches does not
+establish this link.
+
+The first direct Node hook can also produce a high-severity
+`content-startup-file-transfer` finding. This requires an external
+[fetch body](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#setting_a_body)
+or a [request write or end](https://nodejs.org/api/http.html#requestwritechunk-encoding-callback)
+on a resolved Node HTTP or HTTPS request with an explicit POST, PUT or PATCH.
+Creating the request alone is insufficient. The scanner considers two cases.
+
+- An explicit [UTF-8 file read](https://nodejs.org/api/fs.html#fsreadfilesyncpath-options)
+  from an absolute path and a host or account name are sent together as
+  direct fields of one [JSON record](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
+  The alert asks for a privacy review. An ordinary host file can be public.
+- The installer checks that a read of a recognized credentials file returned
+  nonempty text and sends that read as text or in JSON. Unconditional
+  credential transfers retain the existing data-flow rule.
+
+A file check must use the same read as the transmitted value. Reading the
+same path a second time creates a different value. Up to two file checks
+per eligible entry can be replayed after the response checks, within the
+shared step budget. Only selected plain file paths, UTF-8 reads and simple
+request options are supported. A previous install hook, possible filesystem
+modification, uncertain serializer, unsupported client or nested condition
+can prevent this match. The scanner never opens a host file or contacts
+a destination found in a package. It cannot confirm successful delivery.
+
+The first direct Node install hook can also read a packaged JSON file,
+parse it and pass a decoded field to a command or code interpreter. The
+`content-startup-decoded-config` finding is high severity. Inspect why the
+installer needs to interpret that field. Reading a file, decoding a string,
+printing text or passing an ordinary argument to a program cannot establish
+this link on its own.
+
+The pass resolves explicit UTF-8 reads relative to the
+[package root](https://docs.npmjs.com/cli/v11/using-npm/scripts/#working-directory-for-scripts).
+It recognizes synchronous, callback and promise forms of
+[`readFile`](https://nodejs.org/api/fs.html), a single top-level string key,
+and a [Buffer](https://nodejs.org/api/buffer.html#buffers-and-character-encodings)
+round trip through hex, base64 or base64url into readable UTF-8. It requires
+canonical input even when a decoder could accept part of a string. A file
+link, ambiguous name, earlier hook or observed replacement prevents the
+scanner from using the corresponding archive value. Unobserved changes,
+platform differences, asynchronous ordering and unsupported data transforms
+can still affect the result.
+
+Up to 64 JSON files share 512 Ki UTF-16 units, with 65,536 per file,
+16,384 per encoded string, 128 per key and 32 nesting levels. Files outside
+this allowance cannot contribute evidence. Up to 16 field checks share a
+further 512 Ki units of JSON traversal. Exhausting the traversal budget
+records an analysis limit. The scanner never interprets the decoded text.
+
+The high-severity `content-startup-embedded-code` finding connects a Base64
+literal in package source to an activation attempt. Check why the package
+carries this code, how its origin is verified and when the entry point runs.
+
+- A module or installation entry decodes the bytes as UTF-8, escapes the
+  resulting text and imports a JavaScript
+  [data URL](https://nodejs.org/api/esm.html#data-imports). The scanner
+  requires a nonempty module that passes a bounded syntax check. Constructing
+  a URL or carrying an encoded asset alone cannot establish an import.
+- The first direct Node install hook writes bytes with a Windows
+  [PE header](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+  and supplies the same executable path to a process API. The scanner checks
+  the signatures, machine and optional header, section table bounds and
+  executable flag, and excludes DLLs. These checks cannot validate a complete
+  runnable program. It follows a single synchronous write, a successful write
+  callback or the [completion callback](https://nodejs.org/api/stream.html#writableendchunk-encoding-callback)
+  for a one-chunk stream. It can track one
+  [rename](https://nodejs.org/api/fs.html#fsrenameoldpath-newpath-callback).
+  Conflicting observed writes invalidate the association. Only fixed paths
+  and stable references to simple path expressions are compared.
+
+Both routes require a canonical [Buffer](https://nodejs.org/api/buffer.html#buffers-and-character-encodings)
+round trip from 344 to 65,536 Base64 characters and at least 256 decoded
+bytes. The PE check requires at least 512 bytes. Each eligible entry has
+eight format checks sharing 131,072 encoded characters. Module syntax checks
+allow up to 4,096 tokens each. The scanner never imports, writes or runs the
+decoded data. Unsupported aliases, mutations, loaders, callback order and
+platform path rules can affect results. Legitimate loaders and bundled
+installers may also match. Inspect the evidence before deciding to block.
+
+The high-severity `content-startup-browser-cookie` finding tracks the whole
+[script-readable cookie string](https://developer.mozilla.org/en-US/docs/Web/API/Document/cookie)
+into a [Fetch request](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch)
+at module startup. The getter cannot read HttpOnly cookies and may return an
+empty string. Check the loading page, recipient, consent and need for the
+entire string before acting. A fixed external host can match the page origin.
+A static finding cannot establish that a request was delivered.
+
+- A separate browser pass supplies `window`, `document`, `globalThis` and
+  native `fetch` bindings for module entries. It can follow simple browser
+  guards and local aliases. Installation hooks and command entries stay in
+  their original environment. The pass runs last and shares the parser
+  cache and remaining traversal budget. Only linked browser findings and
+  deferred path counts carry over.
+- The getter result may be used directly or encoded with
+  `encodeURIComponent`. A query requires a fixed HTTP(S) authority and a
+  question mark before the value. A preceding
+  [fragment marker](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)
+  excludes the value. A body requires an explicit POST, PUT or PATCH and
+  the value as the complete body. Both routes require a resolved nonlocal
+  HTTP(S) address without user information and a narrow set of request
+  options. Unknown options, mutable URL objects, custom headers, writes
+  alone, individual cookie fields and other clients fall outside this rule.
+- Request credentials settings do not remove an explicit string in a URL
+  or body. Unresolved conditions, overwritten globals, asynchronous ordering,
+  unsupported bundler entry points and browser policies can affect results.
+
+The pass limits each file to 96 Ki UTF-16 units and 16,384 parser tokens, with
+at most 12 parsed files, 64,000 tokens, 48,000 traversal steps and six modules
+per path. A caller can lower the per-file token limit. Unsupported conditional
+paths, dynamic loaders, external dependencies and arbitrary event contracts can
+hide behavior. Optional paths that exceed a limit are counted separately.
+Complete archive coverage alone gives no guarantee of reachability coverage.
+
+The `startupFlow` evidence contains categories, locations, phases and a bounded
+path. It omits argument values, request bodies and network targets. Existing
+rules and optional model reviews can still include excerpts. A retained gap
+in `startupAnalysis.reviews` keeps an otherwise clean result `unknown`, even
+if a model returns benign. Established alerts remain visible. A bundled
+randomized publication routine can produce a separate warning even if the
+package's own trigger is unknown.
+
+The [R6 paired evaluation](repositories.md#evaluation) separates
+previously studied releases, new releases and a check for related code templates.
+The [R7 evaluation](repositories.md#evaluation) tests the bundled
+JSON rule on another set and reports controls by install and command markers.
+The [R8 evaluation](repositories.md#evaluation) separates DNS evidence
+on earlier releases from first observations and measures additional review flags.
+The [R9 evaluation](repositories.md#evaluation) checks file bodies,
+tests controls with installation steps and audits the unchanged review queue
+on four separate groups of missed releases and controls.
+The [R10 evaluation](repositories.md#evaluation) tests Axios calls
+and distinguishes dependency declarations, parsed imports and reached requests.
+The [R11 evaluation](repositories.md#evaluation) compares embedded
+activation paths and measures cumulative changes since R5 on identical inputs.
+The [R12 evaluation](repositories.md#evaluation) distinguishes
+cookie reads from complete request paths and tests the limits of ranking
+previously missed releases for manual review.
+The [R13 evaluation](repositories.md#evaluation) checks loading
+methods against Node resolution and reports additional paths that reach
+resource limits.
+
+```sh
+npm-safe check lodash --local-first --review-calls 0 --json
+npm-safe ci --local-first --review-calls 0 --fail-level suspicious
+```
+
+Both examples permit registry traffic and prohibit model calls. A positive
+`--review-calls` allows the configured source reviewer to examine unresolved
+startup flows. The same allowance also covers existing fallback reviews,
+supplements and failed attempts. Add `--review-chars` to limit the total
+length of both prompts in UTF-16 units. These controls do not enable a provider
+or change the default-off source switch. They do not set an output-token or
+currency limit. Ordinary `--deep` keeps its original review policy.
+
+The local-first `reviewRoute` values describe what selected the outcome.
+`advisory`, `static-alert` and `local-complete` finish locally. `manual-review`
+flags a startup gap without an authorized automatic review. `bounded-review`
+and `source-fallback` select optional source review, with actual calls recorded
+in `sourceReview.calls`. `unresolved` indicates other incomplete evidence.
+When the budget denies a dispatch, `budgetExhausted` is true and the model
+verdict remains unknown. The [SDK example](../API.md#bound-source-review-across-a-batch)
+shows how to share one allowance across concurrent workers.
+
+### Compare startup observations
+
+Deep scans can report distinct phase and operation pairs in
+`startupAnalysis.activities`. Each pair describes a reachable operation in
+the supported model. Two observations need not share any data. Neither a
+new operation nor a missing observation establishes a change in safety.
+The release diff marks activity comparisons with gaps as `limited`. Always
+check this field independently of the top-level diff status.
+
+The [SDK review planner](../API.md#prioritize-a-bounded-local-review)
+ranks non-alerts for local inspection. It caps summary characters and package
+count, strips paths, snippets and arguments from each brief and keeps prior
+alerts separate. Its order is a triage heuristic. Reviewers still need the
+underlying evidence. Keep some capacity for random spot checks to measure
+what a deterministic ranking misses. Planning never initiates source review.
+
+### Sample released packages for human review
+
+An index miss and a complete scan can leave a false negative outside the
+automatic review path. Raising the call allowance alone will not select it.
+The [evaluation repository](repositories.md#evaluation) includes an optional local planner
+for reviewing an existing deep CI report. It never opens a package, calls a
+model or changes a verdict. Keep the original CI gate and protect both reports
+as dependency inventories.
+
+Run these commands from the core root in PowerShell 7 after building the CLI.
+The `npm-safe-evaluation` checkout must sit beside `npm-store`. These example limits reserve up to two of eight human review slots
+for packages rated safe. The scan can access the registry. The second command
+is offline and can run even when CI reports a failure.
+
+```powershell
+node dist/cli/cli.js ci --dir ./my-project --local-first --review-calls 0 --json > ci.json
+node ../npm-safe-evaluation/scripts/plan-local-review.mjs --input ci.json --limit 8 --sample 2 > manual-review.json
+```
+
+- `separate` lists alerts and unavailable releases regardless of the slot cap.
+  Keep handling them according to CI policy. `manualReview` lists selected
+  unknowns, then spot checks. The remaining counts make the backlog visible.
+- Unknowns with unresolved startup evidence come first, followed by incomplete
+  scans and other unknowns. Unfilled spot-check slots return to unknowns.
+  Extra capacity never silently enlarges the safe sample.
+- A fresh 256-bit seed ranks each name and version by HMAC-SHA256. Every
+  distinct safe release has the same chance of selection before the seed is
+  drawn. The output includes the seed for replay with `--seed HEX64`. Freeze
+  the input first and generate a fresh seed for each new review. Do not reroll
+  until a preferred sample appears. Reordering rows leaves the selection intact.
+- Supply a UTF-8 JSON file up to 64 MiB or pipe the JSON to stdin. The input
+  and both slot counts are limited to 100,000. Identical review records for
+  the same release share a slot. Contradictory records fail validation.
+  Exit codes are 0 for a passing CI report, 2 for a failing one and 1 for an
+  invalid input. The planner trusts the report's original gate decision and
+  cannot authenticate who created it or establish whether a package is safe.
+
+### Prioritize inspection with a summary budget
+
+After `pnpm build`, the same offline script can rank the non-alerts in a
+deep CI report. Select exactly one policy per invocation. Use `--sample` for
+uniform spot checks or `--summary-chars` for the evidence planner.
+
+```powershell
+node ../npm-safe-evaluation/scripts/plan-local-review.mjs --input ci.json --limit 8 --summary-chars 12000 > evidence-review.json
+```
+
+The evidence policy returns schema 2. `separate` still contains alerts and
+unavailable releases. Unknowns have priority over releases rated safe.
+The planner skips summaries that do not fit, so fewer than eight items may
+be selected. A random seed breaks ties by release identity. Reuse the output
+seed with `--seed` to reproduce an ordering on the same input. The results
+retain the input CI exit status. Neither policy grants permission to install.
+
+The `summaryChars` value counts UTF-16 units in the selected `summary` strings.
+It excludes names and versions in the surrounding local report, JSON
+escaping, provider instructions and responses. The summaries contain
+category tags and opaque IDs. Keep the report private. This step sends
+nothing to a model, and a higher priority never changes the static verdict.
+See the [paired evaluation](repositories.md#evaluation) for the
+effect of a fixed review budget on past misses.
+
+### Other bounded lifecycle checks
 
 The archive scan also checks literal Node lifecycle commands with ordinary
 script arguments. A High finding records when the entry writes a shell script

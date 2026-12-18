@@ -1,18 +1,78 @@
 {
-  "name": "npm-safe",
-  "private": true,
-  "version": "0.1.0",
-  "packageManager": "pnpm@10.34.5",
+  "name": "@npm-safe/core",
+  "version": "2.0.4",
+  "description": "Local-first npm supply-chain scanner with metadata checks, bounded tarball inspection, CI gates, SQLite cache, and optional LLM analysis.",
+  "keywords": [
+    "npm",
+    "security",
+    "supply-chain",
+    "scanner",
+    "static-analysis",
+    "dependency-scanner",
+    "malware-detection",
+    "tarball",
+    "llm",
+    "cli"
+  ],
+  "license": "Apache-2.0",
+  "author": "Nisconder",
   "engines": {
     "node": ">=20.12.0"
   },
+  "homepage": "https://github.com/nisconder/npm-safe",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nisconder/npm-safe.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nisconder/npm-safe/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "npm-safe": "./dist/cli/cli.js"
+  },
+  "files": [
+    "dist",
+    "scripts/build-malware-index.py",
+    "scripts/build-source-references.mjs",
+    "scripts/build-sdk-subscription-references.mjs",
+    "skill"
+  ],
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.7.0",
+    "acorn": "8.19.2",
+    "better-sqlite3": "^12.11.1",
+    "commander": "^14.0.3",
+    "npm-package-arg": "12.0.2",
+    "semver": "^7.8.5",
+    "type-fest": "^4.0.0",
+    "undici": "^6.29.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.0",
+    "@types/node": "^26.4.0",
+    "tsx": "^4.23.13",
+    "typescript": "^7.0.2"
+  },
   "scripts": {
-    "build": "pnpm --filter @npm-safe/core run build",
-    "typecheck": "pnpm --filter @npm-safe/core exec tsc --noEmit",
-    "test": "pnpm --filter @npm-safe/core test && pnpm evaluate:test",
+    "build": "tsc -p tsconfig.json",
+    "build:cli": "tsc -p tsconfig.json",
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify": "pnpm typecheck && pnpm build && pnpm test",
-    "pack:check": "pnpm --filter @npm-safe/core exec npm pack --dry-run",
-    "evaluate": "node scripts/evaluate-scanner.mjs",
-    "evaluate:test": "cd scripts && node --test"
-  }
+    "pack:check": "npm pack --dry-run"
+  },
+  "packageManager": "pnpm@10.34.5"
 }

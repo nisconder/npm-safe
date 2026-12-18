@@ -1,0 +1,40 @@
+{"id": "zero-both-empty-req", "maxCalls": 0, "maxPromptChars": 0, "requests": [], "allow": [], "usedCalls": 0, "usedChars": 0}
+{"id": "zero-both-nonzero-req", "maxCalls": 0, "maxPromptChars": 0, "requests": [0, 1, 100], "allow": [false, false, false], "usedCalls": 0, "usedChars": 0}
+{"id": "zero-calls-nonzero-chars", "maxCalls": 0, "maxPromptChars": 1000, "requests": [0, 10], "allow": [false, false], "usedCalls": 0, "usedChars": 0}
+{"id": "zero-chars-nonzero-calls-zero-req", "maxCalls": 3, "maxPromptChars": 0, "requests": [0, 1, 0, 0, 0], "allow": [true, false, true, true, false], "usedCalls": 3, "usedChars": 0}
+{"id": "zero-chars-all-positive-req", "maxCalls": 5, "maxPromptChars": 0, "requests": [1, 5, 10], "allow": [false, false, false], "usedCalls": 0, "usedChars": 0}
+{"id": "exact-single-match", "maxCalls": 1, "maxPromptChars": 256, "requests": [256], "allow": [true], "usedCalls": 1, "usedChars": 256}
+{"id": "exact-single-one-over", "maxCalls": 1, "maxPromptChars": 256, "requests": [257], "allow": [false], "usedCalls": 0, "usedChars": 0}
+{"id": "exact-calls-exhaust-exact-chars", "maxCalls": 3, "maxPromptChars": 300, "requests": [100, 100, 100, 0], "allow": [true, true, true, false], "usedCalls": 3, "usedChars": 300}
+{"id": "exact-chars-exhaust-one-call-left", "maxCalls": 4, "maxPromptChars": 300, "requests": [150, 150, 1, 0], "allow": [true, true, false, true], "usedCalls": 3, "usedChars": 300}
+{"id": "exact-one-char-short", "maxCalls": 3, "maxPromptChars": 100, "requests": [50, 51, 50], "allow": [true, false, true], "usedCalls": 2, "usedChars": 100}
+{"id": "exact-calls-1-with-zero-reqs", "maxCalls": 1, "maxPromptChars": 10, "requests": [0, 0], "allow": [true, false], "usedCalls": 1, "usedChars": 0}
+{"id": "exact-multi-zero-and-max", "maxCalls": 4, "maxPromptChars": 1024, "requests": [0, 1024, 0, 0, 0], "allow": [true, true, true, true, false], "usedCalls": 4, "usedChars": 1024}
+{"id": "small-after-reject-fits-exact", "maxCalls": 3, "maxPromptChars": 100, "requests": [60, 50, 40], "allow": [true, false, true], "usedCalls": 2, "usedChars": 100}
+{"id": "small-after-reject-multiple", "maxCalls": 5, "maxPromptChars": 120, "requests": [100, 50, 30, 15, 10, 5], "allow": [true, false, false, true, false, true], "usedCalls": 3, "usedChars": 120}
+{"id": "small-after-oversize-first", "maxCalls": 2, "maxPromptChars": 500, "requests": [600, 501, 300, 200], "allow": [false, false, true, true], "usedCalls": 2, "usedChars": 500}
+{"id": "zero-char-after-char-full", "maxCalls": 3, "maxPromptChars": 100, "requests": [100, 10, 0, 1, 0], "allow": [true, false, true, false, true], "usedCalls": 3, "usedChars": 100}
+{"id": "tiny-after-reject-calls-run-out", "maxCalls": 2, "maxPromptChars": 100, "requests": [80, 30, 10, 5], "allow": [true, false, true, false], "usedCalls": 2, "usedChars": 90}
+{"id": "small-gap-fill-after-two-rejects", "maxCalls": 4, "maxPromptChars": 200, "requests": [120, 90, 81, 80, 1], "allow": [true, false, false, true, false], "usedCalls": 2, "usedChars": 200}
+{"id": "retry-same-payload-within-budget", "maxCalls": 3, "maxPromptChars": 300, "requests": [100, 100, 100], "allow": [true, true, true], "usedCalls": 3, "usedChars": 300}
+{"id": "retry-same-payload-exhausts-chars", "maxCalls": 4, "maxPromptChars": 250, "requests": [100, 100, 100, 50], "allow": [true, true, false, true], "usedCalls": 3, "usedChars": 250}
+{"id": "retry-exhausts-calls-before-chars", "maxCalls": 2, "maxPromptChars": 1000, "requests": [120, 120, 120], "allow": [true, true, false], "usedCalls": 2, "usedChars": 240}
+{"id": "retry-trimmed-prompt-after-reject", "maxCalls": 3, "maxPromptChars": 220, "requests": [150, 150, 70], "allow": [true, false, true], "usedCalls": 2, "usedChars": 220}
+{"id": "retry-with-backoff-empty-probe", "maxCalls": 4, "maxPromptChars": 180, "requests": [90, 90, 90, 0], "allow": [true, true, false, true], "usedCalls": 3, "usedChars": 180}
+{"id": "reread-initial-plus-two-files", "maxCalls": 3, "maxPromptChars": 500, "requests": [200, 150, 150], "allow": [true, true, true], "usedCalls": 3, "usedChars": 500}
+{"id": "reread-partial-fit-after-large-doc", "maxCalls": 4, "maxPromptChars": 600, "requests": [350, 300, 200, 50], "allow": [true, false, true, true], "usedCalls": 3, "usedChars": 600}
+{"id": "reread-second-pass-plus-retry", "maxCalls": 4, "maxPromptChars": 400, "requests": [120, 120, 140, 140], "allow": [true, true, true, false], "usedCalls": 3, "usedChars": 380}
+{"id": "reread-calls-cap-on-third-file", "maxCalls": 3, "maxPromptChars": 10000, "requests": [400, 300, 200, 100], "allow": [true, true, true, false], "usedCalls": 3, "usedChars": 900}
+{"id": "reread-slice-fits-after-full-reject", "maxCalls": 3, "maxPromptChars": 500, "requests": [260, 300, 240], "allow": [true, false, true], "usedCalls": 2, "usedChars": 500}
+{"id": "interleaved-two-workers-ab-ba", "maxCalls": 4, "maxPromptChars": 300, "requests": [120, 140, 120, 40], "allow": [true, true, false, true], "usedCalls": 3, "usedChars": 300}
+{"id": "interleaved-spike-no-starve-peer", "maxCalls": 5, "maxPromptChars": 200, "requests": [50, 180, 50, 120, 50, 50], "allow": [true, false, true, false, true, true], "usedCalls": 4, "usedChars": 200}
+{"id": "interleaved-alternating-calls-cap", "maxCalls": 3, "maxPromptChars": 1000, "requests": [80, 90, 70, 60, 50], "allow": [true, true, true, false, false], "usedCalls": 3, "usedChars": 240}
+{"id": "interleaved-arrival-order-large-first", "maxCalls": 3, "maxPromptChars": 200, "requests": [150, 80, 70], "allow": [true, false, false], "usedCalls": 1, "usedChars": 150}
+{"id": "interleaved-arrival-order-small-first", "maxCalls": 3, "maxPromptChars": 200, "requests": [70, 80, 150], "allow": [true, true, false], "usedCalls": 2, "usedChars": 150}
+{"id": "interleaved-utf16-unit-counts", "maxCalls": 4, "maxPromptChars": 15, "requests": [6, 10, 9, 0, 1], "allow": [true, false, true, true, false], "usedCalls": 3, "usedChars": 15}
+{"id": "overflow-int32-signed-boundary", "maxCalls": 4, "maxPromptChars": 2147483647, "requests": [2147483640, 8, 7, 1], "allow": [true, false, true, false], "usedCalls": 2, "usedChars": 2147483647}
+{"id": "overflow-uint32-boundary", "maxCalls": 4, "maxPromptChars": 4294967295, "requests": [4294967290, 6, 5, 0], "allow": [true, false, true, true], "usedCalls": 3, "usedChars": 4294967295}
+{"id": "overflow-max-safe-sum-guard", "maxCalls": 4, "maxPromptChars": 9007199254740991, "requests": [9007199254740990, 2, 1, 0], "allow": [true, false, true, true], "usedCalls": 3, "usedChars": 9007199254740991}
+{"id": "overflow-max-safe-two-halves", "maxCalls": 3, "maxPromptChars": 9007199254740991, "requests": [4503599627370496, 4503599627370496, 4503599627370495], "allow": [true, false, true], "usedCalls": 2, "usedChars": 9007199254740991}
+{"id": "overflow-max-safe-calls-cap", "maxCalls": 9007199254740991, "maxPromptChars": 100, "requests": [40, 70, 60, 1], "allow": [true, false, true, false], "usedCalls": 2, "usedChars": 100}
+{"id": "overflow-max-safe-reject-preserves-state", "maxCalls": 5, "maxPromptChars": 9007199254740991, "requests": [9007199254740900, 9007199254740000, 91, 1], "allow": [true, false, true, false], "usedCalls": 2, "usedChars": 9007199254740991}

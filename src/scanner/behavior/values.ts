@@ -1,0 +1,204 @@
+import type { Function as FunctionNode } from 'acorn';
+import type { FileBody, InputKind, Location, Origin } from './types.js';
+import type { FilePayload, FileText } from './file-transfer.js';
+import { AnalysisLimit } from './program.js';
+import type { ConfigValue } from './config-flow.js';
+import type { CookieText } from './browser-cookie.js';
+import type { Embedded } from './embedded-data.js';
+import type { EmbeddedStream } from './embedded.js';
+import { identity, type QueryPart, type ResolverList } from './query-values.js';
+
+/** Internal abstract values are never serialized. Only a bounded set of source locations leaves this layer. */
+export type Value = Readonly<{
+  config?: ConfigValue; cookieText?: CookieText; embedded?: Embedded; stream?: EmbeddedStream;
+  localDirectory?: boolean; executablePath?: boolean; sensitiveFile?: boolean;
+  queryParts?: readonly QueryPart[]; resolvers?: ResolverList;
+  symbol?: string; integer?: number; decimal?: number; text?: string; boolean?: boolean; truth?: boolean; nil?: 'null' | 'undefined';
+  urlPrefix?: string; searchParams?: { valid: boolean }; urlObject?: { valid: boolean };
+  // Body identity survives only text-preserving transformations.
+  responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
+  lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
+  inputs?: readonly Origin[]; properties?: Map<string, Value>; overrides?: Map<string | symbol, Value>;
+  // Shared mutable descriptors ensure that a write through any alias invalidates the shape.
+  shape?: { complete: boolean }; sequence?: { length: number; valid: boolean; partial?: boolean };
+  table?: { kind: 'Map' | 'Set'; data: Map<unknown, [Value, Value]>; valid: boolean };
+  iterator?: { steps: Generator<Value, Value | undefined, Value | undefined>; valid: boolean; busy?: boolean };
+  accessor?: { get?: Value; set?: Value }; parent?: Value;
+  klass?: { proto: Value; init?: Value; base?: Value; fields: ((self: Value, depth: number) => void)[] };
+  privateField?: WeakMap<Value, Value>;
+  closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
+  destination?: Destination; result?: Value; bound?: Value;
+  pending?: { sent: boolean; callback: Value; response: Value; payload: Value; client?: FileBody['client'] };
+  settlement?: { value?: Value; rejected?: boolean };
+}>;
+
+export type Destination = 'external' | 'local' | 'unresolved';
+export const empty: Value = Object.freeze({});
+export const missing: Value = Object.freeze({ nil: 'undefined', truth: false });
+export const bool = (truth?: boolean): Value => truth === undefined ? empty : { truth, boolean: truth };
+export const keyOfValue = (v: Value) => v.text ?? (v.integer ?? v.decimal)?.toString() ?? v.boolean?.toString() ?? v.nil;
+export const symbol = (symbol: string): Value => ({ symbol, overrides: new Map() });
+const unknownMember = Symbol('unresolved property write');
+
+export function discardEmbedded(value: Value): void {
+  if (value.embedded && 'valid' in value.embedded) value.embedded.valid = false;
+  if (value.stream) value.stream.valid = false;
+}
+
+/** An unknown write must not restore the original built-in through an alias. */
+export function forgetMembers(v: Value): void {
+  discardEmbedded(v);
+  v.properties?.clear();
+  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.urlObject, v.resolvers]) if (item) item.valid = false;
+  if (v.shape) v.shape.complete = false;
+  if (v.pending) v.pending.client = undefined;
+  v.overrides?.clear();
+  v.overrides?.set(unknownMember, empty);
+}
+export const mark = (kind: InputKind, location: Location): Value => ({ inputs: [{ kind, ...location }] });
+export const literal = (text: string): Value => text.length <= 2048 ? { text, truth: !!text } : { truth: true };
+export const object = (parent?: Value): Value => ({ properties: new Map(), truth: true, parent,
+  overrides: parent ? new Map() : undefined });
+export const integer = (n: number): Value => Number.isSafeInteger(n) ? { integer: n, truth: n !== 0 } : empty;
+
+export const numeric = (n: number): Value => Number.isSafeInteger(n) ? integer(n) : { decimal: n, truth: !!n };
+
+// Implicit serialization and transport options must be plain data. Getters may change other fields.
+export const fields = (v?: Value) => v?.shape?.complete && v.properties &&
+  ![...v.properties.values()].some(x => x.accessor) ? v.properties : undefined;
+
+export function array(values: Value[]): Value {
+  if (values.length > 128) throw new AnalysisLimit();
+  const properties = new Map<string, Value>();
+  values.forEach((v, i) => properties.set(String(i), v)); // elisions have no own property
+  return { truth: true, properties, sequence: values.length <= 16 ? { length: values.length, valid: true } : undefined };
+}
+export function items(v?: Value, sparse = false): Value[] | undefined {
+  if (!v?.sequence?.valid || v.sequence.partial) return;
+  const list = new Array<Value>(v.sequence.length);
+  for (let i = 0; i < list.length; i++) {
+    const item = v.properties!.get(String(i));
+    if (item || !sparse) list[i] = item ?? missing;
+  }
+  return list;
+}
+
+export function combine(values: readonly Value[], include?: (value: Value) => boolean): Value {
+  const origins = new Map<InputKind, Origin>();
+  // Read at the sink so writes through aliases supersede earlier inputs.
+  const seen = new Set<Value>(), pending = [...values].reverse();
+  let visits = 0;
+  while (pending.length) {
+    const value = pending.pop()!;
+    if (++visits > 2048) throw new AnalysisLimit();
+    if (seen.has(value)) continue;
+    seen.add(value);
+    if (include && !include(value)) continue;
+    for (const origin of value.inputs ?? []) if (!origins.has(origin.kind)) origins.set(origin.kind, origin);
+    if (value.properties) pending.push(...[...value.properties.values()].reverse());
+  }
+  return origins.size ? { inputs: [...origins.values()] } : empty;
+}
+
+export const mutatesArray = /^(?:pop|push|shift|unshift|splice|reverse|sort|fill|copyWithin)$/;
+export function writeProperty(v: Value, key: string | undefined, result: Value): void {
+  const props = v.properties ?? v.overrides, seq = v.sequence;
+  if (key === undefined) return forgetMembers(v);
+  if (!props) return;
+  if (seq?.valid && key === 'length') {
+    const n = result.integer;
+    if (seq.partial || n === undefined || n < 0 || n > 16) return forgetMembers(v);
+    for (let i = n; i < seq.length; i++) props.delete(String(i));
+    seq.length = n;
+    return;
+  }
+  if (seq?.valid && /^(?:0|[1-9]\d*)$/.test(key)) {
+    if (seq.partial || +key >= 16) return forgetMembers(v);
+    seq.length = Math.max(seq.length, +key + 1);
+  }
+  if (key === '__proto__' && v.shape) v.shape.complete = false;
+  if (props.size >= 128 && !props.has(key)) throw new AnalysisLimit();
+  props.set(key, result);
+}
+const methods = new Set([
+  'forEach', 'map', 'filter', 'flatMap', 'flat', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex',
+  'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'entries', 'keys', 'values',
+]);
+// Copied body/byte methods lose their original receiver.
+export const needsReceiver = (v?: Value) => v && (v.config || v.fetchBody || v.responseText || v.queryParts ||
+  v.fileText || v.pending || v.embedded || v.stream);
+export const paramWrite = /^(?:set|delete|append)$/;
+export function property(v: Value, key: string, loc: Location): Value {
+  const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
+  const method = (symbol: string): Value => ({ symbol, bound: v });
+  if (overrides?.has(unknownMember)) return empty;
+  if (overrides?.has(key)) return overrides.get(key)!;
+  if (name === 'browser-document' && key === 'cookie') return { cookieText: { read: loc, encoding: 'plain' } };
+  if (v.resolvers?.valid && key === '0') return { queryParts: [{ list: v.resolvers }] };
+  if (config?.kind === 'parsed' && config.valid && key.length <= 128)
+    return { config: { kind: 'field', record: config, key } };
+  if (table?.valid && key === 'size') return integer(table.data.size);
+  if (table?.valid && /^(?:get|set|has|delete|clear|add|forEach|entries|keys|values)$/.test(key)) return method(key);
+  if (v.iterator?.valid && /^(?:next|return|throw)$/.test(key)) return method(key);
+  if (name === 'Number' && key === 'NaN') return numeric(NaN);
+  if (v.closure && /^(?:call|apply|bind)$/.test(key)) return method('fn.' + key);
+  if (text !== undefined && key === 'length') return integer(text.length);
+  if (text !== undefined && /^(0|[1-9]\d*)$/.test(key)) return text[+key] ? literal(text[+key]) : missing;
+  if (seq?.valid && key === 'length') return !seq.partial ? integer(seq.length) : seq.length ? { truth: true } : empty;
+  if (seq?.partial && /^\d+$/.test(key)) return empty;
+  if (properties) {
+    const member = properties.get(key);
+    if (member) return needsReceiver(member.bound) ? empty : member;
+    if (seq?.valid && (methods.has(key) || mutatesArray.test(key))) return method('array.' + key);
+    if (v.parent) return property(v.parent, key, loc);
+    return seq?.valid && /^\d+$/.test(key) || v.shape?.complete && !(key in Object.prototype) ? missing : empty;
+  }
+  if (name === 'global') return globals(key);
+  if (v.searchParams && paramWrite.test(key)) return method('params.mutate');
+  if (name === 'process' && key === 'execPath') return symbol('node-executable');
+  if (name === 'process' && key === 'env') return { ...mark('environment', loc), symbol: 'env' };
+  if (name === 'env') {
+    if (/^(?:USER|USERNAME|LOGNAME)$/i.test(key)) return mark('account', loc);
+    if (/^(?:HOME|USERPROFILE|INIT_CWD)$/i.test(key)) return mark('directory', loc);
+    if (/^(?:HOSTNAME|COMPUTERNAME)$/i.test(key)) return mark('hostname', loc);
+    return /(?:^|_)(?:TOKEN|PASSWORD|SECRET|PRIVATE_KEY|ACCESS_KEY|API_KEY|AUTH_TOKEN|CREDENTIALS)(?:_|$)/i.test(key)
+      ? mark('credential', loc) : empty;
+  }
+  if (name === 'os.user' || name === 'os.user-options') {
+    if (key === 'username') return name === 'os.user' ? identity('account', loc) : mark('account', loc);
+    return key === 'homedir' ? mark('directory', loc) : empty;
+  }
+  if (name === 'incoming' && ['query', 'body', 'params', 'url', 'headers', 'rawHeaders'].includes(key))
+    return mark('request-input', loc);
+  if (name === 'response' && ['body', 'data'].includes(key)) return combine([v]);
+  const body = v.responseText ?? v.fileText;
+  if (body && key === 'length') return { lengthOf: body };
+  if (!name && v.queryParts && key === 'replace') return method('label.replace');
+  if (!name && /^(?:trim|trimStart|trimEnd|toLowerCase|toUpperCase)$/.test(key)) {
+    if (v.queryParts) return method(key === 'trim' || key === 'trimEnd' ? 'label.trim' : 'label.normalize');
+    if (v.inputs?.length || v.fileText) return method('string.normalized');
+  }
+  if (name && name.length < 80 && key.length <= 48 && /^[a-zA-Z_$][\w$]*$/.test(key)) return method(name + '.' + key);
+  return v.inputs?.some(x => x.kind === 'request-input' || x.kind === 'remote-response')
+    ? { ...combine([v]), bound: v } : empty;
+}
+
+export function globals(name: string): Value {
+  if (name === 'undefined') return missing;
+  if (name === 'NaN' || name === 'Infinity') return numeric(Number(name));
+  if (name === 'globalThis' || name === 'global') return symbol('global');
+  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'eval',
+    'Function', 'Promise', 'setTimeout', 'setInterval', 'queueMicrotask', 'setImmediate', 'encodeURIComponent',
+    'Error', 'TypeError', 'RangeError', 'Math', 'Number', 'Map', 'Set', 'encodeURI', 'atob', 'btoa'].includes(name) ? symbol(name) : empty;
+}
+
+export class Scope extends Map<string, Value> {
+  constructor(private readonly parent?: Scope, private readonly boundary = false, init?: Scope) { super(init); }
+  vars(): Scope { return this.boundary || !this.parent ? this : this.parent.vars(); }
+  iteration(): Scope { return new Scope(this.parent, false, this); }
+  lookup(name: string): Value { return this.get(name) ?? this.parent?.lookup(name) ?? globals(name); }
+  assign(name: string, value: Value): void {
+    if (this.has(name) || !this.parent) this.set(name, value);
+    else this.parent.assign(name, value);
+  }
+}

@@ -1,0 +1,294 @@
+import { isRecord as record } from '../json.js';
+import { lineAt } from './source-tokens.js';
+import { posix } from 'node:path';
+import { validatePackageName, validateVersion } from '../registry/validator.js';
+import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
+import { sensitiveRequestFinding } from './content-install-sensitive-request.js';
+import type { PluginResponseEvidence } from './content-plugin-response.js';
+import { shellTokens } from './readme-shell-signals.js';
+import { archiveIndex, StartupGraph, implicitMain } from './startup-graph.js';
+import { StartupSources, type BehaviorReport, type ManifestTransfer } from './behavior/archive.js';
+import { rootExport } from './behavior/root-exports.js';
+import { shellTransfer } from './behavior/shell-flow.js';
+import { standalonePublication } from './behavior/publication.js';
+import type { StartupPhase } from './behavior/types.js';
+import type { ScanFinding } from './types.js';
+import type { ArchiveLifecycleFacts } from './github-api-maintenance-auth.js';
+import type { Format } from './behavior/program.js';
+type FileEvidence = {
+  request?: number; transfer?: number; plugin?: PluginResponseEvidence[]; startup?: ScanFinding[];
+  install?: { finding: ScanFinding; required?: string; format: Format }[];
+};
+const ancestors = function* (file: string) {
+  for (let dir = posix.dirname(file); dir !== '.' && dir !== '/'; dir = posix.dirname(dir)) yield dir;
+};
+function simpleManifest(pkg: Record<string, unknown>): boolean {
+  const { name, version, main, scripts, type } = pkg;
+  return typeof name === 'string' && validatePackageName(name).valid && typeof version === 'string' && validateVersion(version) &&
+    typeof main === 'string' && /^(?:\.\/)?[\w-]+\.[cm]?js$/.test(main) &&
+    (type === undefined || type === 'commonjs' || type === 'module') &&
+    !['exports', 'imports', 'bin', 'directories', 'module', 'browser', 'gypfile', 'workspaces'].some(key => Object.hasOwn(pkg, key)) &&
+    (scripts === undefined || record(scripts) && Object.entries(scripts).every(([key, value]) => typeof value === 'string' &&
+      !/^(?:(?:pre|post)?(?:install|prepare|dependencies)|prepublish)$/i.test(key.trim())));
+}
+export const archivePath = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\/$/, '');
+export const localScript = (name: string) => /^(?:\.\/)?[\w][\w ./-]*\.(?:js|cjs|mjs)$/.test(name) &&
+  !name.split('/').some(part => part === '..' || part === 'node_modules');
+
+function directHook(text: string): { target: string; removesEntry: boolean } | undefined {
+  const command = text.trim();
+  if (command.length > 4096 || /[\r\n]/.test(command)) return;
+  const parts = shellTokens(command), [node, entry] = parts;
+  if (node?.value !== 'node' || node.quoted || !entry || !localScript(entry.value) ||
+      parts.at(-1)?.end !== command.length || parts.some((p, i) =>
+        i > 0 && !p.operator && !parts[i - 1].operator && !/^[ \t]+$/.test(command.slice(parts[i - 1].end, p.start)))) return;
+  const boundary = parts.findIndex(p => p.operator), args = parts.slice(2, boundary < 0 ? undefined : boundary);
+  if (args.some(p => !/^[\w@.,/=:+ -]+$/.test(p.value))) return;
+  const target = posix.normalize(entry.value);
+  if (boundary < 0) return { target, removesEntry: false };
+  if (parts[boundary].value !== '&&') return;
+  const [cleanup, ...operands] = parts.slice(boundary + 1);
+  if (!cleanup || cleanup.quoted || cleanup.operator || operands.some(p => p.operator)) return;
+  const last = operands.at(-1);
+  if (!last || !localScript(last.value) || posix.normalize(last.value) !== target) return;
+  const flags = operands.slice(0, -1).map(p => p.value);
+  const removesEntry = cleanup.value === 'rm' && ['','-f','--','-f --'].includes(flags.join(' ')) ||
+    cleanup.value.toLowerCase() === 'del' && flags.every(flag => /^\/(?:f|q)$/i.test(flag));
+  if (removesEntry) return { target, removesEntry };
+}
+function leadingNodeCommand(text: string): string | undefined {
+  if (text.length > 4096 || /[\r\n]/.test(text)) return;
+  const redirected = /^([ \t]*node[ \t]+[\w./-]+\.(?:js|cjs|mjs))[ \t]+(?:1?>[ \t]*\/dev\/null(?:[ \t]+2>&1)?|2>[ \t]*\/dev\/null)[ \t]*(?:$|&&|\|\||;)/.exec(text);
+  if (redirected) return directHook(redirected[1])?.target;
+  const boundary = shellTokens(text).find(p => p.operator);
+  if (!boundary || !['&&', '||', ';'].includes(boundary.value)) return;
+  return directHook(text.slice(0, boundary.start))?.target;
+}
+
+/** Link evidence only after all TAR members have been seen. */
+export class InstallHookEntries {
+  readonly graph: StartupGraph;
+  private readonly sources: StartupSources;
+  private readonly phases = new Map<StartupPhase, string>();
+  private readonly directTransfers: ManifestTransfer[] = [];
+  private readonly bins = new Set<string>();
+  private readonly entries = new Map<string, 'file' | 'directory' | 'unusable'>();
+  private index?: ReturnType<typeof archiveIndex>;
+  private get directory() { return this.index ??= archiveIndex(this.root!, this.entries); }
+  private readonly formats = new Map<string, Format>();
+  private readonly hooks = new Map<string, boolean>(); // true when a direct hook also removes its own entry
+  private readonly files = new Map<string, FileEvidence>();
+  private readonly meta: {
+    root?: string; main?: string; implicit?: string; esm?: string; name?: string; preSession?: string[]; first?: StartupPhase;
+    exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean;
+  } = {};
+
+  constructor(limit?: number) {
+    this.graph = new StartupGraph(limit);
+    this.sources = new StartupSources(limit);
+  }
+
+  observeEntry(raw: string, type: string): void {
+    const path = archivePath(raw), duplicate = this.entries.has(path), m = this.meta;
+    if (raw !== path || !['0', '\0'].includes(type) || duplicate) m.irregular = true;
+    if (path === '.') return;
+    const root = path.split('/', 1)[0];
+    m.root ??= root;
+    if (root !== m.root) m.ambiguous = true;
+    const kind = type === '5' ? 'directory' : ['0', '\0', '7'].includes(type) ? 'file' : 'unusable';
+    this.entries.set(path, duplicate ? 'unusable' : kind);
+    this.index = undefined;
+  }
+
+  readManifest(raw: string, content: string): void {
+    const path = archivePath(raw), m = this.meta, plugin = path === m.root + '/ep.json' && content.length <= 65536;
+    if (raw === path) this.sources.observeConfig(path, content);
+    if (!plugin && !path.endsWith('/package.json')) return;
+    let pkg: unknown;
+    try { pkg = JSON.parse(content); } catch { return; }
+    if (plugin) {
+      const parts = record(pkg) && pkg.parts;
+      if (Array.isArray(parts) && parts.length <= 128) m.preSession = parts.map(p => p?.hooks?.expressPreSession)
+        .filter((x): x is string => typeof x === 'string' && x.length <= 256);
+      return;
+    }
+    this.formats.set(path, record(pkg) && pkg.type === 'module' ? 'module' : 'commonjs');
+    if (!record(pkg) || path !== m.root + '/package.json') return;
+    const local = (v: unknown) => typeof v === 'string' && localScript(v) ? posix.join(posix.dirname(path), v) : undefined;
+    m.manifest = true;
+    m.simple = !content.includes('\uFFFD') && simpleManifest(pkg);
+    m.name = typeof pkg.name === 'string' ? pkg.name : undefined;
+    m.exports = Object.hasOwn(pkg, 'exports');
+    m.main = local(m.exports ? rootExport(pkg.exports, 'require') : pkg.main ?? 'index.js');
+    m.implicit = !m.exports && !m.main && typeof pkg.main === 'string' ? pkg.main : undefined;
+    if (m.exports) m.esm = local(rootExport(pkg.exports, 'import'));
+    for (const v of record(pkg.bin) ? Object.values(pkg.bin) : [pkg.bin]) {
+      if (this.bins.size >= 8) break;
+      const bin = typeof v === 'string' && v.length <= 512 && local(v);
+      if (bin) this.bins.add(bin);
+    }
+    if (!record(pkg.scripts)) return;
+    let first = true;
+    for (const phase of ['preinstall', 'install', 'postinstall'] as const) {
+      const cmd = pkg.scripts[phase];
+      if (typeof cmd !== 'string') continue;
+      const hook = directHook(cmd), relative = hook?.target ?? leadingNodeCommand(cmd);
+      if (first && hook) m.first = phase; // earlier hooks can replace configuration
+      first = false;
+      if (relative) {
+        const target = posix.join(posix.dirname(path), relative);
+        this.phases.set(phase, target);
+        if (hook) this.hooks.set(target, hook.removesEntry || !!this.hooks.get(target));
+      } else {
+        const flow = shellTransfer(cmd);
+        if (!flow) continue;
+        const encoded = JSON.stringify(cmd), at = content.indexOf(encoded);
+        const line = at >= 0 && at === content.lastIndexOf(encoded) ? lineAt(content, at) : 1;
+        this.directTransfers.push({ phase, line, flow });
+      }
+    }
+  }
+
+  observeSource(path: string, content: string): void {
+    this.graph.observe(path, content);
+    this.sources.observe(path, content);
+  }
+
+  private get main() {
+    const { main, implicit } = this.meta;
+    return main ?? (implicit && this.root ? implicitMain(implicit, this.directory) : undefined);
+  }
+  private get root() {
+    const { root, manifest, ambiguous } = this.meta;
+    return root && manifest && !ambiguous && this.regular(root + '/package.json') ? root : undefined;
+  }
+  private regular(path: string): boolean {
+    if (this.entries.get(path) !== 'file') return false;
+    for (const dir of ancestors(path)) if (this.entries.has(dir) && this.entries.get(dir) !== 'directory') return false;
+    return true;
+  }
+  ownsRegularFile(path: string): boolean {
+    const root = this.root;
+    return !!root && path.startsWith(root + '/') && this.regular(path);
+  }
+  private format(path: string): Format | undefined {
+    if (path.endsWith('.cjs')) return 'commonjs';
+    if (path.endsWith('.mjs')) return 'module';
+    if (!path.endsWith('.js')) return;
+    for (const dir of ancestors(path)) {
+      const manifest = dir + '/package.json';
+      if (this.entries.has(manifest)) return this.regular(manifest) ? this.formats.get(manifest) : undefined;
+    }
+  }
+
+  analyzeBehavior(): BehaviorReport | undefined {
+    const { root, main } = this, { esm, first } = this.meta;
+    if (!root) return;
+    const starts = [...this.phases], seen = new Set(this.phases.values()), modes = new Map<string, 'import' | 'require'>();
+    const format = (file: string) => this.ownsRegularFile(file) ? this.format(file) : undefined;
+    const include = (phase: StartupPhase, file: string) => {
+      if (!seen.has(file) && format(file)) { starts.push([phase, file]); seen.add(file); }
+    };
+    if (main) include('module', main);
+    for (const file of this.bins) include('bin', file);
+    if (this.meta.exports && esm !== main) {
+      if (main) modes.set(main, 'require');
+      // A distinct import can share a file with a command or hook. Preserve its original priority.
+      if (esm && format(esm)) { starts.push(['module', esm]); modes.set(esm, 'import'); }
+    }
+    if (starts.length || this.directTransfers.length) return this.sources.analyze(root, this.entries, starts, format,
+      this.directTransfers, first === 'postinstall' && this.entries.has(root + '/binding.gyp') ? undefined : first, modes, this.directory);
+  }
+
+  private evidence(file: string) {
+    if (!this.files.has(file)) this.files.set(file, {});
+    return this.files.get(file)!;
+  }
+  add(file: string, finding?: ScanFinding, required?: string, format: Format = 'commonjs') {
+    if (finding) (this.evidence(file).install ??= []).push({ finding, required, format });
+  }
+  addTransfer(file: string, transfer?: number, request?: number) {
+    if (transfer !== undefined) this.evidence(file).transfer = transfer;
+    if (request !== undefined) this.evidence(file).request = request;
+  }
+  addStartupFinding(file: string, f?: ScanFinding) { if (f) (this.evidence(file).startup ??= []).push(f); }
+  addPluginResponses(file: string, matches?: PluginResponseEvidence[]) {
+    if (matches?.length) this.evidence(file).plugin = matches;
+  }
+
+  *pluginFindings(): Generator<ScanFinding> {
+    const { name, preSession } = this.meta, { root, main } = this;
+    if (!root || !name || !preSession || !this.ownsRegularFile(root + '/ep.json')) return;
+    for (const spec of preSession) {
+      const [module, exportName = 'expressPreSession', ...extra] = spec.split(':');
+      if (extra.length || !/^[\w$]+$/.test(exportName)) continue;
+      let file = main;
+      if (module !== name) {
+        if (this.meta.exports || !module.startsWith(name + '/')) continue;
+        const relative = module.slice(name.length + 1);
+        if (!/^[\w-]+(?:\/[\w-]+)*(?:\.(?:js|cjs))?$/.test(relative) || relative.split('/').includes('node_modules')) continue;
+        file = posix.join(root, relative);
+        if (!posix.extname(file)) {
+          if (this.entries.has(file)) continue;
+          file += '.js';
+        }
+      }
+      if (!file || !this.ownsRegularFile(file) || this.format(file) !== 'commonjs') continue;
+      const found = this.files.get(file)?.plugin?.find(match => match.exportName === exportName);
+      if (found) yield found.finding;
+    }
+  }
+
+  maintenanceFacts(path: string): ArchiveLifecycleFacts | undefined {
+    const { main, irregular, simple } = this.meta;
+    if (irregular || !simple || this.root !== 'package' || !main ||
+        !this.ownsRegularFile(main) || !this.ownsRegularFile(path) || path.toLowerCase() === main.toLowerCase() ||
+        !/^package\/(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/.test(path) || path.split('/').includes('node_modules')) return;
+    const { names, unique } = this.directory;
+    if (!unique || names.has('binding.gyp') || names.has('ep.json')) return;
+    for (const name of names.keys()) if (/[. ](?:\/|$)|:/.test(name)) return;
+    for (const dir of ancestors(path.slice(this.directory.prefix.length).toLowerCase())) {
+      if (names.has(dir) || names.has(dir + '/package.json')) return;
+    }
+    return { hasRootManifest: true, installHooks: [], lifecycleReferencedPaths: [], publicEntrypoints: [main] };
+  }
+
+  standalonePublication(): ScanFinding | undefined {
+    if (!this.files.size || !this.root || !this.directory.unique) return;
+    for (const [path, { startup }] of this.files) {
+      const proof = startup?.find(f => f.publication?.nameSource === 'randomized');
+      if (proof && posix.dirname(path) === this.root && this.ownsRegularFile(path) && this.format(path) === 'commonjs')
+        return standalonePublication(proof);
+    }
+  }
+
+  private *forEntry(file: string, install: boolean, linked: boolean): Generator<ScanFinding> {
+    const evidence = this.files.get(file);
+    if (!evidence || !this.regular(file)) return;
+    const { request, transfer, startup } = evidence, format = this.format(file);
+    if (format === 'commonjs') {
+      if (request !== undefined) {
+        const f = sensitiveRequestFinding(file, request, install);
+        yield linked ? { ...f, message: 'A module loaded at package startup supplies sensitive host data as an HTTP request body.' } : f;
+      }
+      yield* startup ?? [];
+      if (!linked && install && transfer !== undefined && this.hooks.get(file)) yield selfRemovingTransferFinding(file, transfer);
+    }
+    // Only detectors that explicitly support ESM may use it. Imports cannot activate install-only evidence.
+    if (install) for (const item of evidence.install ?? []) {
+      if (item.format !== format) continue;
+      if (!item.required || (linked ? this.ownsRegularFile(item.required) : this.regular(item.required))) yield item.finding;
+    }
+  }
+
+  *findings(): Generator<ScanFinding> {
+    if (!this.root || !this.files.size) return;
+    const starts = new Set(this.hooks.keys()), main = this.main;
+    if (main) starts.add(main);
+    for (const file of starts) yield* this.forEntry(file, this.hooks.has(file), false);
+    const usable = (path: string) => this.ownsRegularFile(path) && this.format(path) === 'commonjs';
+    for (const start of starts) for (const chain of this.graph.walk(this.directory, start, usable)) {
+      for (const f of this.forEntry(chain.at(-1)!, this.hooks.has(start), true)) yield { ...f, startupPath: chain };
+    }
+  }
+}
