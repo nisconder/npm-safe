@@ -289,6 +289,9 @@ describe("NpmRegistryClient", () => {
 
       t.mock.timers.tick(6_000);
       assert.equal(requestSignal?.aborted, true);
+      // Node 20.12's mock clearTimeout throws on an already-fired timer.
+      // Restore it after checking the deadline, before the request cleans up.
+      t.mock.timers.reset();
       caller.abort();
       stream.error(caller.signal.reason);
       await rejection;
