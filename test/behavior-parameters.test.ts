@@ -30,6 +30,48 @@ function pairs(prefix: string, rows: [string,string][]) {
 }
 
 describe('request parameters and live aliases', () => {
+  it('tracks string form fields on fetch and separates plain object conversions', () => {
+    pairs('const p=new FormData(),ref=p;ref.append("k",a);p.append("k",b);',[
+      ['post(p)','ref.set("k",b);post(p)'],
+      ['post(p.getAll("k").join(","))','post(p.get("k"))'],
+      ['post(new URLSearchParams(p))','post(String(p))'],
+      ['post(Array.from(p.values()).join())','post(JSON.stringify(p))'],
+      ['post(JSON.stringify([...p]))','post(JSON.stringify({p}))'],
+      ['ref.delete("K");post(p)','ref.delete("k");post(p)'],
+      ['p.append("y","ok");if(p.has("k"))post(p)','if(p.has("K"))post(p)'],
+      ['const x=p.getAll("k");p.set("k",a);post(x.join())','ref.delete(key);post(p)'],
+      ['queueMicrotask(()=>post(p))','queueMicrotask(()=>post(p));p.set("k",b)'],
+      ['post(p);ref.delete("k")','if(flag)ref.delete("k");post(p)'],
+      ['post(p)','p.append("third","plain","filename");post(p)'],
+      ['post(p)','const send=p.append; const x=new FormData();send("k",a);x.append("y",b);post(x)'],
+    ]);
+    pairs('const {FormData:F,fetch:send}=require("undici");const p=new F();p.set("a",a);p.set("b",b);',[
+      ['send(url,{method:"POST",body:p})','send(url,{method:"GET",body:p})'],
+      ['send(url,{method:"PUT",body:p})','send(url,{method:"head",body:p})'],
+      ['post(p)','post(new FormData(pair))'],
+    ]);
+  });
+
+  it('folds headers before iteration and observes later mutations through live cursors', () => {
+    pairs('h.append("A",b);',[
+      ['post(h.values().next().value)','post(h.keys().next().value)'],
+      ['const [first]=h;post(first[1])','const [first]=h;post(first[0])'],
+      ['post(new URLSearchParams(h))','post(JSON.stringify(h))'],
+      ['const i=h.values();post(i.next().value)','const i=h.values();h.set("a",a);post(i.next().value)'],
+      ['const out=[];h.forEach(v=>out.push(v));post(out.join())','h.delete("A");post(Array.from(h.values()).join())'],
+    ]);
+    pairs('const p=new Headers([["Set-Cookie",a],["set-cookie",b]]);',[
+      ['post(Array.from(p.values()).join())','post(p.values().next().value)'],
+    ]);
+  });
+
+  it('does not decide presence after an unresolved conditional query deletion', () => {
+    const src='q.delete("a","maybe");';
+    for (const gate of ['q.size===1','!q.has("a")','q.get("a")===null','q.toString()===""'])
+      assert.equal(check(src+'if('+gate+')post(JSON.stringify(pair))').flow,undefined,gate);
+    assert.ok(check(src+'q.set("a",a);if(q.has("a"))post(q)').flow);
+  });
+
   it('tracks URLSearchParams snapshots, duplicate keys and active fields', () => {
     pairs('const ref=q;',[
       ['ref.set("x","fixed");post(q)','ref.set("a","fixed");post(q)'],

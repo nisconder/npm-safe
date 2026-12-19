@@ -159,7 +159,8 @@ outbound flow rule. Custom transports, interceptors, serializers, complex
 defaults and mutations can leave a request unmodeled. Library versions and
 runtime behavior can differ. The scanner never loads the dependency.
 
-For [URL search parameters](https://nodejs.org/api/url.html#class-urlsearchparams)
+For [URL search parameters](https://nodejs.org/api/url.html#class-urlsearchparams),
+string entries in [FormData](https://xhr.spec.whatwg.org/#interface-formdata)
 and [Fetch headers](https://fetch.spec.whatwg.org/#headers-class), the scanner
 tracks up to 128 entries per list. Appending a value keeps existing entries.
 Setting a key replaces them. Deleting a key removes its contribution to the
@@ -169,6 +170,10 @@ a serialized string keeps its earlier contents. The scanner follows simple
 query iterators, `get`, `getAll` and `forEach`. It ignores known URL fragments
 when collecting request inputs. A possible mutation through an unresolved
 key, a conditional write or a changed URL authority can end the trace.
+Header iterators use sorted, combined entries, preserving separate
+`Set-Cookie` values. A form contributes its string fields as a Fetch
+body or through explicit iteration. Its default JSON representation
+does not expose the entries. File attachments are outside this model.
 
 For a [Node HTTP request](https://nodejs.org/api/http.html#class-httpclientrequest)
 the scanner keeps each request handle separate. It applies header changes

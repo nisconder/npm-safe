@@ -22,7 +22,7 @@ export type Value = Readonly<{
   chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
   stringData?: true; urlPrefix?: string; beforeFragment?: Value;
   leading?: number; truncated?: TruncatedPayload;
-  searchParams?: ParameterList; headers?: ParameterList; urlObject?: URLState;
+  searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
@@ -60,7 +60,8 @@ export function forgetMembers(v: Value): void {
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
-  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.urlObject, v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse]) if (item) item.valid = false;
+  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.formData, v.urlObject,
+    v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
   if (v.pending) v.pending.cancelled = true;
   v.overrides?.clear();
@@ -148,7 +149,8 @@ const methods = new Set([
 ]);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
-  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.urlObject || v.pending || v.output || v.nodeResponse || v.embedded || v.stream);
+  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.formData || v.urlObject || v.pending ||
+  v.output || v.nodeResponse || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
   const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
@@ -180,7 +182,7 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (v.chunks) return method('chunks.use');
   if (v.stringData && key === 'match') return method('string.match');
   if (v.stringData && /^(?:slice|substring|substr)$/.test(key)) return method('string.prefix');
-  if (v.searchParams || v.headers) return parameterProperty(v,key);
+  if (v.searchParams || v.headers || v.formData) return parameterProperty(v,key);
   if (v.urlObject) {
     if (key === 'href' || key === 'search') return urlRead(v.urlObject,key);
     if (key === 'toJSON' || key === 'toString') return method('url.href');
@@ -217,7 +219,7 @@ export function globals(name: string): Value {
   if (name === 'undefined') return missing;
   if (name === 'NaN' || name === 'Infinity') return numeric(Number(name));
   if (name === 'globalThis' || name === 'global') return symbol('global');
-  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'Headers', 'eval',
+  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'Headers', 'FormData', 'eval',
     'Function', 'Promise', 'setTimeout', 'setInterval', 'queueMicrotask', 'setImmediate', 'encodeURIComponent',
     'clearTimeout', 'clearInterval', 'clearImmediate',
     'Error', 'TypeError', 'RangeError', 'Math', 'Number', 'Map', 'Set', 'encodeURI', 'atob', 'btoa'].includes(name) ? symbol(name) : empty;

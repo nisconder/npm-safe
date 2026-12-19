@@ -7,7 +7,7 @@ import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
-import { httpOptions, parameterCall, parameters, urlRead, urlValue } from './parameters.js';
+import { formData, httpOptions, parameterCall, parameters, urlRead, urlValue } from './parameters.js';
 import { processCall } from './subprocess.js';
 import { prefix } from './outbound.js';
 import { axiosClient } from './axios.js';
@@ -93,7 +93,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;
   }
-  if (bound?.searchParams && /^params\.(?:forEach|entries|keys|values)$/.test(name))
+  if (bound && /^params\.(?:forEach|entries|keys|values)$/.test(name))
     return queryIteration(name.slice(7),bound,args,invoke);
   if (bound && name.startsWith('params.')) return parameterCall(name.slice(7), bound, args);
   if (bound?.table) return keyed(name, bound, args, invoke);
@@ -185,6 +185,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'encodeURI': case 'encodeURIComponent': case 'atob': case 'btoa': return stringResult(stringSources([first]));
     case 'URLSearchParams': case 'Headers':
       return !direct && count <= 1 ? parameters(args[0], name === 'Headers') : empty;
+    case 'FormData': return !direct && (!count || count === 1 && first.nil === 'undefined') ? formData() : empty;
     case 'url.href': return bound?.urlObject && !count ? urlRead(bound.urlObject,'href') : empty;
     case 'Buffer.from': return first.config && count === 2 ? configs?.decode(first, second, loc) ?? empty
       : { ...combine([first]), symbol: 'buffer' };

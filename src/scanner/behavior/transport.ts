@@ -49,6 +49,10 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   const fetch = name === 'fetch' || name === 'node-fetch' || name === 'undici.fetch';
   if (!node && !request && !fetch) return;
   const options = first.properties ? first : second;
+  if (fetch) {
+    const method = field(options,'method').text, body = options.properties?.get('body');
+    if (method && /^(?:GET|HEAD)$/i.test(method) && body && !body.nil) return;
+  }
   const host = field(options, 'hostname').text ?? field(options, 'host').text;
   const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text :
     first.urlObject?.valid === false ? undefined : first.text ?? first.urlPrefix;
@@ -61,7 +65,8 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   if (node || request) data.push(field(options, 'path'));
   if (!first.properties) data.push(first.beforeFragment ?? first);
   if (!node) {
-    data.push(field(options, 'body'));
+    const body = field(options,'body');
+    data.push(fetch && body.formData ? parameterData(body.formData) : body);
     if (request) data.push(field(options, 'form'), field(options, 'json'));
   }
   const client = endpoint === 'external' ? bodyClient(name, args) : undefined;

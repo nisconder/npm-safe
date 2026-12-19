@@ -1,6 +1,7 @@
 import { AnalysisLimit } from './program.js';
 import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutatesArray, numeric, type Value } from './values.js';
 import { joinText } from './serialization.js';
+import { parameterEntries } from './parameters.js';
 import type { Calls } from './calls.js';
 
 // Keep an unknown value distinct from the primitive undefined, including as a Map key.
@@ -94,13 +95,13 @@ function* iterate(v: Value, kind?: string): Steps {
       if (!table.valid) throw new AnalysisLimit();
       yield !kind && table.kind === 'Map' ? array([k, x]) : project(k, x);
     }
-  } else if (v.searchParams) {
-    const state = v.searchParams;
+  } else if (v.searchParams || v.headers || v.formData) {
     // Appending and deleting through aliases changes a live cursor.
-    for (let i=0; i<state.entries.length; i++) {
+    for (let i=0; ; i++) {
+      const row = parameterEntries(v)?.[i];
+      if (!row) return missing;
       if (i >= 128) throw new AnalysisLimit();
-      if (!state.valid || state.rest) return missing;
-      const [key, value] = state.entries[i];
+      const [key, value] = row;
       yield kind ? project(literal(key),value) : array([literal(key),value]);
     }
   } else if (sequence) {
@@ -113,11 +114,11 @@ function* iterate(v: Value, kind?: string): Steps {
 }
 export const iterable = (v: Value) =>
   v.iterator?.valid || v.table?.valid || v.sequence?.valid && !v.sequence.partial ||
-    v.searchParams?.valid && !v.searchParams.rest || v.text !== undefined && v.text.length <= 128
+    parameterEntries(v) || v.text !== undefined && v.text.length <= 128
     ? iterate(v) : undefined;
 
 export function queryIteration(name: string, owner: Value, args: Value[], invoke: Calls['invoke']): Value {
-  if (!owner.searchParams?.valid || owner.searchParams.rest) return empty;
+  if (!parameterEntries(owner)) return empty;
   if (name !== 'forEach') return iterator(iterate(owner,name));
   const [fn,thisArg] = args;
   if (!fn?.closure) return empty;

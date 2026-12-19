@@ -4,7 +4,8 @@ import { array, bool, combine, empty, fields, integer, items, keyOfValue, litera
 
 type Entry = readonly [string, Value];
 export interface ParameterList {
-  valid: boolean; dirty: boolean; entries: Entry[]; rest?: Value;
+  valid: boolean; dirty: boolean; entries: Entry[]; rest?: Value; sorted?: Entry[];
+  uncertain?: Set<string>;
 }
 export interface URLState {
   valid: boolean; params: Value; href: string; search: string; prefix: string;
@@ -29,6 +30,35 @@ function add(state: ParameterList, key: string, value: Value): void {
   state.entries.push([key,value]);
 }
 
+export function formData(): Value {
+  return {truth:true,overrides:new Map(),formData:{valid:true,dirty:false,entries:[]}};
+}
+
+function joined(values: Value[]): Value {
+  if (values.length === 1) return values[0];
+  return values.every(v=>v.text !== undefined) ? literal(values.map(v=>v.text).join(', ')) : stringResult(combine(values));
+}
+
+/** Headers iterate over the current sorted, folded name/value pairs.
+ * Set-Cookie retains each value. FormData and queries preserve entry order. */
+export function parameterEntries(v: Value): Entry[] | undefined {
+  const list = v.headers ?? v.formData ?? v.searchParams;
+  if (!list?.valid || list.rest || list.uncertain?.size) return;
+  if (!v.headers) return list.entries;
+  if (list.sorted) return list.sorted;
+  const groups = new Map<string,Value[]>(), result: Entry[] = [];
+  for (const [name,value] of list.entries) {
+    if (!groups.has(name)) groups.set(name,[]);
+    groups.get(name)!.push(value);
+  }
+  for (const name of [...groups.keys()].sort()) {
+    const values = groups.get(name)!;
+    if (name === 'set-cookie') for (const item of values) result.push([name,item]);
+    else result.push([name,joined(values)]);
+  }
+  return list.sorted = result;
+}
+
 /** Store immutable string snapshots in order. Copies get their own list,
  * aliases share the same list, and duplicates survive append(). */
 export function parameters(source?: Value, headers = false): Value {
@@ -40,6 +70,17 @@ export function parameters(source?: Value, headers = false): Value {
     if (!copy.valid) return empty;
     list.entries = copy.entries.slice();
     list.rest = copy.rest;
+    if (copy.uncertain) list.uncertain = new Set(copy.uncertain);
+    return result;
+  }
+  if (source.formData || source.headers || source.searchParams) {
+    const entries = parameterEntries(source);
+    if (!entries) return empty;
+    for (const [k,v] of entries) {
+      const key = cleanKey(k,headers), value = scalar(v,headers);
+      if (key === undefined || headers && !validHeader(value)) return empty;
+      add(list,key,value);
+    }
     return result;
   }
   if (!headers && source.text !== undefined) {
@@ -79,7 +120,7 @@ export function parameterData(list?: ParameterList): Value {
 function serialize(list: ParameterList): Value {
   const raw = new URLSearchParams();
   let length = 0;
-  if (list.rest) return stringResult(parameterData(list));
+  if (list.rest || list.uncertain?.size) return stringResult(parameterData(list));
   for (const [k,v] of list.entries) {
     if (v.text === undefined || (length += k.length + v.text.length) > 2048) return stringResult(parameterData(list));
     raw.append(k,v.text);
@@ -88,7 +129,7 @@ function serialize(list: ParameterList): Value {
 }
 
 export function parameterCall(name: string, receiver: Value, args: Value[]): Value {
-  const headers = !!receiver.headers, list = receiver.headers ?? receiver.searchParams;
+  const headers = !!receiver.headers, list = receiver.headers ?? receiver.searchParams ?? receiver.formData;
   if (!list?.valid) return empty;
   if (name === 'toString' && !headers && !args.length) return serialize(list);
   if (name === 'sort' && !headers && !args.length) {
@@ -105,9 +146,9 @@ export function parameterCall(name: string, receiver: Value, args: Value[]): Val
   const selected = list.entries.filter(([k])=>k===key).map(([,v])=>v);
   const value = b && scalar(b,headers);
   if (!write) {
-    if (list.rest) return empty;
+    if (list.rest || list.uncertain?.has(key)) return empty;
     if (name === 'has') {
-      if (!b || b.nil === 'undefined' || headers) return bool(!!selected.length);
+      if (!b || b.nil === 'undefined' || !receiver.searchParams) return bool(!!selected.length);
       if (selected.some(v=>v.text !== undefined && v.text === value.text)) return bool(true);
       return selected.length && (value.text === undefined || selected.some(v=>v.text === undefined)) ? empty : bool(false);
     }
@@ -115,15 +156,19 @@ export function parameterCall(name: string, receiver: Value, args: Value[]): Val
     if (name !== 'get') return empty;
     if (!selected.length) return { nil:'null', truth:false };
     if (!headers || selected.length === 1) return selected[0];
-    return selected.every(v=>v.text !== undefined) ? literal(selected.map(v=>v.text).join(', ')) : stringResult(combine(selected));
+    return joined(selected);
   }
   if (headers && value && !validHeader(value)) { list.valid = false; return empty; }
   list.dirty = true;
+  list.sorted = undefined;
   if (name === 'append') add(list,key,value);
   else {
     list.rest = undefined;
     const first = list.entries.findIndex(([k]) => k === key);
-    const filter = name === 'delete' && !headers && b && b.nil !== 'undefined';
+    const filter = name === 'delete' && receiver.searchParams && b && b.nil !== 'undefined';
+    if (filter && selected.some(v=>value.text === undefined || v.text === undefined))
+      (list.uncertain ??= new Set()).add(key);
+    if (!filter) list.uncertain?.delete(key);
     list.entries = list.entries.filter(([k,v]) => k !== key ||
       !!filter && value.text !== undefined && v.text !== undefined && v.text !== value.text);
     if (name === 'set') {
@@ -180,10 +225,11 @@ export function httpOptions(url: Value): Value {
 }
 
 export function parameterProperty(v: Value, key: string): Value {
-  const list = v.searchParams ?? v.headers;
+  const list = v.searchParams ?? v.headers ?? v.formData;
   if (!list?.valid) return empty;
-  if (v.searchParams && key === 'size') return list.rest ? empty : integer(list.entries.length);
-  if (/^(?:append|set|delete|get|has)$/.test(key) || v.searchParams && /^(?:getAll|sort|toString|entries|keys|values|forEach)$/.test(key))
+  if (v.searchParams && key === 'size') return list.rest || list.uncertain?.size ? empty : integer(list.entries.length);
+  if (/^(?:append|set|delete|get|has|entries|keys|values|forEach)$/.test(key) || !v.headers && key === 'getAll' ||
+      v.searchParams && /^(?:sort|toString)$/.test(key))
     return {symbol:'params.'+key,bound:v};
   return empty;
 }

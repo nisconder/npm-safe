@@ -493,7 +493,7 @@ export class StartupInterpreter {
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
         if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse) this.mutate(v);
-        if ((v.searchParams || v.headers) && (!method || paramWrite.test(method))) this.mutate(v);
+        if ((v.searchParams || v.headers || v.formData) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
       }
@@ -530,7 +530,7 @@ export class StartupInterpreter {
     this.embedded?.mutate(value);
     discardEmbedded(value);
     if (value.urlObject) value.urlObject.valid = false;
-    for (const list of [value.searchParams, value.headers, value.urlObject?.params.searchParams])
+    for (const list of [value.searchParams, value.headers, value.formData, value.urlObject?.params.searchParams])
       if (list) list.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
@@ -946,10 +946,12 @@ export class StartupInterpreter {
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
-        if (callee.bound?.nodeResponse || callee.bound?.output || callee.bound?.pending || callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
+        if (callee.bound?.nodeResponse || callee.bound?.output || callee.bound?.pending || callee.bound?.headers ||
+            callee.bound?.searchParams || callee.bound?.formData || callee.bound?.urlObject) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
         }
-        if (!callee.symbol && (ref.receiver?.output || ref.receiver?.nodeResponse || ref.receiver?.pending || ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
+        if (!callee.symbol && (ref.receiver?.output || ref.receiver?.nodeResponse || ref.receiver?.pending ||
+            ref.receiver?.searchParams || ref.receiver?.formData || ref.receiver?.headers || ref.receiver?.urlObject))
           this.mutate(ref.receiver);
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;

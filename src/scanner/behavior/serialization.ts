@@ -87,7 +87,7 @@ export function jsonString(value: Value, replacer?: Value): Value {
   const visit = (v: Value, depth: number): boolean => {
     if (++steps > 2048 || depth > 72) throw new AnalysisLimit();
     if (active.has(v) || v.accessor) return false;
-    if (done.has(v) || v.closure || v.klass || v.searchParams || v.headers || v.table || v.promise) return true;
+    if (done.has(v) || v.closure || v.klass || v.searchParams || v.headers || v.formData || v.table || v.promise) return true;
     if (v.urlObject) { sources.push(combine([v])); return true; }
     const props = v.properties;
     if (props?.has('toJSON') || v.overrides?.has('toJSON')) return false;
