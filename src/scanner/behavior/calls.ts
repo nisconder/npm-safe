@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import type { ConfigFlow } from './config-flow.js';
 import { identity, normalizedIdentity } from './query-values.js';
+import { openRequest, outgoing } from './request.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
 import { parameterCall, parameters, urlRead, urlValue } from './parameters.js';
@@ -24,8 +25,8 @@ export interface Calls {
   invoke(fn: Value, values: Value[], receiver?: Value): Value;
   load(specifier: string): Value;
   command?(text: string): void;
-  sendFile?(payload: FilePayload, client: FileBody['client']): boolean;
-  emit(value: Value, sink: StartupFlow['sink']['kind'], target: StartupFlow['destination'], write?: Location): void;
+  sendFile?(payload: FilePayload, client: FileBody['client'], request?: symbol): boolean;
+  emit(value: Value, sink: StartupFlow['sink']['kind'], target: StartupFlow['destination'], write?: Location, request?: symbol): void;
 }
 
 // Track a literal or one abstract path identity. Never resolve paths on the host.
@@ -75,24 +76,20 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     forgetMembers(bound.bound.bound);
     return empty;
   }
+  if (bound?.pending && name.startsWith('outgoing.'))
+    return direct ? outgoing(bound,name.slice(9),args,calls) : empty;
   const channel = transfer(callee, args, loc);
   if (channel) {
-    const { destination, payload, client, file, response: mode } = channel, pending = bound?.pending;
+    const { destination, payload, client, file, response: mode } = channel;
     const bytes = destination === 'external' ? mark('remote-response', loc) : empty;
     const response = { ...bytes, ...symbol('response'),
       ...(channel.fetch && bytes.inputs ? { fetchBody: { consumed: false } } : {}) };
-    if (mode === 'request' && name.endsWith('.request')) return { ...symbol('outgoing'), destination,
-      pending: { sent: false, callback, response, payload, client: sendFile && client } };
-    if (pending?.sent) return empty;
+    if (mode === 'request' && name.endsWith('.request')) return openRequest(channel,callback,response,!!sendFile);
     if (destination === 'external') observe?.('external-request');
     // A linked file body accounts for its host identifier. Keep independent evidence such as credentials.
     const covered = client && file && sendFile?.(file, client) &&
       payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
     if (!covered && destination !== 'local' && payload.inputs?.length) calls.emit(payload, channel.kind, destination);
-    if (pending && name === 'outgoing.end') {
-      pending.sent = true;
-      schedule?.(pending.callback, [pending.response]);
-    }
     if (mode === 'promise') return promise(response);
     if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;
@@ -198,9 +195,6 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       if (body) body.consumed = true;
       return promise(body && name === 'response.text' ? { ...data, responseText: Symbol() } : data);
     }
-    case 'outgoing.destroy': case 'outgoing.abort':
-      if (bound?.pending) bound.pending.sent = true;
-      return empty;
     case 'response.on': case 'response.once':
       if (text === 'data' || text === 'end') schedule?.(second, text === 'data' ? [combine([bound ?? empty])] : []);
       return bound ?? empty;

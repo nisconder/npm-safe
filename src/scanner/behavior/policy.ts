@@ -89,7 +89,16 @@ export class StartupEvidence {
   constructor(private readonly modes?: ReadonlyMap<string, 'import' | 'require'>) {}
   readonly activities = new Map<string, StartupActivity>();
   readonly findings = new Map<string, ScanFinding>();
-  readonly reviews: StartupReview[] = [];
+  private readonly completed: StartupReview[] = [];
+  private readonly partial = new Map<symbol, StartupReview>();
+  get reviews(): StartupReview[] {
+    const result = this.completed.slice();
+    for (const item of this.partial.values()) {
+      if (result.length >= 8) break;
+      if (!result.some(r => r.phase === item.phase && r.reason === item.reason)) result.push(item);
+    }
+    return result;
+  }
   readonly deferred = new Set<string>();
 
   observe(phase: StartupPhase, ...operations: StartupOperation[]): void {
@@ -104,15 +113,22 @@ export class StartupEvidence {
   review(item: StartupReview): void {
     // Report optional path limits separately from unresolved transfers.
     if ((item.phase === 'module' || item.phase === 'bin') && !item.flow) this.deferred.add(item.location.filePath);
-    else if (this.reviews.length < 8 && !this.reviews.some(r => r.phase === item.phase && r.reason === item.reason))
-      this.reviews.push(item);
+    else if (this.completed.length < 8 && !this.completed.some(r => r.phase === item.phase && r.reason === item.reason))
+      this.completed.push(item);
   }
-  record(flow: StartupFlow): void {
+  record(flow: StartupFlow, request?: symbol): void {
     const decision = decideStartupFlow(flow);
     if (decision === 'ignore') return;
     const { phase, sink, startupPath } = flow;
     const moduleLoad = phase === 'module' ? this.modes?.get(startupPath[0]) : undefined;
     if (moduleLoad) flow = { ...flow, moduleLoad };
+    // A later write can complete the same request without also creating
+    // a single-identifier review. Unrelated requests keep their reviews.
+    if (request && decision === 'single-identifier' && (this.partial.has(request) || this.partial.size < 32)) {
+      if (!this.partial.has(request)) this.partial.set(request,{ phase, reason:decision, location:sink, flow });
+      return;
+    }
+    if (request) this.partial.delete(request);
     if (decision !== 'alert') return this.review({ phase, reason: decision, location: sink, flow });
     const hit = finding(flow);
     if (!this.findings.has(hit.ruleId)) this.findings.set(hit.ruleId, { ...hit,

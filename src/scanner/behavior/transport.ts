@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { requestHeaders, headerData, type RequestHeaders } from './request.js';
 import { parameterData } from './parameters.js';
 import { axiosRequest } from './axios.js';
 import { combine, empty, property, type Destination, type Value } from './values.js';
@@ -25,7 +26,7 @@ export function destination(text: string | undefined, bare: boolean): Destinatio
 }
 
 export type Transfer = Readonly<{
-  destination: Destination; payload: Value; kind: 'http' | 'dns';
+  destination: Destination; payload: Value; kind: 'http' | 'dns'; headers?: RequestHeaders;
   response: 'request' | 'promise' | 'callback' | 'none'; fetch?: boolean; client?: FileBody['client']; file?: FilePayload;
 }>;
 
@@ -35,13 +36,6 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   if (!name) return;
   const [first = empty, second = empty] = args;
   const field = (value: Value, key: string) => property(value, key, location);
-  if (name === 'outgoing.write' || name === 'outgoing.end') {
-    const client = callee.bound?.pending?.client;
-    const file = client && (args.length === 1 || args.length === 2 && /^utf-?8$/i.test(second.text ?? ''))
-      ? filePayload(first) : undefined;
-    return { kind: 'http', destination: callee.bound?.destination ?? 'unresolved', client, file,
-      payload: combine([callee.bound?.pending?.payload ?? empty, first]), response: 'none' };
-  }
   if (/^dns\.(?:lookup|resolve|resolve4|resolve6|resolveTxt|resolveAny)$/.test(name)) {
     return { kind: 'dns', destination: destination(first.text, true), payload: first, response: 'none' };
   }
@@ -60,7 +54,9 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
     first.urlObject?.valid === false ? undefined : first.text ?? first.urlPrefix;
   const endpoint = node && host !== undefined ? destination(host, true) : destination(url, false);
   const headers = field(options, 'headers');
-  const data = [fetch && headers.headers ? parameterData(headers.headers) : headers];
+  const pending = node && name.endsWith('.request'), initial = node ? requestHeaders(headers) : undefined;
+  const data: Value[] = pending ? [] : [initial ? headerData(initial) :
+    fetch && headers.headers ? parameterData(headers.headers) : headers];
   if (node || request) data.push(field(options, 'path'));
   if (!first.properties) data.push(first.beforeFragment ?? first);
   if (!node) {
@@ -69,6 +65,6 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   }
   const client = endpoint === 'external' ? bodyClient(name, args) : undefined;
   const file = client === 'fetch' ? filePayload(options.properties?.get('body')) : undefined;
-  return { kind: 'http', destination: endpoint, payload: combine(data), client, file,
+  return { kind: 'http', destination: endpoint, payload: combine(data), client, file, headers: initial,
     response: node ? 'request' : request ? 'callback' : 'promise', ...(fetch && !first.properties ? { fetch } : {}) };
 }

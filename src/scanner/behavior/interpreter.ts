@@ -472,7 +472,7 @@ export class StartupInterpreter {
       if (!method || /^(?:writeFile|unlink|rename|rm|appendFile)(Sync)?$/.test(method)) this.files.invalidate();
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
-        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks) this.mutate(v);
+        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending) this.mutate(v);
         if ((v.searchParams || v.headers) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
@@ -514,6 +514,7 @@ export class StartupInterpreter {
       if (list) list.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
+    if (value.pending) value.pending.cancelled = true;
     this.configs?.mutate(value);
   }
 
@@ -923,10 +924,10 @@ export class StartupInterpreter {
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
-        if (callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
+        if (callee.bound?.pending || callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
         }
-        if (!callee.symbol && (ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
+        if (!callee.symbol && (ref.receiver?.pending || ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
           this.mutate(ref.receiver);
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
@@ -988,7 +989,7 @@ export class StartupInterpreter {
     return true;
   }
 
-  private sendFile(payload: FilePayload, client: FileBody['client'], sink: Location, f: Frame): boolean {
+  private sendFile(payload: FilePayload, client: FileBody['client'], sink: Location, f: Frame, request?: symbol): boolean {
     if (!this.configs?.unchanged) return false;
     if (this.target) {
       if (!this.guard || this.guard.text !== payload.text) return false;
@@ -1007,7 +1008,7 @@ export class StartupInterpreter {
       phase, startupPath: f.path, inputs, sink: { ...sink, kind: 'http' }, destination: 'external',
       fileBody: { client, ...(payload.json ? { json: payload.json } : {}) },
       ...(this.guard ? { guard: { ...this.guard.location, kind: 'nonempty-file' } } : {}),
-    });
+    }, request);
     return true;
   }
 
@@ -1058,7 +1059,7 @@ export class StartupInterpreter {
         embedded: this.embedded,
         direct: directCall,
         launch: image => this.activate(image.bytes, f, loc, image),
-        sendFile: directCall && this.configs ? (body, client) => this.sendFile(body, client, loc, f) : undefined,
+        sendFile: directCall && this.configs ? (body, client, request) => this.sendFile(body, client, loc, f, request) : undefined,
         schedule: (callback, args, ready) => {
           if (!callback.closure && !callback.settle) return;
           const visit = () => this.invoke(callback, args, f.depth);
@@ -1081,7 +1082,7 @@ export class StartupInterpreter {
           const flow = shellTransfer(text);
           if (flow) this.evidence.recordShell(this.phase, f.path, loc, flow);
         },
-        emit: (value, kind, destination, write) => {
+        emit: (value, kind, destination, write, request) => {
           if (value.config?.kind === 'text' && !this.target) {
             this.evidence.record({
               phase: this.phase, startupPath: f.path, destination, sink: { ...loc, kind },
@@ -1098,7 +1099,7 @@ export class StartupInterpreter {
             phase: this.phase, startupPath: f.path, inputs: value.inputs ?? [], destination, sink: { ...loc, kind },
             ...(write ? { write } : {}),
             ...(this.guard ? { guard: { ...this.guard.location, kind: 'nonempty-response' } } : {}),
-          });
+          }, request);
         },
       });
     } finally {

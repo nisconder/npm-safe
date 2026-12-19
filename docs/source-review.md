@@ -159,6 +159,16 @@ query iterators, `get`, `getAll` and `forEach`. It ignores known URL fragments
 when collecting request inputs. A possible mutation through an unresolved
 key, a conditional write or a changed URL authority can end the trace.
 
+For a [Node HTTP request](https://nodejs.org/api/http.html#class-httpclientrequest)
+the scanner keeps each request handle separate. It applies header changes
+before the first `write`, `flushHeaders` or `end`, then retains the inputs
+of earlier writes on that handle. An abort or an unknown mutation stops
+the trace. If one write adds an identifier and another completes the
+same flow, that request contributes a single alert. A separate request
+can still need review. Up to 16 recognized listeners can be registered
+on each handle before completion. Error events and network timing are
+outside this successful-response model.
+
 The scanner takes a snapshot of visible fields at
 [JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
 It checks array replacers at each object level and skips paths with a

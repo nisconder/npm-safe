@@ -1,5 +1,6 @@
 import type { Function as FunctionNode } from 'acorn';
-import type { FileBody, InputKind, Location, Origin } from './types.js';
+import type { Outgoing } from './request.js';
+import type { InputKind, Location, Origin } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { AnalysisLimit } from './program.js';
 import type { ConfigValue } from './config-flow.js';
@@ -34,7 +35,7 @@ export type Value = Readonly<{
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
   owner?: readonly string[]; builtin?: Value; namespace?: true;
-  pending?: { sent: boolean; callback: Value; response: Value; payload: Value; client?: FileBody['client'] };
+  pending?: Outgoing;
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
 
@@ -59,7 +60,7 @@ export function forgetMembers(v: Value): void {
   v.properties?.clear();
   for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.urlObject, v.urlObject?.params.searchParams, v.resolvers, v.chunks]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
-  if (v.pending) v.pending.client = undefined;
+  if (v.pending) v.pending.cancelled = true;
   v.overrides?.clear();
   v.overrides?.set(unknownMember, empty);
 }
