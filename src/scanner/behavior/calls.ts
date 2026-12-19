@@ -4,6 +4,7 @@ import { createOutput, outputMethod, pipe, writeFile } from './async-files.js';
 import type { StartupFiles } from './file-history.js';
 export { StartupFiles } from './file-history.js';
 import { identity, normalizedIdentity, singleIdentity } from './query-values.js';
+import { enumerateEnvironment, restoreEnvironment } from './environment.js';
 import { openRequest, outgoing } from './request.js';
 import { responseMethod } from './request-events.js';
 import type { Invoke } from './jobs.js';
@@ -110,6 +111,14 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     return queryIteration(name.slice(7),bound,args,invoke);
   if (bound && name.startsWith('params.')) return parameterCall(name.slice(7), bound, args);
   if (bound?.table) return keyed(name, bound, args, invoke);
+  if (bound?.envList && name.startsWith('env-list.'))
+    return direct && bound.envList.valid && (!count || name === 'env-list.join' && count === 1 &&
+      keyOfValue(first) !== undefined) ? stringResult(combine([bound])) : empty;
+  if (direct && count === 1) {
+    if (first.envList && name === 'Object.fromEntries') return restoreEnvironment(first.envList);
+    if ((first.symbol === 'env' || first.shape?.env) && (name === 'Object.values' || name === 'Object.entries'))
+      return enumerateEnvironment(first,name === 'Object.entries');
+  }
   const value = intrinsic(name, args, !!direct);
   if (value) return value;
   if (name.startsWith('array.') && bound?.sequence?.valid) return collection(name.slice(6), bound, args, invoke);

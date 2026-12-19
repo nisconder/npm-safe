@@ -86,3 +86,91 @@ describe('per-entry environment bindings',()=>{
     credential('record(e.SAMPLE_TOKEN)');
   });
 });
+
+describe('environment snapshots and JSON field selection',()=>{
+  it('tracks complete values or entries without reading real environment data',async()=>{
+    for(const source of [
+      'JSON.stringify(Object.values(e))','JSON.stringify(Object.entries(e))',
+      'JSON.stringify({pairs:Object.entries(e)},["pairs"])','JSON.stringify(Object.values(e),[])',
+      'Object.entries(e).join()','Object.values(e).join("|")','Object.values(e).toString()',
+      'String(Object.entries(e))','JSON.stringify(Object.fromEntries(Object.entries(e)))',
+      'JSON.stringify({...e})',
+    ]) {
+      const {archive,r,inputs}=inspect('record('+source+')');
+      assert.deepEqual(inputs,['environment'],source);
+      assert.deepEqual(await scanPackageTarball(archive),r);
+    }
+    assert.deepEqual(check('const {values:copy}=Object;record(JSON.stringify(copy(e)))'),['environment']);
+    assert.deepEqual(check('const l=Object.values(e);const data=JSON.stringify(l);l.length=0;record(data)'),['environment']);
+  });
+
+  it('selects only the named JSON fields and honors write order across copies',()=>{
+    for(const s of [
+      'record(JSON.stringify(e,["SAMPLE_TOKEN"]))',
+      'record(JSON.stringify({e},["e","SAMPLE_TOKEN"]))',
+      'const pairs=Object.entries(e);e.SAMPLE_TOKEN="fixed";record(Object.fromEntries(pairs).SAMPLE_TOKEN)',
+      'const copy=Object.fromEntries(Object.entries(e));copy.SAMPLE_TOKEN="fixed";record(e.SAMPLE_TOKEN)',
+      'const copy=Object.fromEntries(Object.entries(e));record(JSON.stringify(copy,["SAMPLE_TOKEN"]))',
+      'e.OTHER=v;record(JSON.stringify(e,["OTHER"]))',
+      'record(Reflect.get(e,"SAMPLE_TOKEN"))',
+    ]) credential(s);
+    assert.deepEqual(check('record(JSON.stringify(e,["HOME","USER"]))'),['directory','account']);
+    for(const s of [
+      'record(JSON.stringify(e,[]))','record(JSON.stringify(e,["BUILD_MODE"]))',
+      'record(JSON.stringify({e},["SAMPLE_TOKEN"]))',
+      'e.SAMPLE_TOKEN="fixed";record(JSON.stringify(e,["SAMPLE_TOKEN"]))',
+      'delete e.SAMPLE_TOKEN;record(JSON.stringify(e,["SAMPLE_TOKEN"]))',
+      'e.SAMPLE_TOKEN="fixed";const p=Object.entries(e);e.SAMPLE_TOKEN=v;record(Object.fromEntries(p).SAMPLE_TOKEN)',
+      'const p=Object.entries(e);const c=Object.fromEntries(p);c.SAMPLE_TOKEN="x";record(c.SAMPLE_TOKEN)',
+      'const data=Object.fromEntries(Object.values(e));record(data)',
+      'e.SAMPLE_TOKEN="text";record(Reflect.get(e,"SAMPLE_TOKEN"))',
+    ]) assert.deepEqual(check(s),[],s);
+  });
+
+  it('excludes keys, individual positions, mutations, functions and custom collection methods',()=>{
+    for(const v of [
+      'Object.keys(e).join()','JSON.stringify(Object.keys(e))','Object.values(e).length',
+      'Object.entries(e)[0]','Object.values(e).slice(0,1)','Object.entries(e).map(pair=>pair[0])',
+      'JSON.stringify({pairs:Object.entries(e)},["no"])','JSON.stringify(Object.values(e),()=>"masked")',
+      'Object.values(e).join({toString(){return ""}})','Object.values({flag:"yes"}).join()',
+      'Object.values(e).filter(()=>false)','Object.fromEntries([["SAMPLE_TOKEN","public"]])',
+    ]) assert.deepEqual(check('record('+v+')'),[],v);
+    const head='const rows=Object.entries(e),copy=rows;';
+    for (const change of [
+      'rows.length=0','copy.pop()','delete copy[0]','rows.splice(0)','copy[0]=null',
+      'delete rows[key]','if(flag)copy.splice(0)','if(test)rows[1]=[]','unknown(copy)',
+      'rows.toJSON=()=>[]','Object.assign(rows,{length:0})','const item=rows[0];item[1]="safe"',
+    ]) assert.deepEqual(check(head+change+';record(JSON.stringify(rows))'),[],change);
+    assert.deepEqual(check(head+'const detached=rows.join;record(detached(","))'),[]);
+    assert.deepEqual(check('Object.values=()=>[];record(JSON.stringify(Object.values(e)))'),[]);
+  });
+
+  it('selects fields after spread, assignment, deletion and reconstruction in copy order',()=>{
+    const pick='record(JSON.stringify(copy,["SAMPLE_TOKEN"]))';
+    for(const prefix of [
+      'const copy={...e};','const copy={tag:1,...e};','const copy={...e,tag:1};',
+      'const copy={SAMPLE_TOKEN:"old",...e};','const copy={...e};e.SAMPLE_TOKEN="new";',
+      'const copy=Object.assign({},e);','const copy={};Object.assign(copy,e,{tag:2});',
+      'const copy=Object.assign({SAMPLE_TOKEN:"old"},e);',
+      'const a={...e};const copy={...a};a.SAMPLE_TOKEN="public";',
+      'const copy=Object.fromEntries(Object.entries({...e}));',
+      'Object.assign(e,{tag:"public"});const copy=e;',
+      'const copy={...e,SAMPLE_TOKEN:"old"};copy.SAMPLE_TOKEN=v;',
+    ]) credential(prefix+pick);
+    for(const prefix of [
+      'const copy={...e,SAMPLE_TOKEN:"public"};','const copy={...e};delete copy.SAMPLE_TOKEN;',
+      'const copy={...e};const other=copy;other.SAMPLE_TOKEN="public";',
+      'const copy={...e};if(flag)copy.SAMPLE_TOKEN="public";',
+      'const copy={...e};copy[unknown]="x";','const copy={...e,...unresolved};',
+      'const copy=Object.assign({},e,{SAMPLE_TOKEN:"public"});',
+      'const a={...e};const copy=Object.assign(a,{SAMPLE_TOKEN:false});',
+      'const copy={...e};Object.assign(copy,{SAMPLE_TOKEN:"public"});',
+      'const a={...e,SAMPLE_TOKEN:"fixed"};const copy={...a};',
+      'const copy=Object.fromEntries(Object.entries({...e,SAMPLE_TOKEN:"fixed"}));',
+      'const copy=Object.assign({get SAMPLE_TOKEN(){return ""}},e);',
+      'const copy={...e,toJSON(){return {}}};',
+    ]) assert.deepEqual(check(prefix+pick),[],prefix);
+    assert.deepEqual(check('record(JSON.stringify(Object.assign({},e)))'),['environment']);
+    credential('const copy={...e};record(copy.SAMPLE_TOKEN)');
+  });
+});

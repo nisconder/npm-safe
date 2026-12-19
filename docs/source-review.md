@@ -244,6 +244,15 @@ of known scalar assignments without consulting the machine's environment.
 It separates a [presence check](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_AND)
 that yields a constant from a conditional copy of the field itself.
 
+Complete `Object.values` and [entry lists](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/entries)
+of the environment can reach a request through serialization or joining.
+Key names and array lengths carry no environment values. The scanner
+does not enumerate actual names or infer the value at a specific index.
+It tracks complete entry-list reconstruction, plain object spreads and
+supported `Object.assign` copies. For a JSON property list it checks
+the selected fields against the copy that existed at serialization time.
+Unknown edits, custom serializers and escaping pairs can end the trace.
+
 The scanner takes a snapshot of visible fields at
 [JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
 It checks array replacers at each object level and skips paths with a

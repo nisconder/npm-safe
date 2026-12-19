@@ -59,7 +59,7 @@ function serializable(value: Value): boolean {
   if (value.searchParams) return value.searchParams.valid;
   if (!value.properties) return true;
   // A spread of the environment is a source even without a closed shape.
-  if (!value.properties.size && value.inputs?.some(o => o.kind === 'environment')) return true;
+  if (!value.properties.size && (value.shape?.env || value.inputs?.some(o => o.kind === 'environment'))) return true;
   return !value.properties.has('toJSON') && (!!fields(value) || value.sequence?.valid === true);
 }
 

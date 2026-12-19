@@ -1,4 +1,5 @@
 import { AnalysisLimit } from './program.js';
+import { environmentField } from './environment.js';
 import { combine, empty, fields, items, keyOfValue, literal, type Value } from './values.js';
 
 /** Capture a string at conversion time. Later mutations of an object or
@@ -92,8 +93,19 @@ export function jsonString(value: Value, replacer?: Value): Value {
     if (v.urlObject) { sources.push(combine([v])); return true; }
     const props = v.properties;
     if (props?.has('toJSON') || v.overrides?.has('toJSON')) return false;
-    const environment = v.inputs?.some(x => x.kind === 'environment');
-    if (v.inputs && (!keys || !environment || v.stringData || v.symbol === 'buffer')) sources.push({ inputs: v.inputs });
+    if (v.envList?.valid) sources.push({inputs:[v.envList.source]});
+    const copy = v.shape?.env, environment = copy?.source ?? v.inputs?.find(x => x.kind === 'environment');
+    if (keys && environment && (v.symbol === 'env' || copy)) {
+      const {filePath,line} = environment;
+      for (const key of keys) if (!props?.has(key)) {
+        if (++steps > 2048) throw new AnalysisLimit();
+        const field = environmentField(copy ?? v,key,{filePath,line});
+        if (field.inputs || field.truncated || field.fragment) sources.push(field);
+      }
+    }
+    if (!keys && copy) sources.push({inputs:[copy.source]});
+    if (v.inputs && (!keys || !environment || v.stringData || v.symbol === 'buffer') && !copy)
+      sources.push({ inputs: v.inputs });
     if (v.truncated) sources.push({truncated:v.truncated});
     if (v.fragment) sources.push({fragment:v.fragment});
     if (props) {

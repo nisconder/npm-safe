@@ -3,6 +3,7 @@ import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, 
 import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
 import { fieldValue, preservesField } from './conditions.js';
+import { assignEnvironment, captureEnvironment, type EnvironmentCopy } from './environment.js';
 import { urlOption } from './parameters.js';
 import { outbound } from './outbound.js';
 import { destination } from './transport.js';
@@ -499,7 +500,7 @@ export class StartupInterpreter {
     if (member) {
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
-        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse ||
+        if (v.config || v.resolvers || v.envList || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse ||
             v.fetchRequest || v.fetchStream) this.mutate(v);
         if ((v.searchParams || v.headers || v.formData) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
@@ -535,6 +536,7 @@ export class StartupInterpreter {
 
   private mutate(value: Value): void {
     if (value.symbol === 'env') this.environmentChanged = true;
+    if (value.envList) value.envList.valid = false;
     this.browser?.mutate(value);
     this.embedded?.mutate(value);
     discardEmbedded(value);
@@ -592,6 +594,7 @@ export class StartupInterpreter {
     }
     const key = fixedKey(target), props = v.properties ?? v.overrides;
     if (v.symbol === 'env') return writeProperty(v,key,empty);
+    if (v.shape?.env && key) return writeProperty(v,key,empty);
     if (mode === 'write' && v.sequence) v.sequence.valid = false;
     if (mode === 'write' && props && key) props.set(key, empty);
     else if (key && v.overrides) v.overrides.set(key, empty);
@@ -773,13 +776,16 @@ export class StartupInterpreter {
         if (n.properties.length > 128) throw new AnalysisLimit();
         const properties = new Map<string, Value>();
         let complete = true;
+        let env: EnvironmentCopy | undefined;
         const extra: Value[] = [];
         for (const entry of n.properties) {
           if (entry.type === 'SpreadElement') {
             const spread = yield* read(entry.argument);
             if (!spread.shape?.complete && !spread.nil && !items(spread)) {
               complete = false;
-              for (const k of properties.keys()) properties.set(k, empty);
+              env = captureEnvironment(spread);
+              if (env) properties.clear();
+              else for (const k of properties.keys()) properties.set(k, empty);
             }
             if (spread.properties) {
               for (const [k, v] of this.readFields(spread, next.depth)) properties.set(k, v);
@@ -789,6 +795,7 @@ export class StartupInterpreter {
             if (key === undefined || key === '__proto__') complete = false;
             const value = yield* read(entry.value);
             if (key === undefined) {
+              env = undefined;
               for (const k of properties.keys()) properties.set(k, empty);
               extra.push(value);
             }
@@ -796,7 +803,7 @@ export class StartupInterpreter {
           }
           if (properties.size > 128) throw new AnalysisLimit();
         }
-        return { properties, shape: { complete }, truth: true, ...combine(extra) };
+        return { properties, shape: { complete, ...(env ? {env} : {}) }, truth: true, ...combine(extra) };
       }
       case 'ArrayExpression': {
         const list = yield* this.expand(n.elements, next);
@@ -981,9 +988,9 @@ export class StartupInterpreter {
         if (callee.symbol === 'process.exit' && n.type === 'CallExpression') throw processExited;
         // A detached Response, Buffer or String method has lost its receiver.
         if (needsReceiver(callee.bound) && (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression')) return empty;
-        if (callee.symbol === 'Reflect.get' && args.length === 2) {
+        if (callee.symbol === 'Reflect.get' && args.length === 2 && n.type === 'CallExpression') {
           const key = keyOfValue(args[1]);
-          if (key !== undefined && (entries(args[0]) ||
+          if (key !== undefined && (entries(args[0]) || args[0].symbol === 'env' ||
               args[0].symbol === 'response' && /^(?:statusCode|ok|status)$/.test(key)))
             return this.read(property(args[0], key, loc), args[0], next.depth);
           return empty;
@@ -1008,6 +1015,11 @@ export class StartupInterpreter {
         if (['Object.entries', 'Object.values'].includes(callee.symbol ?? '') && args[0]?.shape?.complete) {
           const source = args[0];
           args[0] = { ...source, properties: new Map(this.readFields(source, next.depth)) };
+        }
+        if (callee.symbol === 'Object.assign' && n.type === 'CallExpression') {
+          const assigned = assignEnvironment(args);
+          if (assigned?.symbol === 'env') this.environmentChanged = true;
+          if (assigned) return assigned;
         }
         if (callee.symbol === 'Object.assign' && args[0]?.shape?.complete && args.every(v => v.shape?.complete)) {
           const fields = args[0].properties!;

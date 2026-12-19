@@ -6,7 +6,7 @@ import { requestProperty, type FetchRequest } from './fetch-request.js';
 import type { InputKind, Location, Origin, TruncatedPayload } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { AnalysisLimit } from './program.js';
-import { environmentField, type EnvironmentBindings } from './environment.js';
+import { environmentField, type EnvironmentBindings, type EnvironmentCopy, type EnvironmentList } from './environment.js';
 import type { ConfigValue } from './config-flow.js';
 import type { CookieText } from './browser-cookie.js';
 import type { Embedded } from './embedded-data.js';
@@ -27,7 +27,7 @@ export type Value = Readonly<{
   leading?: number; truncated?: TruncatedPayload;
   identityText?: Origin; fragment?: { cut: Location; source: Origin };
   setting?: true; fallback?: Location;
-  environment?: EnvironmentBindings;
+  environment?: EnvironmentBindings; envList?: EnvironmentList;
   envRead?: { owner:EnvironmentBindings; key:string };
   searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
@@ -36,7 +36,8 @@ export type Value = Readonly<{
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
   inputs?: readonly Origin[]; properties?: Map<string, Value>; overrides?: Map<string | symbol, Value>;
   // Shared mutable descriptors ensure that a write through any alias invalidates the shape.
-  shape?: { complete: boolean }; sequence?: { length: number; valid: boolean; partial?: boolean }; oversizedArray?: true;
+  shape?: { complete: boolean; env?: EnvironmentCopy };
+  sequence?: { length: number; valid: boolean; partial?: boolean }; oversizedArray?: true;
   table?: { kind: 'Map' | 'Set'; data: Map<unknown, [Value, Value]>; valid: boolean };
   iterator?: { steps: Generator<Value, Value | undefined, Value | undefined>; valid: boolean; busy?: boolean };
   accessor?: { get?: Value; set?: Value }; parent?: Value;
@@ -70,10 +71,10 @@ export function forgetMembers(v: Value): void {
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
-  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.formData, v.urlObject,
+  for (const item of [v.sequence, v.table, v.iterator, v.envList, v.searchParams, v.headers, v.formData, v.urlObject,
     v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse, v.fetchRequest,
     v.fetchRequest?.headers.headers, v.fetchStream]) if (item) item.valid = false;
-  if (v.shape) v.shape.complete = false;
+  if (v.shape) { v.shape.complete = false; delete v.shape.env; }
   if (v.pending) {
     v.pending.cancelled = true;
     if (v.pending.response.nodeResponse) v.pending.response.nodeResponse.valid = false;
@@ -122,6 +123,8 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     if (seen.has(value)) continue;
     seen.add(value);
     if (include && !include(value)) continue;
+    if (value.envList?.valid && !origins.has('environment')) origins.set('environment',value.envList.source);
+    if (value.shape?.env && !origins.has('environment')) origins.set('environment',value.shape.env.source);
     truncated ??= value.truncated;
     // A lone prefix is inert. Only two independently shortened fields
     // of different kinds can complete a review on the same payload.
@@ -170,7 +173,7 @@ const methods = new Set([
   'forEach', 'map', 'filter', 'flatMap', 'flat', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex',
   'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'join', 'entries', 'keys', 'values',
 ]);
-export const mutableReceiver = (v: Value) => !!(v.searchParams || v.headers || v.formData || v.urlObject || v.pending ||
+export const mutableReceiver = (v: Value) => !!(v.envList || v.searchParams || v.headers || v.formData || v.urlObject || v.pending ||
   v.output || v.nodeResponse || v.fetchRequest || v.fetchStream);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
@@ -197,6 +200,7 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (properties) {
     const member = properties.get(key);
     if (member) return needsReceiver(member.bound) ? empty : member;
+    if (v.shape?.env) return environmentField(v.shape.env,key,loc);
     if (v.builtin) return property(v.builtin, key, loc);
     if (seq?.valid && (methods.has(key) || mutatesArray.test(key))) return method('array.' + key);
     if (v.parent) return property(v.parent, key, loc);
@@ -219,6 +223,11 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (name === 'env') {
     const field = environmentField(v,key,loc);
     return v.environment && field.inputs ? { ...field, envRead:{owner:v.environment,key} } : field;
+  }
+  if (v.envList) {
+    // A pair can escape and be edited through an indexed alias.
+    if (v.envList.pairs && /^\d+$/.test(key)) v.envList.valid = false;
+    return v.envList.valid && (key === 'join' || key === 'toString') ? method('env-list.'+key) : empty;
   }
   if (name === 'os.user' || name === 'os.user-options') {
     if (key === 'username') return name === 'os.user' ? identity('account', loc) : mark('account', loc);
