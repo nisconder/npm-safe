@@ -19,6 +19,7 @@ import { StaticModule, keyOf, declarationOf, type Entry } from './modules.js';
 import { StartupJobs } from './jobs.js';
 import { StartupPromises, Thrown, synchronous, type Evaluation } from './promises.js';
 import { StartupEvidence } from './policy.js';
+import { ResponseChecks } from './response-checks.js';
 import { AnalysisLimit, at, MAX_DEPTH, Programs } from './program.js';
 import { shellTransfer } from './shell-flow.js';
 import type { FileBody, Location, StartupFlow, StartupPhase, ReviewReason } from './types.js';
@@ -91,10 +92,12 @@ export class StartupInterpreter {
   private readonly branches: Guard[] = [];
   private environmentChanged = false;
   defaultSite?: Expression;
+  readonly checks: ResponseChecks;
 
   constructor(private readonly phase: StartupPhase, private readonly programs: Programs,
     private readonly evidence: StartupEvidence, private readonly target?: Guard,
-    mode: 'ordinary' | 'installer' | 'browser' = 'ordinary', private readonly replay?: Expression) {
+    mode: 'ordinary' | 'installer' | 'browser' = 'ordinary', private readonly replay?: Expression | ResponseChecks) {
+    this.checks = replay instanceof ResponseChecks ? replay : new ResponseChecks();
     this.loaders = new StartupLoaders(programs.archive, (path, depth) => this.load(path, depth));
     if (mode === 'installer' || target?.file) this.configs = new ConfigFlow(programs);
     if (mode === 'browser') this.browser = new BrowserContext();
@@ -649,6 +652,7 @@ export class StartupInterpreter {
   }
 
   private read(value: Value, receiver: Value, depth: number): Value {
+    if (value.statusRead) return this.checks.read(value.statusRead);
     const a = value.accessor;
     return !a ? value : a.get ? this.invoke(a.get, [], depth, receiver) : missing;
   }
@@ -954,9 +958,12 @@ export class StartupInterpreter {
         if (callee.symbol === 'process.exit' && n.type === 'CallExpression') throw processExited;
         // A detached Response, Buffer or String method has lost its receiver.
         if (needsReceiver(callee.bound) && (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression')) return empty;
-        if (callee.symbol === 'Reflect.get' && args.length === 2 && entries(args[0])) {
+        if (callee.symbol === 'Reflect.get' && args.length === 2) {
           const key = keyOfValue(args[1]);
-          return key === undefined ? empty : this.read(property(args[0], key, loc), args[0], next.depth);
+          if (key !== undefined && (entries(args[0]) ||
+              args[0].symbol === 'response' && /^(?:statusCode|ok|status)$/.test(key)))
+            return this.read(property(args[0], key, loc), args[0], next.depth);
+          return empty;
         }
         if (n.type === 'NewExpression' && (callee.klass || callee.closure)) return this.construct(callee, args, next.depth);
         if (callee.klass) return empty;

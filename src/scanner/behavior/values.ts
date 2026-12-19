@@ -28,6 +28,7 @@ export type Value = Readonly<{
   searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
+  statusRead?: { origin: Origin; location: Location; ok: boolean };
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
   inputs?: readonly Origin[]; properties?: Map<string, Value>; overrides?: Map<string | symbol, Value>;
   // Shared mutable descriptors ensure that a write through any alias invalidates the shape.
@@ -213,6 +214,11 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (name === 'incoming' && ['query', 'body', 'params', 'url', 'headers', 'rawHeaders'].includes(key))
     return mark('request-input', loc);
   if (name === 'response' && ['body', 'data'].includes(key)) return v.nodeResponse ? empty : combine([v]);
+  if (name === 'response' && (key === 'statusCode' && v.nodeResponse?.valid ||
+      v.fetchBody && (key === 'status' || key === 'ok'))) {
+    const origin = v.inputs?.find(input => input.kind === 'remote-response');
+    return origin ? { statusRead: { origin, location:loc, ok:key === 'ok' } } : empty;
+  }
   const body = v.responseText ?? v.fileText;
   if (body && key === 'length') return { lengthOf: body };
   if (!name && v.queryParts && key === 'replace') return method('label.replace');

@@ -215,6 +215,17 @@ It does not model chunk counts or backpressure.
 Error events and network timing are
 outside this successful-response model.
 
+If code reads a Node [response status](https://nodejs.org/api/http.html#messagestatuscode)
+or a Fetch [status or ok flag](https://fetch.spec.whatwg.org/#dom-response-ok),
+the scanner can replay an HTTP 200 outcome for one response at a time.
+These runs share the remaining analysis budget after the ordinary checks,
+with at most two distinct responses per entry and four runs per package.
+The replay can only add a runtime flow from the exact response checked.
+It tracks response identity even for repeated calls on the same line.
+`startupFlow.responseStatus` records the assumed code and the first read
+location. It describes a conditional path. The scanner never contacts
+the endpoint or observes the server's actual status.
+
 A [file write](https://nodejs.org/api/fs.html#fswritefilefile-data-options-callback)
 can retain the provenance of remote bytes. A synchronous write completes
 immediately. A callback or promise write establishes the link only on

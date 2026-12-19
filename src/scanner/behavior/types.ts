@@ -37,6 +37,8 @@ export interface StartupFlow {
   readonly shell?: ShellTransfer;
   /** The same read must satisfy this condition to reach the sink. */
   readonly guard?: Location & { readonly kind: 'nonempty-response' | 'nonempty-file' };
+  /** One isolated success scenario for the very response used at this sink. */
+  readonly responseStatus?: Location & { readonly code: 200 };
   readonly fileBody?: FileBody; readonly embedded?: EmbeddedCode; readonly browserCookie?: BrowserCookie;
   /** Location of the decode. Excludes the field name and the decoded value. */
   readonly decode?: Location & { readonly encoding: 'hex' | 'base64' | 'base64url' };

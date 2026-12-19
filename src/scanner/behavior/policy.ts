@@ -22,6 +22,9 @@ export const STARTUP_FLOW_RULES = [data, code, script, config, file, embedded, c
 type Disposition = 'ignore' | 'alert' | 'single-identifier' | 'unresolved-destination';
 
 function message(flow: StartupFlow) {
+  if (flow.responseStatus) return flow.sink.kind === 'script-file'
+    ? 'On HTTP 200, an entry point writes response data to a file and supplies that file to a script runtime.'
+    : 'On HTTP 200, a startup path passes the response to a code or command interpreter.';
   if (flow.chunks) return 'A startup loop sends successive parts of sensitive data or linked host identifiers to an external destination.';
   if (flow.dns?.queries === 2) return 'A startup path submits two distinct host identifiers to the same DNS suffix in one traversal.';
   if (flow.dns) return 'A startup path uses linked host identifiers in a DNS query under a fixed external suffix.';
@@ -58,6 +61,9 @@ export function decideStartupFlow(flow: StartupFlow): Disposition {
   const has = (key: typeof inputs[number]['kind']) => kinds.has(key);
   const install = ['preinstall', 'install', 'postinstall'].includes(phase);
   const external = flow.destination === 'external', runtime = flow.destination === 'runtime';
+  if (flow.responseStatus && (!runtime || flow.responseStatus.code !== 200 || !has('remote-response') ||
+      guard || shell || decode || image || fileBody || c || dns || flow.chunks ||
+      (kind !== 'command' && kind !== 'dynamic-code' && kind !== 'script-file'))) return 'ignore';
   if (flow.chunks && (!external || kind !== 'http' || c || image || write || shell || guard || decode || fileBody || dns))
     return 'ignore';
   if (c || has('browser-cookie')) return c?.client === 'fetch' && (c.field === 'query' || c.field === 'body') &&

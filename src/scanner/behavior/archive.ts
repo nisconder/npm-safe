@@ -3,6 +3,7 @@ import { archiveIndex, resolveLocalRequire } from '../startup-graph.js';
 import type { ScanFinding } from '../types.js';
 import { StartupInterpreter } from './interpreter.js';
 import { StartupEvidence } from './policy.js';
+import { ResponseChecks } from './response-checks.js';
 import { AnalysisLimit, MAX_FILE, Programs, type Format } from './program.js';
 import type { ShellFlow } from './shell-flow.js';
 import type { StartupAnalysis, StartupPhase } from './types.js';
@@ -89,11 +90,17 @@ export class StartupSources {
     // Give the original entries and guard replays priority over a distinct import.
     const isImport = ([phase, file]: typeof entries[number]) => phase === 'module' && modes?.get(file) === 'import';
     const defaults: (()=>void)[] = [];
+    const statusChecks: (()=>void)[] = [];
     const inspect = (batch: typeof entries) => {
       const branches = batch.flatMap(([phase,file]) => {
         const mode = phase === configPhase ? 'installer' : 'ordinary', cmd = commands?.get(phase);
         const main = new StartupInterpreter(phase,programs,evidence,undefined,mode);
         const result = main.run(file,cmd), site = main.defaultSite;
+        for (let i=0; i<main.checks.count && statusChecks.length<4; i++) statusChecks.push(()=>{
+          const isolated = new StartupEvidence(), checks = new ResponseChecks(i);
+          new StartupInterpreter(phase,programs,isolated,undefined,mode,checks).run(file,cmd);
+          checks.collect(isolated,evidence);
+        });
         if (site) defaults.push(()=>{
           const isolated = new StartupEvidence();
           new StartupInterpreter(phase,programs,isolated,undefined,mode,site).run(file,cmd);
@@ -112,6 +119,8 @@ export class StartupSources {
     // One environment-dependent URL per hook. The ordinary analyses run
     // first and retain the full budget. No replay finding or activity escapes.
     for (const replay of defaults) replay();
+    // Share the remaining package budget. Ordinary findings always win.
+    for (const replay of statusChecks) replay();
     return { findings: evidence.findings.values(),
       summary: { entries: entries.length + direct.length, parsedFiles: programs.parsedFiles,
         deferredRuntimePaths: evidence.deferred.size, reviews: evidence.reviews,

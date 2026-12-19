@@ -32,6 +32,7 @@ const messages: Record<string, readonly [string, string]> = {
   "review.deferred": ["Incomplete optional runtime paths ({count})", "未完整分析的可选运行入口（{count}）"],
   "review.readLoop": ["read loop", "逐行读取"],
   "review.nonempty": ["nonempty response ({location})", "响应非空（{location}）"],
+  "review.http200": ["assuming HTTP 200 ({location})", "假设响应为 HTTP 200（{location}）"],
   "review.nonemptyFile": ["nonempty file text ({location})", "文件文本非空（{location}）"],
   "review.bodyJson": ["JSON body ({location})", "JSON 请求正文（{location}）"],
   "review.chunks": ["split at {split}, send each part at {loop}", "在 {split} 分段，在 {loop} 遍历发送"],
