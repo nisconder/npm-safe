@@ -4,7 +4,7 @@
 
 ## 深度扫描
 
-`--deep` 从所配置注册表下载所选版本的 tarball，存在 npm SRI/`shasum` 元数据时先行校验，完全在内存中解析归档，并为高置信度发现附带文件路径与行号。绝不解压包文件、绝不执行包代码。
+`--deep` 从配置的注册表下载所选版本的 tarball，存在 npm SRI 或 `shasum` 元数据时先行校验。扫描器在内存中解压和解析归档，不把目标文件写入磁盘，也不运行目标包的代码。能定位的发现会附带文件路径和行号。
 
 | 限额 | 数值 |
 |---|---|
@@ -14,7 +14,7 @@
 | 单文本文件 | 4 MiB |
 | 检查文本总量 | 8 MiB |
 
-tarball 地址与重定向必须保持在所配置注册表同源。触及限额会给出可见的部分结果；`ci --deep` 对任何不完整或不可用的深度扫描一律失败关闭。
+tarball 地址与重定向必须和配置的注册表同源。超限或下载失败时，请查看扫描摘要中的状态和原因。`ci --deep` 会阻断部分完成或失败的检查。
 
 ```bash
 npm-safe check lodash --deep
@@ -23,6 +23,19 @@ npm-safe install axios --deep --dry-run
 ```
 
 CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-level suspicious`，禁止模型调用，遇到高危告警也让检查失败。这个命令仍需访问注册表。深度扫描的 JSON 结果中可查看 `startupFlow`，区分安装、模块加载和命令入口。条件导出指向不同文件时，可用 `startupFlow.moduleLoad` 判断命中的是 `import` 还是 `require` 路径。单独观察到文件读取、进程或 DNS 操作，无法证明发生了数据传输。[规则说明](source-review.md#startup-evidence-and-review-limits)列出了支持的行为和分析边界。可选的源码复核另有上限，压缩归档为 20 MiB，解压后为 50 MiB。
+
+### 判读开发版的深扫结果
+
+下面的新增检查属于[未发布版本](../CHANGELOG.md#unreleased)。在完成构建的源码目录中运行 `node dist/cli/cli.js check lodash --deep --json`，把 `lodash` 换成要检查的包。已安装的 CLI 可能仍使用较早的规则。
+
+| 看到的证据 | 应当核对什么 |
+|---|---|
+| `content-dependency-padding` | 对照入口、测试和依赖。若函数对所有输入都返回同一段文字，检查它是否真的完成了文档承诺的计算。 |
+| `content-browser-ip-navigation` | 确认项目是否加载这个浏览器入口，核实导航目标是否应收到响应的字符串表示。 |
+| `content-private-publication` | 查找发布例程的调用方。`privatePublication.activation` 为 `unverified` 时，扫描器尚未确认它如何触发。 |
+| `startupAnalysis.reviews` | 查看尚未解析的入口、目标或数据片段。归档读取完整也可能有待复核的路径。 |
+
+完整扫描中，单条高危发现通常会给出 `suspicious`。默认 CI 不会仅凭这一等级阻断。需要阻断可疑结果时使用 `npm-safe ci --deep --fail-level suspicious`。[分级与覆盖规则](../SCANNER_RULES.md#scoring-and-levels) · [SDK 证据字段](../API.md#interpret-entry-point-evidence)
 
 ## LLM 分析与源码复核
 

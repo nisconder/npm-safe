@@ -38,6 +38,25 @@ See the [supported flows and limits](source-review.md#startup-evidence-and-revie
 Optional source review has separate archive limits of 20 MiB compressed
 and 50 MiB unpacked.
 
+### Reading deep findings in the development build
+
+These checks are [unreleased](../CHANGELOG.md#unreleased). After building
+the source checkout, run `node dist/cli/cli.js check lodash --deep --json`.
+Replace `lodash` with the package you want to inspect. An installed CLI
+may have an earlier rule set.
+
+| Evidence | What to check |
+|---|---|
+| `content-dependency-padding` | Compare the entry, test and runtime dependencies. If the implementation always returns the same text, can it perform the advertised calculation? |
+| `content-browser-ip-navigation` | Does your project load this browser entry? Should the destination receive a string representation of the response? |
+| `content-private-publication` | Look for a caller of the publication routine. An `unverified` value for `privatePublication.activation` means the trigger is still unknown. |
+| `startupAnalysis.reviews` | Look for unresolved entry points, destinations and partial values. A complete archive read can still leave paths to review. |
+
+On a complete scan, one High finding generally produces a `suspicious`
+verdict. That level alone does not block the default CI gate. To block it,
+run `npm-safe ci --deep --fail-level suspicious`. See [scoring and coverage](../SCANNER_RULES.md#scoring-and-levels)
+and the [SDK evidence fields](../API.md#interpret-entry-point-evidence).
+
 ## LLM analysis and source review
 
 LLM-based semantic scanning is optional and disabled by default; without an

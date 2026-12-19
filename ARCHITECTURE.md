@@ -178,16 +178,17 @@ checkPackage("lodash")   [cache miss or expired TTL]
     │      │  plain-object shape the analyzer can consume.
     │
     ├─ report = analyzer.analyze(readme, packageJson)
-    │      │  Runs 10 built-in rules over README + derived package.json.
-    │      │  Computes score = 100 - sum(severity weights per finding).
-    │      │  Clamps to [0, 100]. Maps score to SecurityLevel.
+    │      │  Runs the enabled metadata rules over README + manifest.
+    │      │  Scores findings and records unverified dependency sources.
+    │      │  Classifies the result using score, severity and coverage.
     │      ──► StaticScanReport
     │
     ├─ when deep=true
-    │      client.downloadTarball(manifest.dist.tarball)
-    │      ──► same-origin + 20 MiB compressed limit
-    │      analyzePackageTarball(archive, integrity/shasum)
-    │      ──► 50 MiB unpacked, 5,000 entries, 1 MiB/file, 8 MiB text
+    │      client.downloadTarball(manifest.dist.tarball, MAX_PACKAGE_SCAN_TARBALL_BYTES, signal)
+    │      ──► same-origin + 32 MiB compressed limit
+    │      scanPackageTarball(archive, digest(manifest), signal)
+    │      ──► 96 MiB unpacked, 5,000 entries, 4 MiB/file, 8 MiB text
+    │      ──► bounded lexical checks, entry resolution and startup analysis
     │      analyzer merges findings and ContentScanSummary before scoring
     │
     ├─ cache.setSecurityReport(report)
@@ -406,7 +407,7 @@ first). No foreign key cascade is defined here in the DDL, though
 **`security_reports`** stores the numeric `overall_score` (0-100), findings,
 and summary metadata containing content-scan status and scanner fingerprint.
 The `SecurityLevel` enum is reconstructed at read time with the shared
-`classifySecurity(score, findings, complete)` policy. The
+`classifySecurity(score, findings, coverage)` policy. The
 `scan_type` CHECK constraint restricts values to `'static'` or `'llm'`. A
 UNIQUE constraint on `(package_name, version, scan_type)` prevents duplicate
 scans of the same type for the same version. Both `package_name` and
@@ -594,18 +595,13 @@ nested types — no class instances or getters are copied.
 
 The `security_reports` table persists `overall_score` as an `INTEGER CHECK(0-100)`.
 The `SecurityLevel` enum is not stored. On read, `cache-manager.ts` uses the
-shared `classifySecurity` function with score, findings and inspection
-completeness, matching the live analyzer, engine and CI:
+shared `classifySecurity` function with the score, findings and coverage.
+The [classification order](SCANNER_RULES.md#scoring-and-levels) accounts
+for High findings, verified references in partial archives, unresolved
+startup reviews and dependency sources. CI checks coverage independently
+and blocks partial and failed scans even when a verdict is available.
 
-| Condition, evaluated in order | Level |
-|-------------------------------|-------|
-| Any Critical finding, or score below 50 | Dangerous |
-| Otherwise, incomplete inspection or a non-finite score | Unknown |
-| Otherwise, score 80–100 | Safe |
-| Otherwise, score 50–79 | Suspicious |
-
-Danger remains established even if inspection is incomplete. The report
-fingerprint identifies the scanner revision and effective rules; changed
+The report fingerprint identifies the scanner revision and effective rules. Changed
 identities trigger report re-evaluation. This keeps persisted evidence and
 current policy aligned without depending on enum variant ordering.
 

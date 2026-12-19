@@ -36,6 +36,10 @@ Check the version first, then read the risk level and findings. Higher scores us
 
 For example, if an upgrade adds an install script, use `diff` below to see which files, commands and network operations changed.
 
+### Reading findings from the development build
+
+Check what would trigger the behavior. An install hook, a browser entry and an exported function can run under different conditions. For `content-dependency-padding`, compare the published entry, tests and runtime dependencies with the advertised feature. This structural finding alone cannot establish execution or data transfer. [See examples](docs/usage.md#reading-deep-findings-in-the-development-build) · [Unreleased changes](CHANGELOG.md#unreleased)
+
 ## Use npm-safe regularly
 
 Install the CLI once to run `npm-safe` directly.

@@ -7,6 +7,20 @@ semantic versioning for `@npm-safe/core`.
 
 ### Deep static inspection
 
+- The scanner checks small, complete archives for dependency padding,
+  unusable generated entries and repeated collector lookups in metadata.
+  These findings describe what was published. They do not establish that
+  the package ran or that a request reached a server.
+- Browser checks distinguish supported browser entries from Node-only
+  exports. The report can identify readable cookies in a URL or a response
+  value used in a frame navigation or beacon.
+- New checks connect installation and build commands to the files they
+  invoke. They also flag selected host data transfers, credentials-file
+  writes, privileged downloads and conditional use of a bundled helper.
+- SDK findings can include `dependencyPadding`, `privatePublication` or
+  `companionChannel`. See [how to interpret activation and evidence](API.md#interpret-entry-point-evidence).
+  Scoring thresholds and the default CI gate are unchanged.
+
 - The startup analyzer follows bounded promise chains, async functions,
   local dynamic imports, Node preloads and literal script arguments. It
   keeps module, command and lifecycle entry points distinct.
