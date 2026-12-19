@@ -4,6 +4,7 @@ import { TarNames, extendedHeader, tarSize, checksum, integrityResult } from './
 import { addAbortSignal } from 'node:stream';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
+import { BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, findBrowserDisclosure, hasBrowserDisclosureCandidate } from './content-browser-disclosure.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
 import { findInstallEnvironmentStream, hasEnvironmentStreamCandidate, INSTALL_ENVIRONMENT_STREAM_RULE } from './content-install-environment-stream.js';
@@ -19,6 +20,17 @@ import { findStartupHostDisclosure, hasStartupHostCandidate, STARTUP_HOST_DISCLO
 import { findNetworkExecution } from './content-network-signals.js';
 import { findStreamCommand, hasStreamCommandCandidate, STARTUP_STREAM_COMMAND_RULE } from './content-stream-command.js';
 import { findSocketShell, hasSocketShellCandidate, SOCKET_SHELL_RULE } from './content-socket-shell.js';
+import { HOOK_SOCKET_RULE } from './content-hook-socket.js';
+import { ENCODED_HOST_RULE } from './content-encoded-host.js';
+import { COLLECTOR_PROBE_RULE, findCollectorProbe, hasCollectorProbeCandidate } from './content-collector-probe.js';
+import { SESSION_RELAY_RULE, findSessionRelay, hasSessionRelayCandidate } from './content-session-relay.js';
+import { PROFILE_TABLE_RULE, findProfileTable, hasProfileTableCandidate } from './content-profile-table.js';
+import { EXPORT_OUTPUT_RULE, findExportOutput, hasExportOutputCandidate } from './content-export-output.js';
+import { INSTALL_CREDENTIAL_WRITE_RULE } from './content-install-credential-write.js';
+import { COMPANION_CHANNEL_RULE } from './content-companion-channel.js';
+import { INSTALL_PROBE_RULE } from './content-install-probe.js';
+import { BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE } from './content-script-transfer.js';
+import { PRIVATE_PUBLICATION_RULE, findPrivatePublication, hasPrivatePublicationCandidate } from './content-private-publication.js';
 import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN } from './content-remote-shell.js';
 import { findSecretExfiltration, hasSecretFlowCandidate } from './content-secret-flow.js';
 import { findEnvironmentRequest, hasEnvironmentRequestCandidate } from './content-environment-request.js';
@@ -30,6 +42,7 @@ import { findInstallWorker, hasInstallWorkerCandidate, INSTALL_WORKER_RULE } fro
 import { STARTUP_FLOW_RULES } from './behavior/policy.js';
 import { STANDALONE_PUBLICATION_RULE } from './behavior/publication.js';
 import { findInstallHistory, hasInstallHistoryCandidate, INSTALL_HISTORY_RULE } from './content-install-history.js';
+import { findInstallCommandOutput, hasInstallCommandOutputCandidate, INSTALL_COMMAND_OUTPUT_RULE } from './content-install-command-output.js';
 import { findInstallStreamLaunch, hasInstallStreamLaunchCandidate, INSTALL_STREAM_LAUNCH_RULE } from './content-install-stream-launch.js';
 import { findWrittenTransfer, hasWrittenTransferCandidate, SELF_REMOVING_TRANSFER_RULE } from './content-install-written-transfer.js';
 import { findSourceReference, SOURCE_REFERENCE_RULE } from './content-source-reference.js';
@@ -63,7 +76,10 @@ export interface PackageContentScanResult {
 }
 
 export const CONTENT_SCAN_RULES = [
-  DEPENDENCY_PADDING_RULE,
+  DEPENDENCY_PADDING_RULE, BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
+  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE, INSTALL_CREDENTIAL_WRITE_RULE,
+  PRIVATE_PUBLICATION_RULE, COMPANION_CHANNEL_RULE,
+  INSTALL_PROBE_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
   SOURCE_REFERENCE_RULE, SDK_SUBSCRIPTION_RULE, REPORTED_SESSION_RULE, DEPENDENCY_PROBE_RULE, SSH_AUTHORIZATION_RULE,
   PLUGIN_HOST_RESPONSE_RULE, STARTUP_HOST_QUERY_RULE, SCHEDULED_PUBLICATION_RULE, STANDALONE_PUBLICATION_RULE,
@@ -363,6 +379,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
 
   function scanFile(filePath: string, path: string, data: Buffer, text: string, ext: string) {
     const js = JS.has(ext), html = ext === '.html';
+    if (js || ext === '.py' || ext === '.sh' || ext === '.bash') hooks.observeHookSource(path, text);
     const owned = (f?: ScanFinding) => { if (f) deferred.push([path, f]); };
     const location = (m: Match) => ({ filePath, lineNumber: m.line, codeSnippet: m.snippet });
     const span = ({ start, end, redact }: { start: number; end: number; redact?: boolean }) =>
@@ -383,11 +400,19 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         if (candidate(text) && !(lexical ??= tokenize()).truncated) return find(text, file, lexical.tokens);
       }
       const startup = (f?: ScanFinding) => hooks.addStartupFinding(path, f);
+      hooks.addBrowserFinding(path, check(hasBrowserDisclosureCandidate, (s, p, t) => findBrowserDisclosure(s, p, t, limit)));
+      hooks.addExportOutput(path, check(hasExportOutputCandidate, (s, p, t) => findExportOutput(s, p, t, limit)));
+      hooks.addPrivatePublication(path, check(hasPrivatePublicationCandidate, (s, p, t) => findPrivatePublication(s, p, t, limit)));
       startup(check(hasScheduledPublicationCandidate, findScheduledPublication));
       startup(check(hasStartupHostCandidate, findStartupHostDisclosure));
       startup(check(hasStreamCommandCandidate, findStreamCommand));
       startup(check(hasHostQueryCandidate, findStartupHostQuery));
       startup(check(hasDependencyProbeCandidate, findDependencyProbe));
+      startup(check(hasSessionRelayCandidate, (s, p, t) => findSessionRelay(s, p, t, limit)));
+      startup(check(hasProfileTableCandidate, (s, p, t) => findProfileTable(s, p, t, limit)));
+      const collector = check(hasCollectorProbeCandidate, (s, p, t) => findCollectorProbe(s, p, t, limit));
+      if (collector?.installOnly) hooks.add(path, collector.finding);
+      else startup(collector?.finding);
       hooks.addPluginResponses(path, check(hasPluginResponseCandidate, findPluginHostResponses));
       owned(check(hasSshAuthorizationCandidate, findSshAuthorization));
       const stream = check(hasEnvironmentStreamCandidate, findInstallEnvironmentStream);
@@ -396,10 +421,11 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       hooks.add(path, worker?.finding, worker?.target);
       hooks.add(path, check(hasServicePersistenceCandidate, findServicePersistence));
       hooks.add(path, check(hasInstallHistoryCandidate, findInstallHistory));
+      hooks.add(path, check(hasInstallCommandOutputCandidate, (s, p, t) => findInstallCommandOutput(s, p, t, limit)));
       hooks.add(path, check(hasInstallStreamLaunchCandidate, findInstallStreamLaunch));
       hooks.addTransfer(path, check(hasWrittenTransferCandidate, (s, _, t) => findWrittenTransfer(s, t)),
         check(hasSensitiveRequestCandidate, (s, _, t) => findSensitiveRequest(s, t)));
-      owned(check(hasDynamicInputCandidate, findDynamicInput));
+      owned(check(hasDynamicInputCandidate, (s, p, t) => findDynamicInput(s, p, t, limit)));
       emit(check(hasSocketShellCandidate, findSocketShell, filePath));
     }
     const t = lexical?.tokens;
