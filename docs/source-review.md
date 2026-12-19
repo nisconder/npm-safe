@@ -180,6 +180,16 @@ can still need review. Up to 16 recognized listeners can be registered
 on each handle before completion. Error events and network timing are
 outside this successful-response model.
 
+A [file write](https://nodejs.org/api/fs.html#fswritefilefile-data-options-callback)
+can retain the provenance of remote bytes. A synchronous write completes
+immediately. A callback or promise write establishes the link only on
+its modeled successful completion. For an HTTP response piped into a
+file, the analyzer follows a direct [pipe or pipeline](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback)
+to the matching output stream. A registered listener alone proves no
+transfer. An interrupted stream, overlapping writes, an ambiguous target
+or an unsupported transform can end the trace. The pass holds up to 64
+pending and 64 completed file records in memory. It never opens a path.
+
 The scanner takes a snapshot of visible fields at
 [JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
 It checks array replacers at each object level and skips paths with a

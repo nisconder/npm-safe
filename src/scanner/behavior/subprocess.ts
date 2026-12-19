@@ -6,6 +6,17 @@ import { empty, fields, mark, property, type Value } from './values.js';
 
 const executable = (v: Value) => !!v.inputs?.length || v.config?.kind === 'text';
 
+function script(calls: Calls, file: Value, options?: Value): void {
+  if (file.text?.startsWith('-')) return;
+  if (options && !options.nil && !options.closure) {
+    const opts = fields(options);
+    if (!opts || opts.has('execPath') || opts.has('execArgv') || opts.has('cwd') ||
+        opts.has('shell') && opts.get('shell')?.boolean !== false) return;
+  }
+  const write = calls.files.lookup(file);
+  if (write) calls.emit(write.data,'script-file','runtime',write.at);
+}
+
 // The callback can complete even when the command's output has no known
 // provenance. Never run a command or assume the contents of an arbitrary stdout.
 function output(method: string, args: Value[], loc: Location, calls: Calls, promised: boolean): Value {
@@ -46,6 +57,10 @@ function output(method: string, args: Value[], loc: Location, calls: Calls, prom
 export function processCall(method: string, args: Value[], loc: Location, calls: Calls, promised = false): Value {
   const [program = empty, argv = empty, options = empty] = args;
   const shell = method === 'exec' || method === 'execSync', opts = fields(argv), count = args.length;
+  if (method === 'fork') {
+    if (calls.direct && count <= (argv.sequence ? 3 : 2)) script(calls,program,argv.sequence ? args[2] : args[1]);
+    return empty;
+  }
   const command = (v: Value, inspect: boolean) => {
     if (executable(v)) calls.emit(v, 'command', 'runtime');
     if (v.text && inspect) calls.command?.(v.text);
@@ -60,8 +75,7 @@ export function processCall(method: string, args: Value[], loc: Location, calls:
   if (property(options, 'shell', loc).truth && program.inputs?.length) calls.emit(program, 'command', 'runtime');
   if (program.symbol === 'node-executable' ||
       /^(?:(?:\/usr)?\/bin\/)?(?:node|nodejs|bash|sh|dash|zsh|python|python3)(?:\.exe)?$/.test(program.text ?? '')) {
-    const file = property(argv, '0', loc), write = !file.text?.startsWith('-') && calls.files.lookup(file);
-    if (write) calls.emit(write.data, 'script-file', 'runtime', write.at);
+    script(calls,property(argv,'0',loc),args[2]);
   }
   return method.startsWith('execFile') ? output(method, args, loc, calls, promised) : empty;
 }

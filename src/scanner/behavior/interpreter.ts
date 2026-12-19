@@ -484,12 +484,13 @@ export class StartupInterpreter {
     if (member || method) {
       this.configs?.possibleMutation(method);
       this.embedded?.possibleMutation(method);
+      if (!method || /^(?:writeFile|write|unlink|rename|rm|appendFile|createWriteStream|truncate|chdir|copyFile|cp|open|rmdir)(Sync)?$/.test(method))
+        this.files.invalidate();
     }
     if (member) {
-      if (!method || /^(?:writeFile|unlink|rename|rm|appendFile)(Sync)?$/.test(method)) this.files.invalidate();
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
-        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending) this.mutate(v);
+        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse) this.mutate(v);
         if ((v.searchParams || v.headers) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
@@ -532,6 +533,8 @@ export class StartupInterpreter {
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
     if (value.pending) value.pending.cancelled = true;
+    if (value.output) value.output.valid = false;
+    if (value.nodeResponse) value.nodeResponse.valid = false;
     this.configs?.mutate(value);
   }
 
@@ -941,10 +944,10 @@ export class StartupInterpreter {
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
-        if (callee.bound?.pending || callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
+        if (callee.bound?.nodeResponse || callee.bound?.output || callee.bound?.pending || callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
         }
-        if (!callee.symbol && (ref.receiver?.pending || ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
+        if (!callee.symbol && (ref.receiver?.output || ref.receiver?.nodeResponse || ref.receiver?.pending || ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
           this.mutate(ref.receiver);
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
@@ -1077,6 +1080,7 @@ export class StartupInterpreter {
         direct: directCall,
         launch: image => this.activate(image.bytes, f, loc, image),
         sendFile: directCall && this.configs ? (body, client, request) => this.sendFile(body, client, loc, f, request) : undefined,
+        defer: job => this.jobs.schedule(job),
         schedule: (callback, args, ready) => {
           if (!callback.closure && !callback.settle) return;
           const visit = () => this.invoke(callback, args, f.depth);

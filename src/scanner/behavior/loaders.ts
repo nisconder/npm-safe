@@ -6,7 +6,7 @@ import { array, empty, literal, missing, object, Scope, symbol, type Value } fro
 import type { NodeCommand } from './node-command.js';
 
 const builtins = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
-  'http','https','vm','process','buffer','url','timers','module','util','querystring']);
+  'http','https','vm','process','buffer','url','timers','module','util','querystring','stream','stream/promises']);
 const clients = new Set(['node-fetch', 'axios', 'undici', 'request', 'express']);
 type Path = readonly string[];
 type Load = (path: Path, depth: number) => Value;

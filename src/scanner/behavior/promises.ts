@@ -77,7 +77,9 @@ export class StartupPromises {
     return p;
   }
 
-  later(get: () => Value): Value {
+  // An invalidated I/O operation cannot justify a successful continuation.
+  // Return missing for a successful void operation, undefined to stop here.
+  later(get: () => Value | undefined): Value {
     const result = pending();
     this.jobs.schedule(() => this.capture(result.promise, get));
     return result;
@@ -104,8 +106,11 @@ export class StartupPromises {
     return result;
   }
 
-  private capture(target: Pending, evaluate: () => Value): void {
-    try { this.resolve(target, evaluate()); }
+  private capture(target: Pending, evaluate: () => Value | undefined): void {
+    try {
+      const result = evaluate();
+      if (result) this.resolve(target,result);
+    }
     catch (e) {
       if (!(e instanceof Thrown)) throw e;
       this.finish(target, e.value, true);

@@ -1,4 +1,5 @@
 import type { Function as FunctionNode } from 'acorn';
+import type { WriteStream } from './async-files.js';
 import type { Outgoing } from './request.js';
 import type { InputKind, Location, Origin } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
@@ -35,7 +36,7 @@ export type Value = Readonly<{
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
   owner?: readonly string[]; builtin?: Value; namespace?: true;
-  pending?: Outgoing;
+  pending?: Outgoing; output?: WriteStream; nodeResponse?: { valid: boolean };
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
 
@@ -58,7 +59,7 @@ export function forgetMembers(v: Value): void {
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
-  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.urlObject, v.urlObject?.params.searchParams, v.resolvers, v.chunks]) if (item) item.valid = false;
+  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.urlObject, v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
   if (v.pending) v.pending.cancelled = true;
   v.overrides?.clear();
@@ -143,7 +144,7 @@ const methods = new Set([
 ]);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
-  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.urlObject || v.pending || v.embedded || v.stream);
+  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.urlObject || v.pending || v.output || v.nodeResponse || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
   const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;

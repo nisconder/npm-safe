@@ -1,5 +1,8 @@
 import { posix } from 'node:path';
 import type { ConfigFlow } from './config-flow.js';
+import { createOutput, outputMethod, pipe, writeFile } from './async-files.js';
+import type { StartupFiles } from './file-history.js';
+export { StartupFiles } from './file-history.js';
 import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
 import { transfer } from './transport.js';
@@ -9,7 +12,7 @@ import { processCall } from './subprocess.js';
 import { axiosClient } from './axios.js';
 import { executablePath, type EmbeddedActivation, type ImageWrite } from './embedded.js';
 import { collection, entries, intrinsic, keyed, iterable, queryIteration } from './operations.js';
-import { array, bool, fields, combine, discardEmbedded, empty, forgetMembers, integer, keyOfValue, literal,
+import { array, bool, fields, combine, discardEmbedded, empty, forgetMembers, integer, keyOfValue, literal, missing,
   mark, property, symbol, type Value } from './values.js';
 import { fileRead, jsonPayload, type FilePayload } from './file-transfer.js';
 import type { FileBody, StartupFlow, StartupOperation, Location } from './types.js';
@@ -21,30 +24,13 @@ export interface Calls {
   readonly embedded?: EmbeddedActivation; readonly direct?: boolean;
   launch?(image: ImageWrite): void;
   observe?(operation: StartupOperation): void;
+  defer?(fn: () => void): void;
   schedule?(fn: Value, values: Value[], ready?: (visit: () => void) => void): void;
   invoke(fn: Value, values: Value[], receiver?: Value): Value;
   load(specifier: string): Value;
   command?(text: string): void;
   sendFile?(payload: FilePayload, client: FileBody['client'], request?: symbol): boolean;
   emit(value: Value, sink: StartupFlow['sink']['kind'], target: StartupFlow['destination'], write?: Location, request?: symbol): void;
-}
-
-// Track a literal or one abstract path identity. Never resolve paths on the host.
-const fileKey = (file: Value) => file.symbol === 'local-path' ? file :
-  file.text && file.text.length <= 512 ? file.text : undefined;
-export class StartupFiles {
-  private readonly writes = new Map<string | Value, { data: Value; at: Location }>();
-  invalidate(): void { this.writes.clear(); }
-  update(file: Value, data: Value, at: Location): void {
-    const key = fileKey(file);
-    if (!key) return this.invalidate();
-    this.writes.delete(key);
-    if (this.writes.size < 64 && data.inputs?.some(x => x.kind === 'remote-response')) this.writes.set(key, { data, at });
-  }
-  lookup(file: Value) {
-    const key = fileKey(file);
-    if (key) return this.writes.get(key);
-  }
 }
 
 const sensitive = (file: Value) => file.sensitiveFile === true ||
@@ -63,13 +49,23 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   configs?.observeCall(name, bound, args);
   if (direct && name === 'encodeURIComponent' && count === 1 && cookieText?.encoding === 'plain' && !cookieText.query)
     return { cookieText: { ...cookieText, encoding: 'uri-component' } };
+  if (bound?.output) {
+    const result = outputMethod(bound,name.split('.').at(-1)!,args,calls);
+    if (result) return result;
+  }
+  if (bound?.nodeResponse && /^(?:response\.)?(?:destroy|unpipe|pause|read)$/.test(name))
+    bound.nodeResponse.valid = false;
+  if (name === 'response.pipe' || /^(?:stream|stream[./]promises)\.pipeline$/.test(name))
+    return pipe(callee,args,loc,calls);
   if (embedded) {
     if (bound?.embedded && name !== 'buffer.toString') discardEmbedded(bound);
     if (name === 'buffer.copy' && args[0]) discardEmbedded(first);
     if (objectWrite.test(name)) embedded.mutate(first);
     const data = embedded.decode(callee, args, loc, !!direct) ?? (direct && embedded.call(callee, args, loc, calls));
+    if (name === 'fs.createWriteStream') return createOutput(args,loc,calls,data || undefined);
     if (data) return data;
   }
+  if (name === 'fs.createWriteStream') return createOutput(args,loc,calls);
   if (objectWrite.test(name)) forgetMembers(first);
   if (name === 'axios.create') return bound ? axiosClient(bound, args[0]) : empty;
   if (name === 'axios.interceptors.request.use' && bound?.bound?.bound) {
@@ -83,6 +79,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     const { destination, payload, client, file, response: mode } = channel;
     const bytes = destination === 'external' ? mark('remote-response', loc) : empty;
     const response = { ...bytes, ...symbol('response'),
+      ...(mode === 'request' ? { nodeResponse:{ valid:true } } : {}),
       ...(channel.fetch && bytes.inputs ? { fetchBody: { consumed: false } } : {}) };
     if (mode === 'request' && name.endsWith('.request')) return openRequest(channel,callback,response,!!sendFile);
     if (destination === 'external') observe?.('external-request');
@@ -123,7 +120,9 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   }
   if (/^os\.(?:hostname|userInfo|networkInterfaces)$/.test(name)) observe?.('host-identity');
   if (name === 'util.promisify' && direct && count === 1) {
-    if (first.symbol === 'fs.readFile') return symbol('fs.promises.readFile');
+    if (first.symbol === 'fs.readFile' || first.symbol === 'fs.writeFile')
+      return symbol('fs.promises.' + first.symbol.slice(3));
+    if (first.symbol === 'stream.pipeline') return symbol('stream/promises.pipeline');
     if (/^child_process\.(?:exec|execFile)$/.test(first.symbol ?? '')) return symbol('promisified.' + first.symbol!.split('.')[1]);
     return empty;
   }
@@ -133,9 +132,17 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   }
   if (/^child_process\.(?:(?:exec|spawn|execFile)(?:Sync)?|fork)$/.test(name)) {
     observe?.('process-launch');
-    return name.endsWith('.fork') ? empty : processCall(name.slice('child_process.'.length), args, loc, calls);
+    return processCall(name.slice('child_process.'.length), args, loc, calls);
   }
-  if (/^fs\.(?:writeFile|appendFile)(?:Sync)?$/.test(name)) observe?.('file-write');
+  if (/^fs(?:[./]promises)?\.writeFile(?:Sync)?$/.test(name)) return writeFile(name,args,loc,calls);
+  if (name === 'fs.renameSync' && direct && count === 2) { calls.files.rename(first,second,loc); return missing; }
+  if (/^fs(?:[./]promises)?\.(?:appendFile|unlink|rm|truncate)(?:Sync)?$/.test(name)) {
+    if (name.includes('appendFile')) observe?.('file-write');
+    calls.files.update(first,empty,loc);
+    return empty;
+  }
+  if (/^(?:process\.chdir|fs(?:[./]promises)?\.(?:rename|copyFile|cp|link|symlink|open|write|rmdir)(?:Sync)?)$/.test(name))
+    calls.files.invalidate();
   switch (name) {
     case 'module.require': case 'require': return direct && text ? calls.load(text) : empty;
     case 'os.hostname': return count ? mark('hostname', loc) : identity('hostname', loc);
@@ -147,15 +154,14 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'path.basename': return text && !/[\\:]/.test(text) && count === 1 ? literal(posix.basename(text)) : empty;
     case 'path.join': case 'path.resolve': return { symbol: 'local-path', ...combine(args),
       sensitiveFile: sensitive(callback), executablePath: executablePath(args) };
-    case 'fs.writeFileSync': case 'fs.unlinkSync': case 'fs.rmSync':
-      calls.files.update(first, name === 'fs.writeFileSync' ? second : empty, loc);
-      return empty;
     case 'fs.promises.readFile': case 'fs/promises.readFile': case 'fs.readFile': case 'fs.readFileSync': {
       const protectedFile = sensitive(first), exact = count === (name === 'fs.readFile' ? 3 : 2);
       if (protectedFile) observe?.('sensitive-file-read');
       const fileText = exact && configs?.unchanged && sendFile && fileRead(first, second, protectedFile, loc);
       const original = protectedFile ? mark('credential', loc) : exact ? configs?.read(first, second, loc) ?? empty : empty;
-      const data = fileText ? { ...original, fileText } : original;
+      const prior = calls.files.lookup(first);
+      const data = prior && (!second.text || /^utf-?8$/i.test(second.text)) ? combine([prior.data])
+        : fileText ? { ...original, fileText } : original;
       if (name === 'fs.readFileSync') return data;
       if (name !== 'fs.readFile') return promise(data);
       if (count >= 2 && count <= 3 && callback.closure) schedule?.(callback, [{ truth: false }, data]);
