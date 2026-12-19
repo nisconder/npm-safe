@@ -2,6 +2,7 @@ import type { ArchiveView } from './program.js';
 import type { StartupPromises } from './promises.js';
 import type { StartupPhase } from './types.js';
 import { axiosClient } from './axios.js';
+import { EnvironmentBindings } from './environment.js';
 import { array, empty, literal, missing, object, Scope, symbol, type Value } from './values.js';
 import type { NodeCommand } from './node-command.js';
 
@@ -44,7 +45,8 @@ export class StartupLoaders {
     const cached = this.libraries.get(name);
     if (cached) return cached;
     const key = name === 'buffer' ? 'Buffer' : name === 'url' ? 'URL' : undefined;
-    const lib = name === 'axios' ? axiosClient() : symbol(key ? 'node-' + name : name);
+    const lib = name === 'axios' ? axiosClient() : name === 'process'
+      ? { ...symbol(name), truth:true, environment:new EnvironmentBindings() } : symbol(key ? 'node-' + name : name);
     if (key) lib.overrides!.set('default', lib).set(key, this.library(key));
     if (name === 'url') lib.overrides!.set('URLSearchParams', this.library('URLSearchParams'));
     if (name === 'undici') for (const api of ['Headers','FormData','Request']) lib.overrides!.set(api,this.library(api));

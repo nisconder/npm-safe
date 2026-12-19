@@ -236,6 +236,14 @@ transfer. An interrupted stream, overlapping writes, an ambiguous target
 or an unsupported transform can end the trace. The pass holds up to 64
 pending and 64 completed file records in memory. It never opens a path.
 
+Each activation tracks up to 128 explicit [environment field writes](https://nodejs.org/api/process.html#processenv)
+across aliases, preloads and local modules. Existing copies keep their
+earlier sources. An ambiguous write or case-only spelling difference
+can invalidate a subsequent read. The scanner models string conversion
+of known scalar assignments without consulting the machine's environment.
+It separates a [presence check](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_AND)
+that yields a constant from a conditional copy of the field itself.
+
 The scanner takes a snapshot of visible fields at
 [JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
 It checks array replacers at each object level and skips paths with a

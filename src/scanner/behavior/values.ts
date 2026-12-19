@@ -6,6 +6,7 @@ import { requestProperty, type FetchRequest } from './fetch-request.js';
 import type { InputKind, Location, Origin, TruncatedPayload } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { AnalysisLimit } from './program.js';
+import { environmentField, type EnvironmentBindings } from './environment.js';
 import type { ConfigValue } from './config-flow.js';
 import type { CookieText } from './browser-cookie.js';
 import type { Embedded } from './embedded-data.js';
@@ -26,6 +27,8 @@ export type Value = Readonly<{
   leading?: number; truncated?: TruncatedPayload;
   identityText?: Origin; fragment?: { cut: Location; source: Origin };
   setting?: true; fallback?: Location;
+  environment?: EnvironmentBindings;
+  envRead?: { owner:EnvironmentBindings; key:string };
   searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
@@ -62,6 +65,7 @@ export function discardEmbedded(value: Value): void {
 
 /** An unknown write must not restore the original built-in through an alias. */
 export function forgetMembers(v: Value): void {
+  if (v.symbol === 'env') v.environment?.invalidate();
   v.settle?.invalidate();
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
@@ -142,6 +146,7 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
 
 export const mutatesArray = /^(?:pop|push|shift|unshift|splice|reverse|sort|fill|copyWithin)$/;
 export function writeProperty(v: Value, key: string | undefined, result: Value): void {
+  if (v.symbol === 'env') return v.environment?.set(key,result);
   const props = v.properties ?? v.overrides, seq = v.sequence;
   if (v.namespace) return forgetMembers(v);
   if (key === undefined) return forgetMembers(v);
@@ -209,13 +214,11 @@ export function property(v: Value, key: string, loc: Location): Value {
     if (key === 'toJSON' || key === 'toString') return method('url.href');
   }
   if (name === 'process' && key === 'execPath') return symbol('node-executable');
-  if (name === 'process' && key === 'env') return { ...mark('environment', loc), symbol: 'env' };
+  if (name === 'process' && key === 'env')
+    return { ...mark('environment',loc), symbol:'env', truth:true, environment:v.environment };
   if (name === 'env') {
-    if (/^(?:USER|USERNAME|LOGNAME)$/i.test(key)) return mark('account', loc);
-    if (/^(?:HOME|USERPROFILE|INIT_CWD)$/i.test(key)) return mark('directory', loc);
-    if (/^(?:HOSTNAME|COMPUTERNAME)$/i.test(key)) return mark('hostname', loc);
-    return /(?:^|_)(?:TOKEN|PASSWORD|SECRET|PRIVATE_KEY|ACCESS_KEY|API_KEY|AUTH_TOKEN|CREDENTIALS)(?:_|$)/i.test(key)
-      ? mark('credential', loc) : /^[a-z_]\w{0,127}$/i.test(key) ? { setting:true } : empty;
+    const field = environmentField(v,key,loc);
+    return v.environment && field.inputs ? { ...field, envRead:{owner:v.environment,key} } : field;
   }
   if (name === 'os.user' || name === 'os.user-options') {
     if (key === 'username') return name === 'os.user' ? identity('account', loc) : mark('account', loc);

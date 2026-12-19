@@ -2,6 +2,7 @@ import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, 
   Node, Pattern, SpreadElement, Statement, UpdateExpression } from 'acorn';
 import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
+import { fieldValue, preservesField } from './conditions.js';
 import { urlOption } from './parameters.js';
 import { outbound } from './outbound.js';
 import { destination } from './transport.js';
@@ -567,7 +568,17 @@ export class StartupInterpreter {
       forgetMembers(parent);
       return;
     }
+    if (key === 'env' && (parent.symbol === 'process' || parent.builtin?.symbol === 'process'))
+      return property(parent,key,at(f.path,node));
     return parent.properties?.get(key) ?? parent.overrides?.get(key);
+  }
+
+  private envSlot(n: MemberExpression, f: Frame): Value['envRead'] {
+    const key = fixedKey(n), base = n.object;
+    if (!key || (base.type !== 'Identifier' && !(base.type === 'MemberExpression' &&
+        base.object.type === 'Identifier' && fixedKey(base) === 'env'))) return;
+    const receiver = this.stored(base,f);
+    if (receiver?.symbol === 'env' && receiver.environment) return {owner:receiver.environment,key};
   }
 
   private forgetTarget(target: Expression, f: Frame, mode?: 'delete' | 'write'): void {
@@ -580,6 +591,7 @@ export class StartupInterpreter {
       return;
     }
     const key = fixedKey(target), props = v.properties ?? v.overrides;
+    if (v.symbol === 'env') return writeProperty(v,key,empty);
     if (mode === 'write' && v.sequence) v.sequence.valid = false;
     if (mode === 'write' && props && key) props.set(key, empty);
     else if (key && v.overrides) v.overrides.set(key, empty);
@@ -703,6 +715,8 @@ export class StartupInterpreter {
       const x = before.integer ?? before.decimal;
       result = x === undefined ? empty : numeric(x + (op === '++' ? 1 : -1));
     } else {
+      if (uncertain && left.type === 'Identifier' && fieldValue(before) && n.right.type === 'Literal' &&
+          (op === '||=' || op === '??=')) return before;
       if (uncertain) this.invalidate(n.right, f);
       const rhs = uncertain ? empty : yield* this.expression(n.right, f);
       result = op === '=' || logical ? rhs : operator(op.slice(0, -1), before, rhs)
@@ -876,10 +890,12 @@ export class StartupInterpreter {
             if ((n.operator === '&&') === positive) yield* read(n.right);
             throw branchComplete;
           }
+          if (n.operator === '&&' && preservesField(left,n.right,f.scope,m=>this.envSlot(m,f)))
+            return yield* read(n.right);
           this.invalidate(n.right, next);
           // A compound predicate can depend on an unrelated expression.
-          if (left.cookieText) return empty;
-          if (nonempty(left)) return n.operator === '||' ? combine([left]) : empty;
+          if (left.cookieText || n.operator === '&&') return empty;
+          if (nonempty(left)) return combine([left]);
           return left;
         }
         return (n.operator === '&&') === left.truth ? yield* read(n.right) : left;
@@ -887,6 +903,13 @@ export class StartupInterpreter {
       case 'ConditionalExpression': {
         const test = yield* read(n.test);
         if (test.truth === undefined) {
+          const negated = n.test.type === 'UnaryExpression' && n.test.operator === '!' ? n.test : undefined;
+          const name = negated?.argument ?? n.test;
+          if ((negated ? n.consequent : n.alternate).type === 'Literal') {
+            const value = negated ? name.type === 'Identifier' ? f.scope.lookup(name.name) : empty : test;
+            const pick = negated ? n.alternate : n.consequent;
+            if (preservesField(value,pick,f.scope,m=>this.envSlot(m,f))) return yield* read(pick);
+          }
           const positive = this.guarded(n.test, test, f);
           if (positive !== undefined) {
             yield* read(positive ? n.consequent : n.alternate);

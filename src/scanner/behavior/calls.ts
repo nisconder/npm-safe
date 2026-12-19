@@ -164,8 +164,8 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'dns.getServers': case 'dns.promises.getServers': case 'dns/promises.getServers':
       return count ? empty : { ...symbol('resolvers'), resolvers: { valid: true } };
     case 'os.homedir': case 'process.cwd': return { ...mark('directory', loc), localDirectory: true };
-    case 'os.userInfo': return { ...mark('account', loc), ...symbol(count ? 'os.user-options' : 'os.user') };
-    case 'os.networkInterfaces': return mark('interfaces', loc);
+    case 'os.userInfo': return { ...mark('account', loc), ...symbol(count ? 'os.user-options' : 'os.user'), truth:true };
+    case 'os.networkInterfaces': return { ...mark('interfaces', loc), truth:true };
     case 'path.basename': return text && !/[\\:]/.test(text) && count === 1 ? literal(posix.basename(text)) : empty;
     case 'path.join': case 'path.resolve': return { symbol: 'local-path', ...combine(args),
       sensitiveFile: sensitive(callback), executablePath: executablePath(args) };
