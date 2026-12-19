@@ -70,12 +70,16 @@ export class StartupSources {
         const from = file.slice(prefix.length);
         let rel: string | undefined;
         if (kind === 'module') {
-          if (spec.length > 512 || !/^\.\.?\/[\w@./-]+\.(?:mjs|js)$/.test(spec) ||
+          if (spec.length > 512 || !/^\.\.?\/[\w@./-]+\.[cm]?js$/.test(spec) ||
               /(?:^|\/)node_modules(?:\/|$)/i.test(spec) || spec.includes('//')) return;
           rel = posix.join(posix.dirname(from), spec);
           if (rel.startsWith('../') || !files.has(rel)) return;
-        } else rel = resolveLocalRequire(from, spec, files, ambiguous);
-        if (rel && format(prefix + rel) === kind) return prefix + rel;
+        } else rel = resolveLocalRequire(from, spec, files, ambiguous, true);
+        if (!rel) return;
+        for (let dir = posix.dirname(rel); dir !== '.'; dir = posix.dirname(dir)) if (ambiguous(dir)) return;
+        const actual = format(prefix + rel);
+        // A .js file without an explicit module scope may depend on runtime syntax detection.
+        if (actual === kind || kind === 'module' && actual === 'commonjs' && rel.endsWith('.cjs')) return prefix + rel;
       },
     }, this.tokenLimit);
     const evidence = new StartupEvidence(modes), filePath = prefix + 'package.json', direct = conflict ? [] : scripts;

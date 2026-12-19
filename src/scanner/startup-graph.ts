@@ -31,8 +31,8 @@ function ordinary(path: string): boolean {
 
 /** Archive-only subset of LOAD_AS_FILE / LOAD_AS_DIRECTORY. Never consult the host filesystem. */
 export function resolveLocalRequire(from: string, request: string, files: ReadonlySet<string>,
-  ambiguous: (name: string) => boolean = () => false): string | undefined {
-  if (!ordinary(from) || !files.has(from) || !CODE.test(from) || request.length > 512 ||
+  ambiguous: (name: string) => boolean = () => false, created = false): string | undefined {
+  if (!ordinary(from) || !files.has(from) || !(CODE.test(from) || created && from.endsWith('.mjs')) || request.length > 512 ||
       !/^\.\.?\//.test(request) || !SAFE.test(request) || /(?:^|\/)node_modules(?:\/|$)/i.test(request)) return;
   const target = posix.join(posix.dirname(from), request).replace(/\/$/, '');
   return resolveScript(target, files, ambiguous, /\/(?:\.{1,2})?$/.test(request));

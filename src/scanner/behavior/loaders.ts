@@ -1,0 +1,80 @@
+import type { ArchiveView } from './program.js';
+import type { StartupPromises } from './promises.js';
+import type { StartupPhase } from './types.js';
+import { axiosClient } from './axios.js';
+import { empty, object, symbol, type Value } from './values.js';
+
+const builtins = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
+  'http','https','vm','process','buffer','url','timers','module']);
+const clients = new Set(['node-fetch', 'axios', 'undici', 'request', 'express']);
+type Path = readonly string[];
+type Load = (path: Path, depth: number) => Value;
+
+/** Resolve from the file that owns the loader. A require passed to a helper
+ * still refers to the original directory. Never consult Node's host resolver. */
+export class StartupLoaders {
+  private readonly libraries = new Map<string, Value>();
+  private readonly namespaces = new Map<string, Value>();
+  private readonly imports = new Map<string, Value>();
+  private main = object(); // A consumer of the package is distinct from its root export.
+
+  constructor(private readonly archive: ArchiveView, private readonly load: Load) {}
+
+  library(name: string): Value {
+    const cached = this.libraries.get(name);
+    if (cached) return cached;
+    const key = name === 'buffer' ? 'Buffer' : name === 'url' ? 'URL' : undefined;
+    const lib = name === 'axios' ? axiosClient() : symbol(key ? 'node-' + name : name);
+    if (key) lib.overrides!.set('default', lib).set(key, this.library(key));
+    this.libraries.set(name, lib);
+    return lib;
+  }
+
+  commonjs(path: Path, module: Value, phase: StartupPhase): Value {
+    if (path.length === 1 && phase !== 'module') this.main = module;
+    const loader = this.require(path);
+    module.properties!.set('require', { ...symbol('module.require'), owner: path, bound: module });
+    return loader;
+  }
+
+  require(owner: Path): Value {
+    const fn = { ...symbol('require'), owner };
+    fn.overrides!.set('main', this.main);
+    return fn;
+  }
+
+  private namespace(key: string, value: Value, builtin: boolean): Value {
+    const existing = this.namespaces.get(key);
+    if (existing) return existing;
+    const ns: Value = { ...object(), overrides: new Map(), namespace: true, builtin: builtin ? value : undefined };
+    ns.properties!.set('default', value);
+    this.namespaces.set(key, ns);
+    return ns;
+  }
+
+  dynamic(spec: string, path: Path, depth: number, promises: StartupPromises): Value {
+    const key = spec.startsWith('.') ? this.archive.resolve(path.at(-1)!, spec, 'module') : undefined;
+    const current = key && this.imports.get(key);
+    if (current) return promises.follow(current);
+    const promise = promises.import(() => this.resolve(spec, path, depth, 'dynamic'));
+    if (key) this.imports.set(key, promise);
+    return promise;
+  }
+
+  resolve(spec: string, path: Path, depth: number, mode: 'require' | 'import' | 'dynamic' = 'require'): Value {
+    const name = spec.replace(/^node:/, ''), builtin = builtins.has(name);
+    if (builtin || clients.has(spec)) {
+      const lib = this.library(name);
+      if (mode === 'dynamic') return this.namespace(name, lib, builtin || name === 'undici');
+      return lib;
+    }
+    if (!spec.startsWith('.')) return empty;
+    const from = path.at(-1)!, esm = mode !== 'require';
+    const file = this.archive.resolve(from, spec, esm ? 'module' : 'commonjs');
+    if (!file) return empty;
+    const result = this.load([...path, file], depth + 1);
+    if (result === empty || !esm || this.archive.read(file)?.format !== 'commonjs') return result;
+    // CommonJS named exports depend on loader heuristics. Only the default is certain.
+    return this.namespace(file, result, false);
+  }
+}

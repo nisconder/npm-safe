@@ -161,7 +161,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   }
   if (/^fs\.(?:writeFile|appendFile)(?:Sync)?$/.test(name)) observe?.('file-write');
   switch (name) {
-    case 'require': return text ? calls.load(text) : empty;
+    case 'module.require': case 'require': return direct && text ? calls.load(text) : empty;
     case 'os.hostname': return count ? mark('hostname', loc) : identity('hostname', loc);
     case 'dns.getServers': case 'dns.promises.getServers': case 'dns/promises.getServers':
       return count ? empty : { ...symbol('resolvers'), resolvers: { valid: true } };

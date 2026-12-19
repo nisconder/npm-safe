@@ -98,6 +98,19 @@ The scanner can carry evidence through simple local collections and
 successful read callbacks when it can establish the relevant bindings.
 It never invokes a target module, lifecycle script or shell.
 
+Supported [dynamic imports](https://nodejs.org/api/esm.html#import-expressions)
+resolve on a deferred path. A local specifier must resolve to an unambiguous
+JavaScript file inside the archive. The pass follows explicit `.mjs` and
+module-scoped `.js` targets, stable star re-exports without collisions, and
+the [default export of a `.cjs` module](https://nodejs.org/api/esm.html#commonjs-namespaces).
+It never guesses CommonJS named exports. A loader created with
+`createRequire(import.meta.url)` retains the directory of that module.
+Repeated imports reuse the same initialized bindings. A library and a
+direct entry may take different `require.main === module` branches, so
+the scanner analyzes those roles separately even when they share one file.
+Computed specifiers that cannot be resolved, import attributes, custom
+loaders and cyclic initialization can prevent a match.
+
 For [conditional exports](https://nodejs.org/api/packages.html#conditional-exports),
 the startup interpreter resolves the package root separately for `require`
 and `import`. It follows key order, `node`, `node-addons` and `default`. A

@@ -83,6 +83,27 @@ export class StartupPromises {
     return result;
   }
 
+  import(load: () => Value): Value {
+    const result = pending();
+    this.jobs.schedule(() => {
+      try {
+        const ns = load();
+        if (ns !== empty) this.resolve(result.promise, ns);
+      } catch (e) {
+        if (!(e instanceof Thrown)) throw e;
+        this.finish(result.promise, e.value, true);
+      }
+    });
+    return result;
+  }
+
+  // Each import returns a distinct promise even if evaluation is already under way.
+  follow(source: Value): Value {
+    const result = pending();
+    this.resolve(result.promise, source);
+    return result;
+  }
+
   private capture(target: Pending, evaluate: () => Value): void {
     try { this.resolve(target, evaluate()); }
     catch (e) {

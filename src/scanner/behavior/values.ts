@@ -30,6 +30,7 @@ export type Value = Readonly<{
   privateField?: WeakMap<Value, Value>;
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
+  owner?: readonly string[]; builtin?: Value; namespace?: true;
   pending?: { sent: boolean; callback: Value; response: Value; payload: Value; client?: FileBody['client'] };
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
@@ -108,6 +109,7 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
 export const mutatesArray = /^(?:pop|push|shift|unshift|splice|reverse|sort|fill|copyWithin)$/;
 export function writeProperty(v: Value, key: string | undefined, result: Value): void {
   const props = v.properties ?? v.overrides, seq = v.sequence;
+  if (v.namespace) return forgetMembers(v);
   if (key === undefined) return forgetMembers(v);
   if (!props) return;
   if (seq?.valid && key === 'length') {
@@ -154,6 +156,7 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (properties) {
     const member = properties.get(key);
     if (member) return needsReceiver(member.bound) ? empty : member;
+    if (v.builtin) return property(v.builtin, key, loc);
     if (seq?.valid && (methods.has(key) || mutatesArray.test(key))) return method('array.' + key);
     if (v.parent) return property(v.parent, key, loc);
     return seq?.valid && /^\d+$/.test(key) || v.shape?.complete && !(key in Object.prototype) ? missing : empty;

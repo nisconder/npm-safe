@@ -186,11 +186,10 @@ export class InstallHookEntries {
     if (!root) return;
     const starts = [...this.phases], seen = new Set(this.phases.values()), modes = new Map<string, 'import' | 'require'>();
     const format = (file: string) => this.ownsRegularFile(file) ? this.format(file) : undefined;
-    const include = (phase: StartupPhase, file: string) => {
-      if (!seen.has(file) && format(file)) { starts.push([phase, file]); seen.add(file); }
-    };
-    if (main) include('module', main);
-    for (const file of this.bins) include('bin', file);
+    // Loading a library and running the same file as a command can take
+    // opposite branches of require.main === module. Only deduplicate commands.
+    if (main && format(main)) starts.push(['module', main]);
+    for (const file of this.bins) if (!seen.has(file) && format(file)) starts.push(['bin', file]);
     if (this.meta.exports && esm !== main) {
       if (main) modes.set(main, 'require');
       // A distinct import can share a file with a command or hook. Preserve its original priority.

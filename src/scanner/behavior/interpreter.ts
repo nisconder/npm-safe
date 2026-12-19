@@ -1,7 +1,7 @@
 import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, Function as AstFunction, MemberExpression,
   Node, Pattern, SpreadElement, Statement, UpdateExpression } from 'acorn';
 import { builtin, objectWrite, StartupFiles } from './calls.js';
-import { axiosClient } from './axios.js';
+import { StartupLoaders } from './loaders.js';
 import { BrowserContext, cookieQuery } from './browser-cookie.js';
 import { encodedLiteral, type Decoding } from './embedded-data.js';
 import { EmbeddedActivation, moduleAddress, type ImageWrite } from './embedded.js';
@@ -27,9 +27,6 @@ type Loop = Extract<Statement, { type: 'ForStatement' | 'ForOfStatement' | 'ForI
 const fixedKey = (n: MemberExpression) => !n.computed || n.property.type === 'Literal' ? keyOf(n.property) : undefined;
 type Statements = readonly Entry[];
 const descend = (f: Frame): Frame => ({ ...f, depth: f.depth + 1 });
-const BUILTINS = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
-  'http','https','vm','process','buffer','url','timers']);
-const CLIENTS = new Set(['node-fetch', 'axios', 'undici', 'request', 'express']);
 const closure = (node: AstFunction, frame: Frame): Value => ({
   truth: true, overrides: new Map(), closure: { node, scope: frame.scope, path: frame.path },
 });
@@ -64,7 +61,7 @@ function nonempty(value: Value): Value['nonemptyTest'] {
 /** Each activation gets an independent module cache, file history and lexical environment. */
 export class StartupInterpreter {
   private readonly modules = new Map<string, Value>();
-  private readonly libraries = new Map<string, Value>();
+  private readonly loaders: StartupLoaders;
   private readonly files = new StartupFiles();
   private readonly configs?: ConfigFlow;
   private readonly embedded?: EmbeddedActivation;
@@ -84,6 +81,7 @@ export class StartupInterpreter {
   constructor(private readonly phase: StartupPhase, private readonly programs: Programs,
     private readonly evidence: StartupEvidence, private readonly target?: Guard,
     mode: 'ordinary' | 'installer' | 'browser' = 'ordinary') {
+    this.loaders = new StartupLoaders(programs.archive, (path, depth) => this.load(path, depth));
     if (mode === 'installer' || target?.file) this.configs = new ConfigFlow(programs);
     if (mode === 'browser') this.browser = new BrowserContext();
     else if (!target && phase !== 'bin') this.embedded = new EmbeddedActivation(mode === 'installer');
@@ -139,9 +137,10 @@ export class StartupInterpreter {
 
   private load(path: Path, depth: number): Value {
     this.programs.step(depth);
-    if (path.length > MAX_DEPTH) throw new AnalysisLimit();
     const file = path.at(-1)!, loaded = this.modules.get(file);
+    // A cache hit creates no frame. The cached bindings keep their original path.
     if (loaded) return loaded;
+    if (path.length > MAX_DEPTH) throw new AnalysisLimit();
     const source = this.programs.archive.read(file);
     if (!source) {
       if (path.length === 1) this.gap('missing-entry', path);
@@ -153,14 +152,14 @@ export class StartupInterpreter {
     const scope = new Scope(undefined, true);
     // Keep mutations of global methods visible across linked local files.
     for (const name of ['process','Buffer','URL','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
-      scope.set(name, this.library(name));
+      scope.set(name, this.loaders.library(name));
     this.browser?.bind(scope);
     const module = object();
     this.modules.set(file, empty); // break cycles without trusting a partial export
     if (source.format === 'commonjs') {
       const exports = object(), directory = mark('directory', at(path));
       module.properties!.set('exports', exports);
-      scope.set('exports', exports).set('module', module).set('require', symbol('require'))
+      scope.set('exports', exports).set('module', module).set('require', this.loaders.commonjs(path, module, this.phase))
         .set('__dirname', { ...directory, localDirectory: true }).set('__filename', directory);
     }
     const links = source.format === 'module' ? new StaticModule() : undefined;
@@ -169,23 +168,6 @@ export class StartupInterpreter {
       : module.properties!.get('exports') ?? empty;
     this.modules.set(file, result);
     return result;
-  }
-
-  private library(name: string): Value {
-    const cached = this.libraries.get(name);
-    if (cached) return cached;
-    const key = name === 'buffer' ? 'Buffer' : name === 'url' ? 'URL' : undefined;
-    const lib = name === 'axios' ? axiosClient() : symbol(key ? 'node-' + name : name);
-    if (key) lib.overrides!.set('default', lib).set(key, this.library(key));
-    this.libraries.set(name, lib);
-    return lib;
-  }
-  private resolve(spec: string, { path, depth }: Frame, esm = false): Value {
-    const name = spec.replace(/^node:/, '');
-    if (BUILTINS.has(name) || CLIENTS.has(spec)) return this.library(name);
-    if (!spec.startsWith('.')) return empty;
-    const file = this.programs.archive.resolve(path.at(-1)!, spec, esm ? 'module' : 'commonjs');
-    return file ? this.load([...path, file], depth + 1) : empty;
   }
 
   // Hoisting touches names only. Defaults and computed keys run at the binding site.
@@ -309,7 +291,7 @@ export class StartupInterpreter {
       for (const pattern of names) synchronous(this.bind(pattern, missing, f, 'var'));
     }
     for (const entry of body) {
-      links?.link(entry, f.scope, spec => this.resolve(spec, f, true), at(f.path, entry));
+      links?.link(entry, f.scope, spec => this.loaders.resolve(spec, f.path, f.depth, 'import'), at(f.path, entry));
       const n = declarationOf(entry);
       if (n?.type === 'FunctionDeclaration' && n.id) f.scope.set(n.id.name, closure(n, f));
       if (n?.type === 'ClassDeclaration' && n.id) f.scope.set(n.id.name, empty);
@@ -630,7 +612,7 @@ export class StartupInterpreter {
     value: Value; receiver?: Value; key?: string; field?: WeakMap<Value, Value>; accessor?: Value['accessor'];
   }> {
     if (n.object.type === 'MetaProperty' && n.object.meta.name === 'import' && n.object.property.name === 'meta' &&
-        !n.computed && keyOf(n.property) === 'url') return { value: symbol('import-meta-url') };
+        !n.computed && keyOf(n.property) === 'url') return { value: { ...symbol('import-meta-url'), owner: f.path } };
     const source = n.object.type === 'Super' ? f.scope.lookup('super') : yield* this.expression(n.object, f);
     const receiver = n.object.type === 'Super' ? f.scope.lookup('this') : source;
     if (receiver === skipped || n.optional && receiver.nil) return { value: skipped };
@@ -859,10 +841,13 @@ export class StartupInterpreter {
         return value;
       }
       case 'ImportExpression': {
-        if (!this.embedded || n.options) return empty;
-        const data = this.embedded.module(yield* read(n.source));
+        const source = yield* read(n.source);
+        if (n.options) return empty;
+        const data = this.embedded?.module(source);
         if (data) this.activate(data, f, loc);
-        return empty;
+        const spec = source.text;
+        if (!spec || source.urlObject) return empty;
+        return this.loaders.dynamic(spec, f.path, next.depth, this.promises);
       }
       case 'CallExpression':
       case 'NewExpression': {
@@ -915,6 +900,8 @@ export class StartupInterpreter {
         }
         if (n.type === 'NewExpression' && (callee.klass || callee.closure)) return this.construct(callee, args, next.depth);
         if (callee.klass) return empty;
+        if (callee.symbol === 'module.require' && (!callee.owner || ref.receiver !== callee.bound || n.type !== 'CallExpression'))
+          return empty;
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
@@ -1028,6 +1015,10 @@ export class StartupInterpreter {
     }
     const invoke = (fn: Value, params: Value[], receiver?: Value) => this.invoke(fn, params, f.depth, receiver);
     const name = callee.symbol ?? '';
+    if (directCall && name === 'module.createRequire') {
+      const [url] = args;
+      return args.length === 1 && url?.symbol === 'import-meta-url' && url.owner ? this.loaders.require(url.owner) : empty;
+    }
     if (/^(?:Promise(?:\.|$)|promise\.)/.test(name)) return this.promises.call(callee, args, directCall, invoke);
     if (directCall && /^(?:(?:timers\.)?(?:set|clear)(?:Immediate|Timeout|Interval)|queueMicrotask|process\.nextTick)$/.test(name))
       return this.jobs.timer(name.replace(/^timers\./, ''), args, invoke);
@@ -1056,7 +1047,7 @@ export class StartupInterpreter {
           this.iteration = { batch, index };
           try { return invoke(fn, params, receiver); } finally { this.iteration = previous; }
         },
-        load: spec => this.resolve(spec, f),
+        load: spec => this.loaders.resolve(spec, callee.owner ?? f.path, f.depth),
         command: text => {
           if (this.target || !/(?:curl|nslookup)/.test(text)) return;
           this.programs.chargeCommand(text.length);

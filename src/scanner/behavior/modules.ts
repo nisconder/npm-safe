@@ -9,9 +9,11 @@ export const declarationOf = (n: Entry) =>
 export const keyOf = (n: AnyNode) => n.type === 'Identifier' ? n.name :
   n.type === 'Literal' && (typeof n.value === 'string' || typeof n.value === 'number') ? String(n.value) : undefined;
 
-/** Link explicit stable bindings only. Neither wildcard collisions nor mutable exports are guessed. */
+/** Star exports never include default or overwrite explicit names. */
 export class StaticModule {
-  private readonly namespace = object();
+  private readonly namespace: Value = { ...object(), overrides: new Map(), namespace: true };
+  private readonly stars = new Map<string, Value | null>();
+  private incomplete = false;
   private readonly local = new Map<string, string>();
   private readonly stable = new Set<string>();
   private links = 0;
@@ -50,10 +52,24 @@ export class StaticModule {
       if (lib) this.add(name, read(lib, field));
       else local(name, field);
     }
-    if (n.type === 'ExportAllDeclaration' && lib && n.exported && keyOf(n.exported)) this.add(keyOf(n.exported)!, lib);
+    if (n.type !== 'ExportAllDeclaration' || !lib) return;
+    if (n.exported) {
+      const name = keyOf(n.exported);
+      if (name !== undefined) this.add(name, lib);
+    } else if (!lib.namespace || !lib.properties) this.incomplete = true;
+    else for (const key of lib.properties.keys()) {
+      if (key === 'default') continue;
+      if (++this.links > 128) throw new AnalysisLimit();
+      const previous = this.stars.get(key);
+      this.stars.set(key, previous === undefined || previous === lib ? lib : null);
+    }
   }
   finish(scope: Scope): Value {
     for (const [name, field] of this.local) this.add(name, this.stable.has(field) ? scope.lookup(field) : empty);
+    if (!this.incomplete) for (const [name, owner] of this.stars) {
+      if (owner && !this.namespace.properties!.has(name))
+        this.namespace.properties!.set(name, owner.properties!.get(name) ?? empty);
+    }
     return this.namespace;
   }
 }
