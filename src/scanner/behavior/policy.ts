@@ -119,15 +119,24 @@ export class StartupEvidence {
     // Report optional path limits separately from unresolved transfers.
     if ((item.phase === 'module' || item.phase === 'bin') && !item.flow && !item.truncated)
       this.deferred.add(item.location.filePath);
-    else if (this.completed.length < 8 && !this.completed.some(r => r.phase === item.phase && r.reason === item.reason))
-      this.completed.push(item);
+    else {
+      const i = this.completed.findIndex(r => r.phase === item.phase && r.reason === item.reason);
+      if (i < 0 && this.completed.length < 8) this.completed.push(item);
+      else if (item.fallback && this.completed[i]?.location.filePath === item.location.filePath &&
+               this.completed[i].location.line === item.location.line) this.completed[i] = item;
+    }
   }
-  record(flow: StartupFlow, request?: symbol): void {
+  record(flow: StartupFlow, request?: symbol, fallback?: StartupReview['fallback']): void {
     const decision = decideStartupFlow(flow);
     if (decision === 'ignore') return;
     const { phase, sink, startupPath } = flow;
     const moduleLoad = phase === 'module' ? this.modes?.get(startupPath[0]) : undefined;
     if (moduleLoad) flow = { ...flow, moduleLoad };
+    if (fallback) {
+      if (decision === 'alert' && sink.kind === 'http' && flow.destination === 'external')
+        this.review({phase,reason:'unresolved-destination',location:sink,fallback,flow:{...flow,destination:'unresolved'}});
+      return;
+    }
     // A later write can complete the same request without also creating
     // a single-identifier review. Unrelated requests keep their reviews.
     if (decision !== 'alert') return this.review({ phase, reason: decision, location: sink, flow },request);

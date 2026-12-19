@@ -21,8 +21,8 @@ function urlSnapshot(v: Value): Value | undefined {
   try {
     const u = new URL(text);
     if (!/^https?:$/.test(u.protocol) || u.username || u.password) return;
-    if (raw.text !== undefined) return literal(u.href);
-    return { ...combine([raw]), stringData:true, urlPrefix:u.href, beforeFragment:raw.beforeFragment };
+    if (raw.text !== undefined) return {...literal(u.href),fallback:raw.fallback};
+    return { ...combine([raw]), stringData:true, urlPrefix:u.href, beforeFragment:raw.beforeFragment, fallback:raw.fallback };
   } catch { return; }
 }
 

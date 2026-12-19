@@ -100,8 +100,10 @@ export function formatReviewDecision(analysis?: StartupAnalysis, route?: LocalRe
   if (analysis?.deferredRuntimePaths) output.push(t('review.deferred', { count: String(analysis.deferredRuntimePaths) }));
   if (analysis?.reviews.length) {
     output.push(t('review.gaps', { reasons: [...new Set(analysis.reviews.map((r) => `${r.phase} / ${r.reason}`))].join(', ') }));
-    for (const gap of analysis.reviews) if (gap.truncated)
-      output.push(t('review.truncated', { cut:loc(gap.truncated.cut), sink:loc(gap.location) }));
+    for (const gap of analysis.reviews) {
+      if (gap.truncated) output.push(t('review.truncated', { cut:loc(gap.truncated.cut), sink:loc(gap.location) }));
+      if (gap.fallback) output.push(t('review.fallback', { source:loc(gap.fallback), sink:loc(gap.location) }));
+    }
   }
   if (route) output.push(t('review.route', { route }));
   return output;

@@ -8,7 +8,7 @@ export interface ParameterList {
   uncertain?: Set<string>;
 }
 export interface URLState {
-  valid: boolean; params: Value; href: string; search: string; prefix: string;
+  valid: boolean; params: Value; href: string; search: string; prefix: string; fallback?: Value['fallback'];
 }
 // These own properties are copied by Node's URL-to-HTTP conversion. None
 // can change the authority or mutate the URL's underlying query.
@@ -192,21 +192,27 @@ export function urlValue(args: Value[]): Value {
     if (first.text === undefined) params.searchParams.rest = first.beforeFragment ?? stringResult(first);
     const keys = ['hostname','host','port','protocol','pathname','origin','hash'] as const;
     const overrides = new Map<string | symbol,Value>(keys.map(k=>[k,literal(u[k])]));
+    if (first.fallback) for (const k of ['host','hostname'] as const)
+      overrides.set(k,{...literal(u[k]),fallback:first.fallback});
     overrides.set('searchParams',params);
-    return { truth:true, urlPrefix:prefix, overrides, urlObject:{ valid:true, params, href:u.href, search:u.search, prefix } };
+    return { truth:true, urlPrefix:prefix, overrides, fallback:first.fallback,
+      urlObject:{ valid:true, params, href:u.href, search:u.search, prefix, fallback:first.fallback } };
   } catch (e) { if (e instanceof AnalysisLimit) throw e; return empty; }
 }
 
 export function urlRead(state: URLState, key: 'href' | 'search'): Value {
   const list = state.params.searchParams;
   if (!state.valid || !list?.valid) return empty;
-  if (!list.dirty && !list.rest) return literal(state[key]);
+  const address = (text: string) => state.fallback ? {...literal(text),fallback:state.fallback} : literal(text);
+  if (!list.dirty && !list.rest) return key === 'href' ? address(state.href) : literal(state.search);
   const query = serialize(list);
-  if (query.text === undefined) return key === 'search' ? query : { ...query, urlPrefix:state.prefix+'?' };
+  if (query.text === undefined) return key === 'search' ? query : {
+    ...query, urlPrefix:state.prefix+'?', fallback:state.fallback,
+  };
   if (key === 'search') return literal(query.text && '?'+query.text);
   const u = new URL(state.href);
   u.search = query.text;
-  return literal(u.href);
+  return address(u.href);
 }
 
 export function httpOptions(url: Value): Value {

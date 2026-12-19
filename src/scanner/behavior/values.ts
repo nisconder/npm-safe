@@ -23,6 +23,7 @@ export type Value = Readonly<{
   chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
   stringData?: true; urlPrefix?: string; beforeFragment?: Value;
   leading?: number; truncated?: TruncatedPayload;
+  setting?: true; fallback?: Location;
   searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
@@ -199,7 +200,7 @@ export function property(v: Value, key: string, loc: Location): Value {
     if (/^(?:HOME|USERPROFILE|INIT_CWD)$/i.test(key)) return mark('directory', loc);
     if (/^(?:HOSTNAME|COMPUTERNAME)$/i.test(key)) return mark('hostname', loc);
     return /(?:^|_)(?:TOKEN|PASSWORD|SECRET|PRIVATE_KEY|ACCESS_KEY|API_KEY|AUTH_TOKEN|CREDENTIALS)(?:_|$)/i.test(key)
-      ? mark('credential', loc) : empty;
+      ? mark('credential', loc) : /^[a-z_]\w{0,127}$/i.test(key) ? { setting:true } : empty;
   }
   if (name === 'os.user' || name === 'os.user-options') {
     if (key === 'username') return name === 'os.user' ? identity('account', loc) : mark('account', loc);

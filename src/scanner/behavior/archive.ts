@@ -88,10 +88,19 @@ export class StartupSources {
     for (const { phase, line, flow } of direct) evidence.recordShell(phase, [filePath], { filePath, line }, flow);
     // Give the original entries and guard replays priority over a distinct import.
     const isImport = ([phase, file]: typeof entries[number]) => phase === 'module' && modes?.get(file) === 'import';
+    const defaults: (()=>void)[] = [];
     const inspect = (batch: typeof entries) => {
-      const branches = batch.flatMap(([phase, file]) =>
-        new StartupInterpreter(phase, programs, evidence, undefined, phase === configPhase ? 'installer' : 'ordinary')
-          .run(file,commands?.get(phase)).map(target => ({ phase, file, target })));
+      const branches = batch.flatMap(([phase,file]) => {
+        const mode = phase === configPhase ? 'installer' : 'ordinary', cmd = commands?.get(phase);
+        const main = new StartupInterpreter(phase,programs,evidence,undefined,mode);
+        const result = main.run(file,cmd), site = main.defaultSite;
+        if (site) defaults.push(()=>{
+          const isolated = new StartupEvidence();
+          new StartupInterpreter(phase,programs,isolated,undefined,mode,site).run(file,cmd);
+          for (const review of isolated.reviews) if (review.fallback) evidence.review(review);
+        });
+        return result.map(target => ({phase,file,target}));
+      });
       branches.sort((a, b) => Number(a.target.file) - Number(b.target.file));
       for (const { phase, file, target } of branches)
         new StartupInterpreter(phase, programs, evidence, target).run(file,commands?.get(phase));
@@ -100,6 +109,9 @@ export class StartupSources {
     };
     inspect(entries.filter(entry => !isImport(entry)));
     inspect(entries.filter(isImport));
+    // One environment-dependent URL per hook. The ordinary analyses run
+    // first and retain the full budget. No replay finding or activity escapes.
+    for (const replay of defaults) replay();
     return { findings: evidence.findings.values(),
       summary: { entries: entries.length + direct.length, parsedFiles: programs.parsedFiles,
         deferredRuntimePaths: evidence.deferred.size, reviews: evidence.reviews,

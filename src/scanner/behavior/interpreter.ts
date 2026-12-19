@@ -4,6 +4,7 @@ import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
 import { urlOption } from './parameters.js';
 import { outbound } from './outbound.js';
+import { destination } from './transport.js';
 import type { NodeCommand } from './node-command.js';
 import { chunkTransfer, partition } from './chunk-transfer.js';
 import { StartupLoaders } from './loaders.js';
@@ -88,10 +89,12 @@ export class StartupInterpreter {
   private fileGuardsSeen = 0;
   private guard?: { text: symbol | FileText; location: Location };
   private readonly branches: Guard[] = [];
+  private environmentChanged = false;
+  defaultSite?: Expression;
 
   constructor(private readonly phase: StartupPhase, private readonly programs: Programs,
     private readonly evidence: StartupEvidence, private readonly target?: Guard,
-    mode: 'ordinary' | 'installer' | 'browser' = 'ordinary') {
+    mode: 'ordinary' | 'installer' | 'browser' = 'ordinary', private readonly replay?: Expression) {
     this.loaders = new StartupLoaders(programs.archive, (path, depth) => this.load(path, depth));
     if (mode === 'installer' || target?.file) this.configs = new ConfigFlow(programs);
     if (mode === 'browser') this.browser = new BrowserContext();
@@ -527,6 +530,7 @@ export class StartupInterpreter {
   }
 
   private mutate(value: Value): void {
+    if (value.symbol === 'env') this.environmentChanged = true;
     this.browser?.mutate(value);
     this.embedded?.mutate(value);
     discardEmbedded(value);
@@ -846,6 +850,14 @@ export class StartupInterpreter {
       }
       case 'LogicalExpression': {
         const left = yield* read(n.left);
+        if (left.setting && !this.environmentChanged && !this.target && this.phase !== 'module' && this.phase !== 'bin' &&
+            n.operator !== '&&' && n.right.type === 'Literal' && typeof n.right.value === 'string' &&
+            n.right.value.length <= 2048 && destination(n.right.value,false) === 'external') {
+          // Only the isolated replay substitutes this literal. The tag must
+          // survive to the actual address argument of an HTTP transfer.
+          if (this.replay === n) return {...literal(n.right.value),fallback:loc};
+          this.defaultSite ??= n;
+        }
         if (n.operator === '??') {
           if (left.nil) return yield* read(n.right);
           if (left.truth === undefined) this.invalidate(n.right, next);
@@ -1014,7 +1026,8 @@ export class StartupInterpreter {
     return true;
   }
 
-  private sendFile(payload: FilePayload, client: FileBody['client'], sink: Location, f: Frame, request?: symbol): boolean {
+  private sendFile(payload: FilePayload, client: FileBody['client'], sink: Location, f: Frame, request?: symbol,
+    fallback?: Location): boolean {
     if (!this.configs?.unchanged) return false;
     if (this.target) {
       if (!this.guard || this.guard.text !== payload.text) return false;
@@ -1033,7 +1046,7 @@ export class StartupInterpreter {
       phase, startupPath: f.path, inputs, sink: { ...sink, kind: 'http' }, destination: 'external',
       fileBody: { client, ...(payload.json ? { json: payload.json } : {}) },
       ...(this.guard ? { guard: { ...this.guard.location, kind: 'nonempty-file' } } : {}),
-    }, request);
+    }, request, fallback);
     return true;
   }
 
@@ -1084,7 +1097,8 @@ export class StartupInterpreter {
         embedded: this.embedded,
         direct: directCall,
         launch: image => this.activate(image.bytes, f, loc, image),
-        sendFile: directCall && this.configs ? (body, client, request) => this.sendFile(body, client, loc, f, request) : undefined,
+        sendFile: directCall && this.configs ? (body,client,request,fallback) =>
+          this.sendFile(body,client,loc,f,request,fallback) : undefined,
         defer: job => this.jobs.schedule(job),
         schedule: (callback, args, ready) => {
           if (!callback.closure && !callback.settle) return;
@@ -1108,7 +1122,7 @@ export class StartupInterpreter {
           const flow = shellTransfer(text);
           if (flow) this.evidence.recordShell(this.phase, f.path, loc, flow);
         },
-        emit: (value, kind, destination, write, request) => {
+        emit: (value, kind, destination, write, request, fallback) => {
           if (!this.target && kind === 'http' && destination === 'external' && value.truncated &&
               outbound(value.inputs ?? []) !== 'sensitive') {
             this.evidence.review({ phase:this.phase, reason:'truncated-payload', location:loc, truncated:value.truncated },request);
@@ -1130,7 +1144,7 @@ export class StartupInterpreter {
             phase: this.phase, startupPath: f.path, inputs: value.inputs ?? [], destination, sink: { ...loc, kind },
             ...(write ? { write } : {}),
             ...(this.guard ? { guard: { ...this.guard.location, kind: 'nonempty-response' } } : {}),
-          }, request);
+          }, request, fallback);
         },
       });
     } finally {

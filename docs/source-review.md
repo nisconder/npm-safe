@@ -186,6 +186,14 @@ defaults to `GET`. For direct calls to `fetch` with an omitted method the
 older rule still tracks data supplied to the call as potential exposure.
 This rule does not validate all options or establish successful delivery.
 
+For an installation hook that takes its URL from an environment setting
+with a literal HTTP(S) default, the scanner can replay the first such
+external default in isolation. This happens after the ordinary analyses
+and shares their remaining budget. Only a transfer using that address or
+its parsed host can add an `unresolved-destination` review with a
+`fallback` location. Findings and unrelated activity from the replay are
+discarded. The scanner never reads the user's environment to choose a URL.
+
 For a [Node HTTP request](https://nodejs.org/api/http.html#class-httpclientrequest)
 the scanner keeps each request handle separate. It applies header changes
 before the first `write`, `flushHeaders` or `end`, then retains the inputs

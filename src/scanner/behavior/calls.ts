@@ -31,8 +31,9 @@ export interface Calls {
   invoke(fn: Value, values: Value[], receiver?: Value): Value;
   load(specifier: string): Value;
   command?(text: string): void;
-  sendFile?(payload: FilePayload, client: FileBody['client'], request?: symbol): boolean;
-  emit(value: Value, sink: StartupFlow['sink']['kind'], target: StartupFlow['destination'], write?: Location, request?: symbol): void;
+  sendFile?(payload: FilePayload, client: FileBody['client'], request?: symbol, fallback?: Location): boolean;
+  emit(value: Value, sink: StartupFlow['sink']['kind'], target: StartupFlow['destination'],
+    write?: Location, request?: symbol, fallback?: Location): void;
 }
 
 const sensitive = (file: Value) => file.sensitiveFile === true ||
@@ -88,10 +89,10 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     if (mode === 'request' && name.endsWith('.request')) return openRequest(channel,callback,response,!!sendFile);
     if (destination === 'external') observe?.('external-request');
     // A linked file body accounts for its host identifier. Keep independent evidence such as credentials.
-    const covered = client && file && sendFile?.(file, client) &&
+    const covered = client && file && sendFile?.(file,client,undefined,channel.fallback) &&
       payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
     if (!covered && destination !== 'local' && (payload.inputs?.length || payload.truncated))
-      calls.emit(payload, channel.kind, destination);
+      calls.emit(payload, channel.kind, destination,undefined,undefined,channel.fallback);
     if (mode === 'promise') return promise(response);
     if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;

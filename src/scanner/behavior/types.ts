@@ -55,6 +55,8 @@ export type ReviewReason = 'unresolved-destination' | 'single-identifier' | 'tru
 export interface StartupReview {
   readonly phase: StartupPhase; readonly reason: ReviewReason; readonly location: Location; readonly flow?: StartupFlow;
   readonly truncated?: TruncatedPayload;
+  /** The external target only applies if an environment setting is absent. */
+  readonly fallback?: Location;
 }
 
 /** A reachable operation alone is evidence for comparison, never an alert. */

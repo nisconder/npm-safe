@@ -10,6 +10,7 @@ export interface RequestHeaders { readonly values: Map<string,Value>; extra?: Va
 export interface Outgoing {
   readonly token: symbol;
   readonly client?: Transfer['client'];
+  readonly fallback?: Transfer['fallback'];
   readonly headers: RequestHeaders;
   readonly response: Value;
   readonly listeners: [Value,boolean][];
@@ -56,7 +57,7 @@ export function headerData(headers: RequestHeaders): Value {
 
 export function openRequest(channel: Transfer, callback: Value, response: Value, install: boolean): Value {
   return { ...symbol('outgoing'), destination:channel.destination, truth:true,
-    pending:{ token:Symbol(), client:install ? channel.client : undefined, response,
+    pending:{ token:Symbol(), client:install ? channel.client : undefined, response, fallback:channel.fallback,
       headers:channel.headers ?? { values:new Map() }, payload:channel.payload, flushed:false, sent:false,
       cancelled:false, listeners:callback.closure || callback.settle ? [[callback,true]] : [] } };
 }
@@ -130,10 +131,10 @@ export function outgoing(request: Value, name: string, args: Value[], calls: Cal
   p.payload = combine([p.payload,body]);
   if (to === 'external') calls.observe?.('external-request');
   const file = p.client && (count === 1 || count === 2 && /^utf-?8$/i.test(second.text ?? '')) && filePayload(body);
-  const covered = p.client && file && calls.sendFile?.(file,p.client,p.token) &&
+  const covered = p.client && file && calls.sendFile?.(file,p.client,p.token,p.fallback) &&
     p.payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
   if (!covered && to !== 'local' && ((p.payload.inputs?.length ?? 0) > previous || p.payload.truncated !== truncated))
-    calls.emit(p.payload,'http',to,undefined,p.token);
+    calls.emit(p.payload,'http',to,undefined,p.token,p.fallback);
   if (callback) listen(p,callback,false,calls);
   if (name === 'end') {
     p.sent = true;
