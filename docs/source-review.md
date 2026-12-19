@@ -201,7 +201,14 @@ of earlier writes on that handle. An abort or an unknown mutation stops
 the trace. If one write adds an identifier and another completes the
 same flow, that request contributes a single alert. A separate request
 can still need review. Up to 16 recognized listeners can be registered
-on each handle before completion. Error events and network timing are
+on each handle before completion. The model follows the automatic end
+of [HTTP GET requests](https://nodejs.org/api/http.html#httpgetoptions-callback),
+including callbacks registered through the returned handle. It snapshots
+the remaining [event listeners](https://nodejs.org/api/events.html#asynchronous-vs-synchronous)
+at emission, after processing removals and prepended listeners. One
+emission runs synchronously before queued microtasks. The limit is 64 event
+markers per activation. Listeners share the existing callback budget.
+Error events and network timing are
 outside this successful-response model.
 
 A [file write](https://nodejs.org/api/fs.html#fswritefilefile-data-options-callback)

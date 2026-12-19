@@ -5,6 +5,7 @@ import type { StartupFiles } from './file-history.js';
 export { StartupFiles } from './file-history.js';
 import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
+import type { Invoke } from './jobs.js';
 import { requestBody, requestValue } from './fetch-request.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
@@ -27,6 +28,7 @@ export interface Calls {
   launch?(image: ImageWrite): void;
   observe?(operation: StartupOperation): void;
   defer?(fn: () => void): void;
+  event?(emit: (notify: Invoke)=>void): void;
   schedule?(fn: Value, values: Value[], ready?: (visit: () => void) => void): void;
   invoke(fn: Value, values: Value[], receiver?: Value): Value;
   load(specifier: string): Value;
@@ -86,7 +88,11 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     const response = { ...bytes, ...symbol('response'),
       ...(mode === 'request' ? { nodeResponse:{ valid:true } } : {}),
       ...(channel.fetch && bytes.inputs ? { fetchBody: { consumed: false } } : {}) };
-    if (mode === 'request' && name.endsWith('.request')) return openRequest(channel,callback,response,!!sendFile);
+    if (mode === 'request') {
+      const request = openRequest(channel,callback,response,!!sendFile);
+      if (name.endsWith('.get')) outgoing(request,'end',[],calls);
+      return request;
+    }
     if (destination === 'external') observe?.('external-request');
     // A linked file body accounts for its host identifier. Keep independent evidence such as credentials.
     const covered = client && file && sendFile?.(file,client,undefined,channel.fallback) &&
@@ -94,7 +100,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     if (!covered && destination !== 'local' && (payload.inputs?.length || payload.truncated))
       calls.emit(payload, channel.kind, destination,undefined,undefined,channel.fallback);
     if (mode === 'promise') return promise(response);
-    if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
+    if (mode === 'callback') schedule?.(callback,[empty,response,bytes]);
     return empty;
   }
   if (bound && /^params\.(?:forEach|entries|keys|values)$/.test(name))

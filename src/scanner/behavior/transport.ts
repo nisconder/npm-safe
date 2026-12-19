@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { requestHeaders, headerData, type RequestHeaders } from './request.js';
+import { requestHeaders, type RequestHeaders } from './request.js';
 import { parameterData } from './parameters.js';
 import { requestValue } from './fetch-request.js';
 import { axiosRequest } from './axios.js';
@@ -70,9 +70,8 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   const endpoint = node && host !== undefined ? destination(host, true) : destination(url, false);
   const headers = node && first.urlObject?.valid && !options.properties?.has('headers')
     ? field(first,'headers') : field(options, 'headers');
-  const pending = node && name.endsWith('.request'), initial = node ? requestHeaders(headers) : undefined;
-  const data: Value[] = pending ? [] : [initial ? headerData(initial) :
-    fetch && headers.headers ? parameterData(headers.headers) : headers];
+  const initial = node ? requestHeaders(headers) : undefined;
+  const data: Value[] = node ? [] : [fetch && headers.headers ? parameterData(headers.headers) : headers];
   if (node || request) data.push(field(options, 'path'));
   if (!first.properties) data.push(first.beforeFragment ?? first);
   if (!node) {

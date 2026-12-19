@@ -12,6 +12,7 @@ export class StartupJobs {
   private readonly microtasks: Job[] = [];
   private readonly events: Job[] = [];
   private callbacks = 32;
+  private emissions = 64;
   private reactions = 128;
   private drainingMicrotasks = false;
 
@@ -34,6 +35,16 @@ export class StartupJobs {
     if (--this.callbacks < 0) throw new AnalysisLimit();
     if (kind === 'microtask') this.microtask(job);
     else (kind === 'tick' ? this.ticks : this.events).push(job);
+  }
+
+  // Event markers can be queued before a listener is attached. Count
+  // actual listeners against the same budget as independent callbacks.
+  event(emit: (notify: Invoke)=>void, invoke: Invoke): void {
+    if (--this.emissions < 0) throw new AnalysisLimit();
+    this.events.push(()=>emit((fn,args,receiver)=>{
+      if (--this.callbacks < 0) throw new AnalysisLimit();
+      return invoke(fn,args,receiver);
+    }));
   }
 
   // A CJS entry starts on the stack. An ESM entry is already in a microtask.

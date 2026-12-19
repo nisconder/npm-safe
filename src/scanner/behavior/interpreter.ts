@@ -1100,6 +1100,7 @@ export class StartupInterpreter {
         sendFile: directCall && this.configs ? (body,client,request,fallback) =>
           this.sendFile(body,client,loc,f,request,fallback) : undefined,
         defer: job => this.jobs.schedule(job),
+        event: emit => this.jobs.event(emit,invoke),
         schedule: (callback, args, ready) => {
           if (!callback.closure && !callback.settle) return;
           const visit = () => this.invoke(callback, args, f.depth);

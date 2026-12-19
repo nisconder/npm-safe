@@ -4,6 +4,7 @@ import { headerName } from './parameters.js';
 import { AnalysisLimit } from './program.js';
 import { stringSources } from './serialization.js';
 import type { Transfer } from './transport.js';
+import { completeRequest, listeners, registration } from './request-events.js';
 import { array, bool, combine, empty, fields, items, missing, symbol, type Value } from './values.js';
 
 export interface RequestHeaders { readonly values: Map<string,Value>; extra?: Value }
@@ -13,7 +14,7 @@ export interface Outgoing {
   readonly fallback?: Transfer['fallback'];
   readonly headers: RequestHeaders;
   readonly response: Value;
-  readonly listeners: [Value,boolean][];
+  readonly listeners: ReturnType<typeof listeners>;
   payload: Value;
   sent: boolean;
   flushed: boolean;
@@ -59,7 +60,7 @@ export function openRequest(channel: Transfer, callback: Value, response: Value,
   return { ...symbol('outgoing'), destination:channel.destination, truth:true,
     pending:{ token:Symbol(), client:install ? channel.client : undefined, response, fallback:channel.fallback,
       headers:channel.headers ?? { values:new Map() }, payload:channel.payload, flushed:false, sent:false,
-      cancelled:false, listeners:callback.closure || callback.settle ? [[callback,true]] : [] } };
+      cancelled:false, listeners:listeners(callback) } };
 }
 
 const headerMethods = /^(?:setHeader|appendHeader|removeHeader|getHeader|hasHeader|setHeaders)$/;
@@ -95,23 +96,15 @@ function header(request: Value, name: string, args: Value[]): Value {
   return request;
 }
 
-function listen(p: Outgoing, fn: Value, response: boolean, calls: Calls): void {
-  calls.schedule?.(fn, response ? [p.response] : [], visit => { if (!p.cancelled) visit(); });
-}
-
 export function outgoing(request: Value, name: string, args: Value[], calls: Calls): Value {
   const p = request.pending!, [first = empty,second = empty] = args;
   if (name === 'destroy' || name === 'abort') p.cancelled = true;
   if (p.cancelled) return empty;
-  if (name === 'on' || name === 'once' || name === 'addListener') {
-    if ((first.text === 'response' || first.text === 'finish') && (second.closure || second.settle)) {
-      if (p.listeners.length >= 16) throw new AnalysisLimit();
-      if (p.sent) listen(p,second,first.text === 'response',calls);
-      else p.listeners.push([second,first.text === 'response']);
-    }
-    return request;
-  }
-  if (p.sent) return empty;
+  if (registration(p.listeners,name,args)) return request;
+  if (name === 'setTimeout' && first.integer !== undefined && first.integer >= 0 && args.length <= 2 &&
+      (!args[1] || second.closure || second.settle || second.nil === 'undefined')) return request;
+  if (name === 'setNoDelay' || name === 'setSocketKeepAlive') return missing;
+  if (p.sent && name !== 'hasHeader' && name !== 'getHeader') return empty;
   if (headerMethods.test(name)) return header(request,name,args);
   if (name !== 'write' && name !== 'end' && name !== 'flushHeaders') {
     p.cancelled = true;
@@ -135,13 +128,12 @@ export function outgoing(request: Value, name: string, args: Value[], calls: Cal
     p.payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
   if (!covered && to !== 'local' && ((p.payload.inputs?.length ?? 0) > previous || p.payload.truncated !== truncated))
     calls.emit(p.payload,'http',to,undefined,p.token,p.fallback);
-  if (callback) listen(p,callback,false,calls);
   if (name === 'end') {
+    if (callback) registration(p.listeners,'once',[{text:'finish'},callback]);
     p.sent = true;
-    for (const [fn,response] of p.listeners) if (!response) listen(p,fn,false,calls);
-    for (const [fn,response] of p.listeners) if (response) listen(p,fn,true,calls);
-    p.listeners.length = 0;
+    completeRequest(request,calls);
     return request;
   }
+  if (callback) calls.schedule?.(callback,[],visit=>{ if (!p.cancelled) visit(); });
   return flush ? missing : empty;
 }

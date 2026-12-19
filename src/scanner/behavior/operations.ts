@@ -1,5 +1,5 @@
 import { AnalysisLimit } from './program.js';
-import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutatesArray, numeric, type Value } from './values.js';
+import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutableReceiver, mutatesArray, numeric, type Value } from './values.js';
 import { joinText } from './serialization.js';
 import { parameterEntries } from './parameters.js';
 import type { Calls } from './calls.js';
@@ -8,7 +8,7 @@ import type { Calls } from './calls.js';
 const unknown = Symbol();
 const primitive = (v: Value) => v.nil ? v.nil === 'null' ? null : undefined
   : v.integer ?? v.decimal ?? v.boolean ?? v.text ?? unknown;
-const key = (v: Value) => v.closure || v.properties || v.table || v.iterator || v.promise || v.timer || v.settle
+const key = (v: Value) => v.closure || v.properties || v.table || v.iterator || v.promise || v.timer || v.settle || mutableReceiver(v)
   ? v : primitive(v);
 
 export function equal(a: Value, b: Value, loose = false): boolean | undefined {

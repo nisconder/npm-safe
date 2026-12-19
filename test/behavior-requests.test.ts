@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { OutgoingMessage } from 'node:http';
+import { EventEmitter } from 'node:events';
 import { analyzePackageTarball } from '../src/scanner/package-content.js';
 import { makeTarball } from './helpers/package-tarball.js';
 
@@ -119,5 +120,58 @@ describe('one Node HTTP request at a time', () => {
       'r.once("response",report)', 'r.on("error",report);r.end()', 'r.on("finish",report);r.destroy();r.end()',
       'r.on("response",report);r.end();r.abort()', 'r.once("response",report);change(r);r.end()',
     ]) assert.equal(check(open+'function report(){api.request(url,opts).end(a+b)}'+code).flow,undefined,code);
+  });
+
+  it('matches in-memory EventEmitter ordering, duplicate removal and cancellation around automatic end', () => {
+    const prefix = 'let n=0;function add(){n=n+1}function twice(){n=n*2}const r=api.get(url);';
+    const observe = (source: string,n: number) => check(prefix+source+
+      'r.once("response",()=>{if(n==='+n+')api.request(url,opts).end(a+b)})').flow;
+    const operations = ['on','once','prependListener','prependOnceListener','removeListener','off','removeAllListeners'] as const;
+    for (const left of operations) for (const right of operations) {
+      let n=0;
+      const e=new EventEmitter(), add=()=>{n++}, twice=()=>{n*=2};
+      e.on('response',add).on('response',twice);
+      let source='r.on("response",add).on("response",twice);';
+      for (const op of [left,right]) {
+        if (op==='removeAllListeners') {
+          e.removeAllListeners('response');
+          source+='r.removeAllListeners("response");';
+        } else {
+          e[op]('response',add);
+          source+='r.'+op+'("response",add);';
+        }
+      }
+      e.emit('response');
+      assert.ok(observe(source,n),source);
+      assert.equal(observe(source,n+1),undefined,source);
+    }
+  });
+
+  it('checks the listener set at emission and preserves receiver identity', () => {
+    const before='function report(){api.request(url,opts).end(a+b)}';
+    for (const src of [
+      'const r=api.get(url);r.once("response",report)',
+      'const r=api.get(url);queueMicrotask(()=>r.on("response",report))',
+      'const r=api.get(url);r.once("finish",()=>r.on("response",report))',
+      'const r=api.get(url,function(){if(this===r)report()})',
+      'const r=api.get(url);r.on("response",()=>r.off("response",report));r.on("response",report)',
+      'let ready=true;const r=api.get(url,()=>queueMicrotask(()=>ready=false));r.on("response",()=>{if(ready)report()})',
+      open+'r.setTimeout(200,()=>r.destroy()).on("response",report);r.end()',
+      open+'r.setHeader("x","demo");r.setNoDelay(true);r.setSocketKeepAlive(true);'+
+        'r.once("response",function(){if(this.hasHeader("x"))report()});r.end()',
+    ]) assert.ok(check(before+src).flow,src);
+    for (const src of [
+      'const r=api.get(url,report);r.destroy()',
+      'const r=api.get(url,report);queueMicrotask(()=>r.abort())',
+      'const r=api.get(url,report);r.off("response",report)',
+      'const r=api.get(url,report);r.removeAllListeners()',
+      'const r=api.get(url);r.once("response",()=>r.once("response",report))',
+      'const r=api.get(url);r.once("response",()=>r.once("finish",report))',
+      'const r=api.get(url);r.once("response",report);r.once("finish",()=>r.removeAllListeners("response"))',
+      'const r=api.get(url,report);const x=api.get(url);r.off("response",report);x.abort()',
+      'const r=api.get(url);r.once("response",report);if(flag)r.destroy()',
+      open+'r.setTimeout(100,report);r.end()',
+      open+'r.on("error",report).on("timeout",report);r.end()',
+    ]) assert.equal(check(before+src).flow,undefined,src);
   });
 });
