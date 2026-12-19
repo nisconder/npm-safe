@@ -3,6 +3,35 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## Unreleased
+
+### Deep static inspection
+
+- The startup analyzer follows bounded promise chains, async functions,
+  local dynamic imports, Node preloads and literal script arguments. It
+  keeps module, command and lifecycle entry points distinct.
+- Request evidence follows string form fields, URL parameters, headers,
+  Fetch Request copies and writes on a single Node HTTP handle. The analysis
+  accounts for replacements, listener removal, cancellation and body reuse.
+- A runtime flow that depends on a successful HTTP response can include
+  `startupFlow.responseStatus`, with the assumed status and the first
+  status read on that response.
+- The scanner links selected subprocess results, completed asynchronous
+  file writes and supported stream transfers to their consumers. A proven
+  traversal that sends every part of a string can produce `startupFlow.chunks`.
+- The TCP stream rule recognizes scoped constant endpoints and excludes
+  additional loopback spellings.
+- Environment analysis tracks aliases, writes, complete value and entry
+  lists, object copies and selected JSON fields. A constant indicating
+  that a field exists no longer counts as that field's contents.
+- A partial string or separately shortened hostname and account fields
+  in one request can produce a `truncated-payload` review. A transfer
+  that depends on a default URL can produce an `unresolved-destination`
+  review with a `fallback` location. These reviews keep an otherwise
+  negative scan inconclusive. The CLI shows the relevant source locations.
+- Existing cached static results are invalidated. See the
+  [evidence and coverage limits](docs/source-review.md#startup-evidence-and-review-limits).
+
 ## 2.1.0 - 2026-12-18
 
 ### What's new
