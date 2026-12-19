@@ -148,6 +148,35 @@ outbound flow rule. Custom transports, interceptors, serializers, complex
 defaults and mutations can leave a request unmodeled. Library versions and
 runtime behavior can differ. The scanner never loads the dependency.
 
+The scanner takes a snapshot of visible fields at
+[JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
+It checks array replacers at each object level and skips paths with a
+function replacer, custom serializer or active cycle. The built-in
+[query string encoder](https://nodejs.org/api/querystring.html#querystringstringifyobj-sep-eq-options)
+accepts simple fields and primitive array elements. A nested object alone
+does not supply its inner fields to that encoder.
+
+For a string split by a recognized global all-character pattern with
+a lower bound of one, `startupFlow.chunks` can describe a complete
+`for...of` traversal. The analyzer matches pattern syntax without executing
+it. Each iteration must use the complete element, directly or as a field
+in a JSON or form body, at one fixed external HTTP endpoint. It checks up to
+24 straight-line statements and 32 local bindings, including the loop
+variable. The client must be `fetch` or a fresh Node HTTP(S) request
+that ends inside the loop. A partial read, an early exit, a changed
+array or an unrecognized call breaks the proof. The evidence includes
+the split and loop locations. Network success is outside the analysis.
+
+For a fixed [child process invocation](https://nodejs.org/api/child_process.html#child_processexeccommand-options-callback),
+a successful `exec` or `execFile` callback can complete an outstanding
+promise even when the output is unknown. Resolved `util.promisify`
+wrappers for those calls keep stdout separate from stderr. Only a small
+set of standalone identity, directory and environment queries contribute
+source facts. A custom environment can suppress the environment fact.
+The pass also follows a promisified `fs.readFile` through its existing
+read model. These paths assume successful completion with default Node
+behavior. Availability, errors and actual output remain unknown.
+
 For a direct root lifecycle command or a resolved
 [process call](https://nodejs.org/api/child_process.html), the scanner can
 trace a small POSIX shell subset. It follows assignments, substitutions,

@@ -13,6 +13,10 @@ export interface ShellTransfer {
 export interface DnsQuery { readonly client: 'node:dns' | 'host' | 'nslookup'; readonly queries: 1 | 2 }
 /** Plain text bodies omit the JSON serialization site. */
 export interface FileBody { readonly client: 'fetch' | 'node:http' | 'node:https'; readonly json?: Location }
+export interface ChunkTransfer {
+  readonly split: Location; readonly loop: Location;
+  readonly client: FileBody['client']; readonly encoding: 'text' | 'form' | 'json';
+}
 export interface BrowserCookie {
   readonly client: 'fetch'; readonly field: 'query' | 'body'; readonly encoding: 'plain' | 'uri-component';
 }
@@ -38,6 +42,8 @@ export interface StartupFlow {
   readonly decode?: Location & { readonly encoding: 'hex' | 'base64' | 'base64url' };
   /** No query name, account, IP address or resolver value leaves the interpreter. */
   readonly dns?: DnsQuery;
+  /** The loop sends every part of one contiguous partition at the same site. */
+  readonly chunks?: ChunkTransfer;
   readonly destination: 'external' | 'unresolved' | 'runtime';
 }
 

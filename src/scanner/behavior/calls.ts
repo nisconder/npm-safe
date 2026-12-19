@@ -1,7 +1,9 @@
 import { posix } from 'node:path';
 import type { ConfigFlow } from './config-flow.js';
 import { identity, normalizedIdentity } from './query-values.js';
-import { transfer, posixShell } from './transport.js';
+import { transfer } from './transport.js';
+import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
+import { processCall } from './subprocess.js';
 import { axiosClient } from './axios.js';
 import { executablePath, type EmbeddedActivation, type ImageWrite } from './embedded.js';
 import { collection, entries, intrinsic, keyed, iterable } from './operations.js';
@@ -47,42 +49,6 @@ const sensitive = (file: Value) => file.sensitiveFile === true ||
   /(?:^|[\\/])(?:\.npmrc|\.netrc|\.env|id_(?:rsa|ed25519)|credentials)$/i.test(file.text ?? '');
 const executable = (v: Value) => !!v.inputs?.length || v.config?.kind === 'text';
 export const objectWrite = /^Object\.(?:assign|definePropert(?:y|ies)|setPrototypeOf)$/;
-
-function processCall(method: string, args: Value[], loc: Location, calls: Calls): Value {
-  const [program = empty, argv = empty, options = empty] = args, last = args.at(-1);
-  const shell = method === 'exec' || method === 'execSync', opts = fields(argv), count = args.length;
-  const command = (v: Value, inspect: boolean) => {
-    if (executable(v)) calls.emit(v, 'command', 'runtime');
-    if (v.text && inspect) calls.command?.(v.text);
-  };
-  if (shell) command(program, count === 1 || !!(method === 'exec' && argv.closure ||
-    opts && (!opts.has('shell') || posixShell(opts.get('shell')?.text))));
-  else if (posixShell(program.text) && argv.sequence?.valid && !argv.sequence.partial && argv.sequence.length === 2 &&
-    property(argv, '0', loc).text === '-c' && (count === 2 || method === 'execFile' && options.closure ||
-    fields(options)?.has('shell') === false)) command(property(argv, '1', loc), true);
-
-  // Only a fixed, standalone query can produce a host identifier.
-  const raw = shell ? program.text?.trim() : program.text;
-  const kind = raw === 'hostname' ? 'hostname' : raw === 'whoami' ? 'account' : raw === 'pwd' ? 'directory' : undefined;
-  if (kind && (shell || method.startsWith('execFile') &&
-      (count === 1 || argv.closure || argv.sequence?.valid && !argv.sequence.length))) {
-    const plain = shell && (count === 1 || method === 'exec' && count === 2 && argv.closure);
-    const text = method === 'execSync' && count === 2 && opts?.size === 1 && /^utf-?8$/i.test(opts.get('encoding')?.text ?? '');
-    const data = kind !== 'directory' && (plain || text) ? identity(kind, loc, true) : mark(kind, loc);
-    if (text) return data;
-    if (method.endsWith('Sync')) return { ...data, symbol: 'buffer' };
-    if (last?.closure) calls.schedule?.(last, [{ truth: false }, data, empty]);
-    return empty;
-  }
-  if (shell) return empty;
-  if (property(options, 'shell', loc).truth && program.inputs?.length) calls.emit(program, 'command', 'runtime');
-  if (program.symbol === 'node-executable' ||
-      /^(?:(?:\/usr)?\/bin\/)?(?:node|nodejs|bash|sh|dash|zsh|python|python3)(?:\.exe)?$/.test(program.text ?? '')) {
-    const file = property(argv, '0', loc), write = !file.text?.startsWith('-') && calls.files.lookup(file);
-    if (write) calls.emit(write.data, 'script-file', 'runtime', write.at);
-  }
-  return empty;
-}
 
 // A function argument is called only under a recognized callback contract.
 export function builtin(callee: Value, args: Value[], loc: Location, calls: Calls): Value {
@@ -155,6 +121,15 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       : name === 'Object.values' ? v : array([literal(key), v])));
   }
   if (/^os\.(?:hostname|userInfo|networkInterfaces)$/.test(name)) observe?.('host-identity');
+  if (name === 'util.promisify' && direct && count === 1) {
+    if (first.symbol === 'fs.readFile') return symbol('fs.promises.readFile');
+    if (/^child_process\.(?:exec|execFile)$/.test(first.symbol ?? '')) return symbol('promisified.' + first.symbol!.split('.')[1]);
+    return empty;
+  }
+  if (direct && (name === 'promisified.exec' || name === 'promisified.execFile')) {
+    observe?.('process-launch');
+    return processCall(name.slice('promisified.'.length), args, loc, calls, true);
+  }
   if (/^child_process\.(?:(?:exec|spawn|execFile)(?:Sync)?|fork)$/.test(name)) {
     observe?.('process-launch');
     return name.endsWith('.fork') ? empty : processCall(name.slice('child_process.'.length), args, loc, calls);
@@ -189,13 +164,15 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'JSON.parse': return first.config && count === 1 ? configs?.parse(first) ?? empty : combine([first]);
     case 'JSON.stringify': {
       const filePayload = count === 1 && sendFile && jsonPayload(first, loc);
-      return filePayload ? { ...combine([first]), filePayload } : combine([first]);
+      const value = jsonString(first, args[1]);
+      return filePayload ? { ...value, filePayload } : value;
     }
+    case 'querystring.stringify': case 'querystring.encode': return direct ? queryString(args) : empty;
     case 'String': {
       const key = keyOfValue(first);
-      return direct && (!count || key !== undefined) ? literal(key ?? '') : combine([first]);
+      return direct && (!count || key !== undefined) ? literal(key ?? '') : stringResult(stringSources([first]));
     }
-    case 'encodeURI': case 'encodeURIComponent': case 'atob': case 'btoa': return combine([first]);
+    case 'encodeURI': case 'encodeURIComponent': case 'atob': case 'btoa': return stringResult(stringSources([first]));
     case 'URLSearchParams': return { ...combine([first]), searchParams: { valid: true } };
     case 'params.mutate':
       if (bound?.searchParams) bound.searchParams.valid = false;

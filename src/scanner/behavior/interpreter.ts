@@ -1,6 +1,8 @@
 import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, Function as AstFunction, MemberExpression,
   Node, Pattern, SpreadElement, Statement, UpdateExpression } from 'acorn';
 import { builtin, objectWrite, StartupFiles } from './calls.js';
+import { stringSources } from './serialization.js';
+import { chunkTransfer, partition } from './chunk-transfer.js';
 import { StartupLoaders } from './loaders.js';
 import { BrowserContext, cookieQuery } from './browser-cookie.js';
 import { encodedLiteral, type Decoding } from './embedded-data.js';
@@ -36,7 +38,9 @@ function concatenate(values: Value[]): Value {
     (values.some(v => v.cookieText) && cookieQuery(values));
   if (address) return address;
   const queryParts = joinParts(values);
-  const inputs = queryParts ? { ...combine(values), queryParts } : combine(values);
+  const combined = stringSources(values);
+  const inputs: Value = { ...combined, ...(queryParts ? { queryParts } : {}),
+    ...(combined.inputs && values.some(v => v.text !== undefined || v.stringData) ? { stringData: true } : {}) };
   let text = '';
   for (const v of values) {
     if (v.text === undefined || text.length + v.text.length > 2048) {
@@ -151,7 +155,7 @@ export class StartupInterpreter {
     if (path.length === 1) this.jobs.start(source.format === 'module');
     const scope = new Scope(undefined, true);
     // Keep mutations of global methods visible across linked local files.
-    for (const name of ['process','Buffer','URL','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
+    for (const name of ['process','Buffer','URL','URLSearchParams','JSON','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
       scope.set(name, this.loaders.library(name));
     this.browser?.bind(scope);
     const module = object();
@@ -396,6 +400,14 @@ export class StartupInterpreter {
     if (init && init.type === 'VariableDeclaration') yield* this.statement(init, f);
     else if (init) yield* this.expression(init, f);
     const each = 'left' in n && n, source = each && (yield* this.expression(each.right, f));
+    if (!this.target && each && each.type === 'ForOfStatement' && source && source.chunks?.valid) {
+      const proof = chunkTransfer(each, source, f, this.programs);
+      if (proof) {
+        this.evidence.observe(this.phase, 'external-request');
+        this.evidence.record({ ...proof, phase: this.phase, startupPath: f.path });
+        return;
+      }
+    }
     const seq = source && (each && each.type === 'ForInStatement'
       ? entries(source)?.map(([k]) => literal(k)).values() : iterable(source));
     if (each && !seq) return this.invalidate(n, f);
@@ -457,7 +469,7 @@ export class StartupInterpreter {
       if (!method || /^(?:writeFile|unlink|rename|rm|appendFile)(Sync)?$/.test(method)) this.files.invalidate();
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
-        if (v.config || v.resolvers || v.embedded || v.stream) this.mutate(v);
+        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks) this.mutate(v);
         if (v.searchParams && (!method || paramWrite.test(method))) v.searchParams.valid = false;
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
@@ -496,6 +508,7 @@ export class StartupInterpreter {
     discardEmbedded(value);
     if (value.urlObject) value.urlObject.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
+    if (value.chunks) value.chunks.valid = false;
     this.configs?.mutate(value);
   }
 
@@ -925,6 +938,7 @@ export class StartupInterpreter {
           }
           return args[0];
         }
+        if (callee.bound?.chunks) callee.bound.chunks.valid = false;
         if (callee.bound?.resolvers) callee.bound.resolvers.valid = false;
         for (const arg of args) {
           if (!callee.symbol || callee.symbol.startsWith('Reflect.')) {
@@ -932,8 +946,11 @@ export class StartupInterpreter {
             forgetMembers(arg);
           }
           else if (arg.resolvers) arg.resolvers.valid = false;
+          if (arg.chunks) arg.chunks.valid = false;
         }
         if (n.type === 'CallExpression') {
+          if (callee.symbol === 'string.match' && callee.bound && callee.bound === ref.receiver)
+            return partition(callee.bound, n, loc);
           if (callee.symbol === 'label.replace') return normalizedLabel(callee, args, n) ?? empty;
           if (!this.target && callee.symbol && this.lookup(n, f, loc, callee.symbol, args)) return empty;
         }

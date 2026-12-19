@@ -16,7 +16,8 @@ export type Value = Readonly<{
   localDirectory?: boolean; executablePath?: boolean; sensitiveFile?: boolean;
   queryParts?: readonly QueryPart[]; resolvers?: ResolverList;
   symbol?: string; integer?: number; decimal?: number; text?: string; boolean?: boolean; truth?: boolean; nil?: 'null' | 'undefined';
-  urlPrefix?: string; searchParams?: { valid: boolean }; urlObject?: { valid: boolean };
+  chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
+  stringData?: true; urlPrefix?: string; searchParams?: { valid: boolean }; urlObject?: { valid: boolean };
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
@@ -54,7 +55,7 @@ export function forgetMembers(v: Value): void {
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
-  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.urlObject, v.resolvers]) if (item) item.valid = false;
+  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.urlObject, v.resolvers, v.chunks]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
   if (v.pending) v.pending.client = undefined;
   v.overrides?.clear();
@@ -133,7 +134,7 @@ const methods = new Set([
 ]);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
-  v.fileText || v.pending || v.embedded || v.stream);
+  v.fileText || v.chunks || v.stringData || v.pending || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
   const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
@@ -162,6 +163,8 @@ export function property(v: Value, key: string, loc: Location): Value {
     return seq?.valid && /^\d+$/.test(key) || v.shape?.complete && !(key in Object.prototype) ? missing : empty;
   }
   if (name === 'global') return globals(key);
+  if (v.chunks) return method('chunks.use');
+  if (v.stringData && key === 'match') return method('string.match');
   if (v.searchParams && paramWrite.test(key)) return method('params.mutate');
   if (name === 'process' && key === 'execPath') return symbol('node-executable');
   if (name === 'process' && key === 'env') return { ...mark('environment', loc), symbol: 'env' };

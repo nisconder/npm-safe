@@ -5,7 +5,7 @@ import { axiosClient } from './axios.js';
 import { empty, object, symbol, type Value } from './values.js';
 
 const builtins = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
-  'http','https','vm','process','buffer','url','timers','module']);
+  'http','https','vm','process','buffer','url','timers','module','util','querystring']);
 const clients = new Set(['node-fetch', 'axios', 'undici', 'request', 'express']);
 type Path = readonly string[];
 type Load = (path: Path, depth: number) => Value;

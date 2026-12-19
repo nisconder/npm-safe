@@ -21,6 +21,7 @@ export const STARTUP_FLOW_RULES = [data, code, script, config, file, embedded, c
 type Disposition = 'ignore' | 'alert' | 'single-identifier' | 'unresolved-destination';
 
 function message(flow: StartupFlow) {
+  if (flow.chunks) return 'A startup loop sends successive parts of sensitive data or linked host identifiers to an external destination.';
   if (flow.dns?.queries === 2) return 'A startup path submits two distinct host identifiers to the same DNS suffix in one traversal.';
   if (flow.dns) return 'A startup path uses linked host identifiers in a DNS query under a fixed external suffix.';
   if (flow.guard) return 'A startup path passes external response text to an interpreter when the text is nonempty.';
@@ -56,6 +57,8 @@ export function decideStartupFlow(flow: StartupFlow): Disposition {
   const has = (key: typeof inputs[number]['kind']) => kinds.has(key);
   const install = ['preinstall', 'install', 'postinstall'].includes(phase);
   const external = flow.destination === 'external', runtime = flow.destination === 'runtime';
+  if (flow.chunks && (!external || kind !== 'http' || c || image || write || shell || guard || decode || fileBody || dns))
+    return 'ignore';
   if (c || has('browser-cookie')) return c?.client === 'fetch' && (c.field === 'query' || c.field === 'body') &&
     (c.encoding === 'plain' || c.encoding === 'uri-component') && has('browser-cookie') && inputs.length === 1 &&
     phase === 'module' && external && kind === 'http' && !write && !image && !shell && !guard && !decode &&
