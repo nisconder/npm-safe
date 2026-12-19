@@ -1,5 +1,5 @@
 import { AnalysisLimit } from './program.js';
-import { combine, empty, fields, items, keyOfValue, type Value } from './values.js';
+import { combine, empty, fields, items, keyOfValue, literal, type Value } from './values.js';
 
 /** Capture a string at conversion time. Later mutations of an object or
  * repeated keys in a different request cannot change its provenance. */
@@ -10,11 +10,32 @@ export function stringResult(v: Value): Value {
 /** Default string coercion of an object does not expose its properties.
  * A normal array joins the string values of its elements. */
 export function stringSources(values: readonly Value[]): Value {
-  return combine(values, v => {
-    if (v.properties) return !!v.sequence?.valid && !v.sequence.partial && !v.properties.has('toString');
-    if (v.symbol === 'env' || v.symbol?.startsWith('os.user') || v.promise || v.closure) return false;
-    return v.stringData || !v.inputs?.some(x => x.kind === 'interfaces');
-  });
+  const pending = [...values].reverse(), seen = new Set<Value>(), parts: Value[] = [];
+  let steps = 0;
+  while (pending.length) {
+    if (++steps > 2048) throw new AnalysisLimit();
+    const v = pending.pop()!;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    if (v.properties) {
+      const list = items(v);
+      if (list && !v.properties.has('toString') && !v.properties.has('join')) pending.push(...list.reverse());
+      continue;
+    }
+    if (v.symbol === 'env' || v.symbol?.startsWith('os.user') || v.promise || v.closure) continue;
+    if (v.stringData || !v.inputs?.some(x => x.kind === 'interfaces')) parts.push(v);
+  }
+  return combine(parts);
+}
+
+export function joinText(value: Value, args: Value[]): Value {
+  const list = items(value), [separator] = args;
+  if (!list || args.length > 1) return empty;
+  const sep = !separator || separator.nil === 'undefined' ? ',' : keyOfValue(separator);
+  const parts = list.map(v => v.nil ? '' : keyOfValue(v));
+  if (sep !== undefined && parts.every(x => x !== undefined)) return literal(parts.join(sep));
+  const sources = list.length > 1 && separator ? [...list,separator] : list;
+  return stringResult(stringSources(sources));
 }
 
 function allowList(replacer: Value | undefined): Set<string> | null | undefined {
@@ -42,7 +63,8 @@ export function jsonString(value: Value, replacer?: Value): Value {
   const visit = (v: Value, depth: number): boolean => {
     if (++steps > 2048 || depth > 72) throw new AnalysisLimit();
     if (active.has(v) || v.accessor) return false;
-    if (done.has(v) || v.closure || v.klass || v.searchParams || v.table || v.promise) return true;
+    if (done.has(v) || v.closure || v.klass || v.searchParams || v.headers || v.table || v.promise) return true;
+    if (v.urlObject) { sources.push(combine([v])); return true; }
     const props = v.properties;
     if (props?.has('toJSON') || v.overrides?.has('toJSON')) return false;
     const environment = v.inputs?.some(x => x.kind === 'environment');

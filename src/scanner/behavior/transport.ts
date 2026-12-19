@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { parameterData } from './parameters.js';
 import { axiosRequest } from './axios.js';
 import { combine, empty, property, type Destination, type Value } from './values.js';
 import type { FileBody, Location } from './types.js';
@@ -55,10 +56,13 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   if (!node && !request && !fetch) return;
   const options = first.properties ? first : second;
   const host = field(options, 'hostname').text ?? field(options, 'host').text;
-  const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text : first.text ?? first.urlPrefix;
+  const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text :
+    first.urlObject?.valid === false ? undefined : first.text ?? first.urlPrefix;
   const endpoint = node && host !== undefined ? destination(host, true) : destination(url, false);
-  const data = [field(options, 'headers'), field(options, 'path')];
-  if (!first.properties) data.push(first);
+  const headers = field(options, 'headers');
+  const data = [fetch && headers.headers ? parameterData(headers.headers) : headers];
+  if (node || request) data.push(field(options, 'path'));
+  if (!first.properties) data.push(first.beforeFragment ?? first);
   if (!node) {
     data.push(field(options, 'body'));
     if (request) data.push(field(options, 'form'), field(options, 'json'));

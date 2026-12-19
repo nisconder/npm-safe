@@ -1,5 +1,6 @@
 import { AnalysisLimit } from './program.js';
 import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutatesArray, numeric, type Value } from './values.js';
+import { joinText } from './serialization.js';
 import type { Calls } from './calls.js';
 
 // Keep an unknown value distinct from the primitive undefined, including as a Map key.
@@ -90,6 +91,15 @@ function* iterate(v: Value, kind?: string): Steps {
       if (!table.valid) throw new AnalysisLimit();
       yield !kind && table.kind === 'Map' ? array([k, x]) : project(k, x);
     }
+  } else if (v.searchParams) {
+    const state = v.searchParams;
+    // Appending and deleting through aliases changes a live cursor.
+    for (let i=0; i<state.entries.length; i++) {
+      if (i >= 128) throw new AnalysisLimit();
+      if (!state.valid || state.rest) return missing;
+      const [key, value] = state.entries[i];
+      yield kind ? project(literal(key),value) : array([literal(key),value]);
+    }
   } else if (sequence) {
     for (let i = 0; i < sequence.length; i++) {
       if (!sequence.valid) throw new AnalysisLimit();
@@ -99,8 +109,21 @@ function* iterate(v: Value, kind?: string): Steps {
   return missing;
 }
 export const iterable = (v: Value) =>
-  v.iterator?.valid || v.table?.valid || v.sequence?.valid && !v.sequence.partial || v.text !== undefined && v.text.length <= 128
+  v.iterator?.valid || v.table?.valid || v.sequence?.valid && !v.sequence.partial ||
+    v.searchParams?.valid && !v.searchParams.rest || v.text !== undefined && v.text.length <= 128
     ? iterate(v) : undefined;
+
+export function queryIteration(name: string, owner: Value, args: Value[], invoke: Calls['invoke']): Value {
+  if (!owner.searchParams?.valid || owner.searchParams.rest) return empty;
+  if (name !== 'forEach') return iterator(iterate(owner,name));
+  const [fn,thisArg] = args;
+  if (!fn?.closure) return empty;
+  for (const entry of iterate(owner)) {
+    const [key,value] = items(entry)!;
+    invoke(fn,[value,key,owner],thisArg);
+  }
+  return missing;
+}
 
 export function keyed(name: string, owner: Value, args: Value[], invoke: Calls['invoke']): Value {
   const t = owner.table!, [k = missing, v = missing] = args, id = key(k);
@@ -192,6 +215,7 @@ export function collection(name: string, value: Value, args: Value[], invoke: Ca
   if (mutatesArray.test(name)) return change(name, value, args, list);
   if (!list) return empty;
   if (['keys','entries','values'].includes(name)) return iterator(iterate(value, name));
+  if (name === 'join') return joinText(value,args);
   if (name === 'at') return fn.integer === undefined ? empty : list.at(fn.integer) ?? missing;
   if (name === 'slice') return args.every(v => v.integer !== undefined || v.nil === 'undefined')
     ? array(list.slice(fn.integer, start?.integer)) : empty;

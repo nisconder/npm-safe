@@ -1,0 +1,171 @@
+import { AnalysisLimit } from './program.js';
+import { stringResult, stringSources } from './serialization.js';
+import { array, bool, combine, empty, fields, integer, items, keyOfValue, literal, missing, type Value } from './values.js';
+
+type Entry = readonly [string, Value];
+export interface ParameterList {
+  valid: boolean; dirty: boolean; entries: Entry[]; rest?: Value;
+}
+export interface URLState {
+  valid: boolean; params: Value; href: string; search: string; prefix: string;
+}
+export const headerName = /^[!#$%&'*+.^_\x60|~a-zA-Z0-9-]+$/;
+const cleanKey = (text: string, headers: boolean) => !headers ? text.toWellFormed() :
+  headerName.test(text) ? text.toLowerCase() : undefined;
+
+function scalar(v: Value, headers: boolean): Value {
+  const text = keyOfValue(v);
+  if (text === undefined) return stringResult(stringSources([v]));
+  return literal(headers ? text.replace(/^[\t ]+|[\t ]+$/g,'') : text.toWellFormed());
+}
+
+const validHeader = (value: Value) => value.text === undefined || !/[\0\r\n]|[^\x00-\xff]/.test(value.text);
+
+function add(state: ParameterList, key: string, value: Value): void {
+  if (state.entries.length >= 128) throw new AnalysisLimit();
+  state.entries.push([key,value]);
+}
+
+/** Store immutable string snapshots in order. Copies get their own list,
+ * aliases share the same list, and duplicates survive append(). */
+export function parameters(source?: Value, headers = false): Value {
+  const list: ParameterList = { valid:true, dirty:false, entries:[] };
+  const result: Value = { truth:true, overrides:new Map(), ...(headers ? { headers:list } : { searchParams:list }) };
+  if (!source || source.nil === 'undefined' || !headers && source.nil) return result;
+  const copy = headers ? source.headers : source.searchParams;
+  if (copy) {
+    if (!copy.valid) return empty;
+    list.entries = copy.entries.slice();
+    list.rest = copy.rest;
+    return result;
+  }
+  if (!headers && source.text !== undefined) {
+    for (const [k,v] of new URLSearchParams(source.text)) add(list,k,literal(v));
+    return result;
+  }
+  if (source.symbol === 'env') {
+    list.rest = { inputs:source.inputs };
+    return result;
+  }
+  const record = fields(source), pairs = items(source);
+  if (pairs) {
+    for (const pair of pairs) {
+      const values = items(pair);
+      if (values?.length !== 2) return empty;
+      const k = keyOfValue(values[0]), key = k === undefined ? undefined : cleanKey(k,headers);
+      const value = scalar(values[1],headers);
+      if (key === undefined || headers && !validHeader(value)) return empty;
+      add(list,key,value);
+    }
+  } else if (record) {
+    for (const [name,field] of record) {
+      const key = cleanKey(name,headers), value = scalar(field,headers);
+      if (key === undefined || headers && !validHeader(value)) return empty;
+      add(list,key,value);
+    }
+  } else if (!headers && source.stringData) list.rest = stringResult(source);
+  else return empty;
+  return result;
+}
+
+export function parameterData(list?: ParameterList): Value {
+  if (!list?.valid) return empty;
+  return combine([list.rest ?? empty, ...list.entries.map(([,v])=>v)]);
+}
+
+function serialize(list: ParameterList): Value {
+  const raw = new URLSearchParams();
+  let length = 0;
+  if (list.rest) return stringResult(parameterData(list));
+  for (const [k,v] of list.entries) {
+    if (v.text === undefined || (length += k.length + v.text.length) > 2048) return stringResult(parameterData(list));
+    raw.append(k,v.text);
+  }
+  return literal(raw.toString());
+}
+
+export function parameterCall(name: string, receiver: Value, args: Value[]): Value {
+  const headers = !!receiver.headers, list = receiver.headers ?? receiver.searchParams;
+  if (!list?.valid) return empty;
+  if (name === 'toString' && !headers && !args.length) return serialize(list);
+  if (name === 'sort' && !headers && !args.length) {
+    list.entries.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+    list.dirty = true;
+    return missing;
+  }
+  const [a,b] = args, raw = a && keyOfValue(a), key = raw === undefined ? undefined : cleanKey(raw,headers);
+  const write = name === 'set' || name === 'append' || name === 'delete';
+  if (key === undefined || args.length > 2 || name !== 'delete' && write && !b) {
+    if (write) list.valid = false;
+    return empty;
+  }
+  const selected = list.entries.filter(([k])=>k===key).map(([,v])=>v);
+  const value = b && scalar(b,headers);
+  if (!write) {
+    if (list.rest) return empty;
+    if (name === 'has') {
+      if (!b || b.nil === 'undefined' || headers) return bool(!!selected.length);
+      if (selected.some(v=>v.text !== undefined && v.text === value.text)) return bool(true);
+      return selected.length && (value.text === undefined || selected.some(v=>v.text === undefined)) ? empty : bool(false);
+    }
+    if (name === 'getAll' && !headers) return array(selected);
+    if (name !== 'get') return empty;
+    if (!selected.length) return { nil:'null', truth:false };
+    if (!headers || selected.length === 1) return selected[0];
+    return selected.every(v=>v.text !== undefined) ? literal(selected.map(v=>v.text).join(', ')) : stringResult(combine(selected));
+  }
+  if (headers && value && !validHeader(value)) { list.valid = false; return empty; }
+  list.dirty = true;
+  if (name === 'append') add(list,key,value);
+  else {
+    list.rest = undefined;
+    const first = list.entries.findIndex(([k]) => k === key);
+    const filter = name === 'delete' && !headers && b && b.nil !== 'undefined';
+    list.entries = list.entries.filter(([k,v]) => k !== key ||
+      !!filter && value.text !== undefined && v.text !== undefined && v.text !== value.text);
+    if (name === 'set') {
+      if (first < 0) add(list,key,value);
+      else list.entries.splice(first,0,[key,value]);
+    }
+  }
+  return missing;
+}
+
+export function urlValue(args: Value[]): Value {
+  const [first,base] = args;
+  if (!first || first.embedded || args.length > 2 || base && base.text === undefined && base.nil !== 'undefined') return empty;
+  const text = first.text ?? first.urlPrefix;
+  if (text === undefined) return empty;
+  try {
+    const u = new URL(text,base?.text);
+    const prefix = u.href.split(/[?#]/,1)[0];
+    const params = parameters(literal(u.search));
+    if (!params.searchParams || u.href.length > 2048) return empty;
+    if (first.text === undefined) params.searchParams.rest = first.beforeFragment ?? stringResult(first);
+    const keys = ['hostname','host','port','protocol','pathname','origin','hash'] as const;
+    const overrides = new Map<string | symbol,Value>(keys.map(k=>[k,literal(u[k])]));
+    overrides.set('searchParams',params);
+    return { truth:true, urlPrefix:prefix, overrides, urlObject:{ valid:true, params, href:u.href, search:u.search, prefix } };
+  } catch (e) { if (e instanceof AnalysisLimit) throw e; return empty; }
+}
+
+export function urlRead(state: URLState, key: 'href' | 'search'): Value {
+  const list = state.params.searchParams;
+  if (!state.valid || !list?.valid) return empty;
+  if (!list.dirty && !list.rest) return literal(state[key]);
+  const query = serialize(list);
+  if (query.text === undefined) return key === 'search' ? query : { ...query, urlPrefix:state.prefix+'?' };
+  if (key === 'search') return literal(query.text && '?'+query.text);
+  const u = new URL(state.href);
+  u.search = query.text;
+  return literal(u.href);
+}
+
+export function parameterProperty(v: Value, key: string): Value {
+  const list = v.searchParams ?? v.headers;
+  if (!list?.valid) return empty;
+  if (v.searchParams && key === 'size') return list.rest ? empty : integer(list.entries.length);
+  if (/^(?:append|set|delete|get|has)$/.test(key) || v.searchParams && /^(?:getAll|sort|toString|entries|keys|values|forEach)$/.test(key))
+    return {symbol:'params.'+key,bound:v};
+  return empty;
+}

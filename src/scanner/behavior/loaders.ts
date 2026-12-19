@@ -26,6 +26,8 @@ export class StartupLoaders {
     const key = name === 'buffer' ? 'Buffer' : name === 'url' ? 'URL' : undefined;
     const lib = name === 'axios' ? axiosClient() : symbol(key ? 'node-' + name : name);
     if (key) lib.overrides!.set('default', lib).set(key, this.library(key));
+    if (name === 'url') lib.overrides!.set('URLSearchParams', this.library('URLSearchParams'));
+    if (name === 'undici') lib.overrides!.set('Headers', this.library('Headers'));
     this.libraries.set(name, lib);
     return lib;
   }

@@ -39,13 +39,16 @@ function concatenate(values: Value[]): Value {
   if (address) return address;
   const queryParts = joinParts(values);
   const combined = stringSources(values);
-  const inputs: Value = { ...combined, ...(queryParts ? { queryParts } : {}),
+  const hash = values.findIndex(v => v.beforeFragment || v.text?.includes('#'));
+  const before = hash < 0 ? undefined : stringSources([...values.slice(0,hash), values[hash].beforeFragment ?? empty]);
+  const inputs: Value = { ...combined, ...(before ? { beforeFragment: before } : {}), ...(queryParts ? { queryParts } : {}),
     ...(combined.inputs && values.some(v => v.text !== undefined || v.stringData) ? { stringData: true } : {}) };
   let text = '';
   for (const v of values) {
     if (v.text === undefined || text.length + v.text.length > 2048) {
       // Only a complete static authority, never a partial hostname, can establish an endpoint.
-      return /^https?:\/\/[^/?#]+[/?#]/i.test(text) ? { ...inputs, urlPrefix: text } : inputs;
+      const prefix = text || (v.urlObject?.valid === false ? undefined : v.urlPrefix);
+      return prefix && /^https?:\/\/[^/?#]+[/?#]/i.test(prefix) ? { ...inputs, urlPrefix: prefix } : inputs;
     }
     text += v.text;
   }
@@ -155,7 +158,7 @@ export class StartupInterpreter {
     if (path.length === 1) this.jobs.start(source.format === 'module');
     const scope = new Scope(undefined, true);
     // Keep mutations of global methods visible across linked local files.
-    for (const name of ['process','Buffer','URL','URLSearchParams','JSON','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
+    for (const name of ['process','Buffer','URL','URLSearchParams','Headers','JSON','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
       scope.set(name, this.loaders.library(name));
     this.browser?.bind(scope);
     const module = object();
@@ -470,7 +473,7 @@ export class StartupInterpreter {
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
         if (v.config || v.resolvers || v.embedded || v.stream || v.chunks) this.mutate(v);
-        if (v.searchParams && (!method || paramWrite.test(method))) v.searchParams.valid = false;
+        if ((v.searchParams || v.headers) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
       }
@@ -507,6 +510,8 @@ export class StartupInterpreter {
     this.embedded?.mutate(value);
     discardEmbedded(value);
     if (value.urlObject) value.urlObject.valid = false;
+    for (const list of [value.searchParams, value.headers, value.urlObject?.params.searchParams])
+      if (list) list.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
     this.configs?.mutate(value);
@@ -918,6 +923,11 @@ export class StartupInterpreter {
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
+        if (callee.bound?.headers || callee.bound?.searchParams || callee.bound?.urlObject) {
+          if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
+        }
+        if (!callee.symbol && (ref.receiver?.searchParams || ref.receiver?.headers || ref.receiver?.urlObject))
+          this.mutate(ref.receiver);
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
           if (callee.bound.iterator) return this.resume(callee.bound, callee.symbol!, args[0]);

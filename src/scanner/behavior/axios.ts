@@ -83,7 +83,7 @@ export function axiosRequest(callee: Value, args: Value[]): { url?: string; payl
     : match[1].replace(/Form$/, '');
   const target = object ? config.get('url') ?? empty : first, url = endpoint(target, config);
   const parts: Value[] = [];
-  if (!target.properties && !target.urlPrefix?.includes('#')) parts.push(target);
+  if (!target.properties) parts.push(target.beforeFragment ?? target);
   if (!config.has('transformRequest')) parts.push(...headers(config, method, form, url), write ? second : config.get('data') ?? empty);
   const params = config.get('params');
   if (params && !config.has('paramsSerializer') && (fields(params) || params.searchParams || params.symbol === 'env'))

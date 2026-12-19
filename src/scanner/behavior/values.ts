@@ -7,6 +7,7 @@ import type { CookieText } from './browser-cookie.js';
 import type { Embedded } from './embedded-data.js';
 import type { EmbeddedStream } from './embedded.js';
 import type { Timer } from './jobs.js';
+import { parameterProperty, urlRead, type ParameterList, type URLState } from './parameters.js';
 import type { Pending } from './promises.js';
 import { identity, type QueryPart, type ResolverList } from './query-values.js';
 
@@ -17,7 +18,8 @@ export type Value = Readonly<{
   queryParts?: readonly QueryPart[]; resolvers?: ResolverList;
   symbol?: string; integer?: number; decimal?: number; text?: string; boolean?: boolean; truth?: boolean; nil?: 'null' | 'undefined';
   chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
-  stringData?: true; urlPrefix?: string; searchParams?: { valid: boolean }; urlObject?: { valid: boolean };
+  stringData?: true; urlPrefix?: string; beforeFragment?: Value;
+  searchParams?: ParameterList; headers?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
@@ -55,7 +57,7 @@ export function forgetMembers(v: Value): void {
   if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
-  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.urlObject, v.resolvers, v.chunks]) if (item) item.valid = false;
+  for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.urlObject, v.urlObject?.params.searchParams, v.resolvers, v.chunks]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
   if (v.pending) v.pending.client = undefined;
   v.overrides?.clear();
@@ -102,6 +104,12 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     seen.add(value);
     if (include && !include(value)) continue;
     for (const origin of value.inputs ?? []) if (!origins.has(origin.kind)) origins.set(origin.kind, origin);
+    if (value.urlObject?.valid) pending.push(value.urlObject.params);
+    if (value.searchParams?.valid) {
+      const { rest, entries } = value.searchParams;
+      for (let i=entries.length-1; i>=0; i--) pending.push(entries[i][1]);
+      if (rest) pending.push(rest);
+    }
     if (value.properties) pending.push(...[...value.properties.values()].reverse());
   }
   return origins.size ? { inputs: [...origins.values()] } : empty;
@@ -130,16 +138,16 @@ export function writeProperty(v: Value, key: string | undefined, result: Value):
 }
 const methods = new Set([
   'forEach', 'map', 'filter', 'flatMap', 'flat', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex',
-  'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'entries', 'keys', 'values',
+  'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'join', 'entries', 'keys', 'values',
 ]);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
-  v.fileText || v.chunks || v.stringData || v.pending || v.embedded || v.stream);
+  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.urlObject || v.pending || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
   const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
   const method = (symbol: string): Value => ({ symbol, bound: v });
-  if (overrides?.has(unknownMember)) return empty;
+  if (overrides?.has(unknownMember) || v.urlObject?.valid === false) return empty;
   if (overrides?.has(key)) return overrides.get(key)!;
   if (name === 'browser-document' && key === 'cookie') return { cookieText: { read: loc, encoding: 'plain' } };
   if (v.resolvers?.valid && key === '0') return { queryParts: [{ list: v.resolvers }] };
@@ -165,7 +173,11 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (name === 'global') return globals(key);
   if (v.chunks) return method('chunks.use');
   if (v.stringData && key === 'match') return method('string.match');
-  if (v.searchParams && paramWrite.test(key)) return method('params.mutate');
+  if (v.searchParams || v.headers) return parameterProperty(v,key);
+  if (v.urlObject) {
+    if (key === 'href' || key === 'search') return urlRead(v.urlObject,key);
+    if (key === 'toJSON' || key === 'toString') return method('url.href');
+  }
   if (name === 'process' && key === 'execPath') return symbol('node-executable');
   if (name === 'process' && key === 'env') return { ...mark('environment', loc), symbol: 'env' };
   if (name === 'env') {
@@ -198,7 +210,7 @@ export function globals(name: string): Value {
   if (name === 'undefined') return missing;
   if (name === 'NaN' || name === 'Infinity') return numeric(Number(name));
   if (name === 'globalThis' || name === 'global') return symbol('global');
-  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'eval',
+  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'Headers', 'eval',
     'Function', 'Promise', 'setTimeout', 'setInterval', 'queueMicrotask', 'setImmediate', 'encodeURIComponent',
     'clearTimeout', 'clearInterval', 'clearImmediate',
     'Error', 'TypeError', 'RangeError', 'Math', 'Number', 'Map', 'Set', 'encodeURI', 'atob', 'btoa'].includes(name) ? symbol(name) : empty;

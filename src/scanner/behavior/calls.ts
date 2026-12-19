@@ -3,10 +3,11 @@ import type { ConfigFlow } from './config-flow.js';
 import { identity, normalizedIdentity } from './query-values.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
+import { parameterCall, parameters, urlRead, urlValue } from './parameters.js';
 import { processCall } from './subprocess.js';
 import { axiosClient } from './axios.js';
 import { executablePath, type EmbeddedActivation, type ImageWrite } from './embedded.js';
-import { collection, entries, intrinsic, keyed, iterable } from './operations.js';
+import { collection, entries, intrinsic, keyed, iterable, queryIteration } from './operations.js';
 import { array, bool, fields, combine, discardEmbedded, empty, forgetMembers, integer, keyOfValue, literal,
   mark, property, symbol, type Value } from './values.js';
 import { fileRead, jsonPayload, type FilePayload } from './file-transfer.js';
@@ -96,6 +97,9 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;
   }
+  if (bound?.searchParams && /^params\.(?:forEach|entries|keys|values)$/.test(name))
+    return queryIteration(name.slice(7),bound,args,invoke);
+  if (bound && name.startsWith('params.')) return parameterCall(name.slice(7), bound, args);
   if (bound?.table) return keyed(name, bound, args, invoke);
   const value = intrinsic(name, args, !!direct);
   if (value) return value;
@@ -173,10 +177,9 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       return direct && (!count || key !== undefined) ? literal(key ?? '') : stringResult(stringSources([first]));
     }
     case 'encodeURI': case 'encodeURIComponent': case 'atob': case 'btoa': return stringResult(stringSources([first]));
-    case 'URLSearchParams': return { ...combine([first]), searchParams: { valid: true } };
-    case 'params.mutate':
-      if (bound?.searchParams) bound.searchParams.valid = false;
-      return empty;
+    case 'URLSearchParams': case 'Headers':
+      return !direct && count <= 1 ? parameters(args[0], name === 'Headers') : empty;
+    case 'url.href': return bound?.urlObject && !count ? urlRead(bound.urlObject,'href') : empty;
     case 'Buffer.from': return first.config && count === 2 ? configs?.decode(first, second, loc) ?? empty
       : { ...combine([first]), symbol: 'buffer' };
     case 'label.normalize': case 'label.trim':
@@ -188,12 +191,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       if (bound?.queryParts && (!count || count === 1 && /^utf-?8$/i.test(text ?? '')))
         return normalizedIdentity(bound, false) ?? combine([bound]);
       return combine([bound ?? empty]);
-    case 'URL':
-      if (first.embedded || !text) return first.embedded ? empty : first;
-      try {
-        const url = new URL(text), keys = ['hostname','host','port','protocol','pathname','search','href'] as const;
-        return { ...first, overrides: new Map(keys.map(k => [k, literal(url[k])])), urlObject: { valid: true } };
-      } catch { return empty; }
+    case 'URL': return direct ? empty : urlValue(args);
     case 'response.text': case 'response.json': case 'response.arrayBuffer': {
       const body = bound?.fetchBody, data = combine([bound ?? empty]);
       if (body?.consumed) return empty;

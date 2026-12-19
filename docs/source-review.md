@@ -148,6 +148,17 @@ outbound flow rule. Custom transports, interceptors, serializers, complex
 defaults and mutations can leave a request unmodeled. Library versions and
 runtime behavior can differ. The scanner never loads the dependency.
 
+For [URL search parameters](https://nodejs.org/api/url.html#class-urlsearchparams)
+and [Fetch headers](https://fetch.spec.whatwg.org/#headers-class), the scanner
+tracks up to 128 entries per list. Appending a value keeps existing entries.
+Setting a key replaces them. Deleting a key removes its contribution to the
+request. Header names are case insensitive. Query keys are case sensitive.
+A URL shares its live query with `url.searchParams`, while a copied list or
+a serialized string keeps its earlier contents. The scanner follows simple
+query iterators, `get`, `getAll` and `forEach`. It ignores known URL fragments
+when collecting request inputs. A possible mutation through an unresolved
+key, a conditional write or a changed URL authority can end the trace.
+
 The scanner takes a snapshot of visible fields at
 [JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
 It checks array replacers at each object level and skips paths with a
