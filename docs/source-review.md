@@ -175,6 +175,17 @@ Header iterators use sorted, combined entries, preserving separate
 body or through explicit iteration. Its default JSON representation
 does not expose the entries. File attachments are outside this model.
 
+Constructing a [Fetch Request](https://fetch.spec.whatwg.org/#request-class)
+alone does not establish a transfer. For a supported fixed HTTP(S) URL,
+the analyzer takes a snapshot of URL parameters, headers and body fields.
+It follows later changes to the request's own headers, copies made with
+`clone()`, explicit overrides and one-time body consumption. Stream
+operations can invalidate a request. A request with a body and an explicit
+`GET` or `HEAD` method cannot establish this flow. The Request constructor
+defaults to `GET`. For direct calls to `fetch` with an omitted method the
+older rule still tracks data supplied to the call as potential exposure.
+This rule does not validate all options or establish successful delivery.
+
 For a [Node HTTP request](https://nodejs.org/api/http.html#class-httpclientrequest)
 the scanner keeps each request handle separate. It applies header changes
 before the first `write`, `flushHeaders` or `end`, then retains the inputs

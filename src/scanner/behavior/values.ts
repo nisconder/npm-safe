@@ -1,6 +1,7 @@
 import type { Function as FunctionNode } from 'acorn';
 import type { WriteStream } from './async-files.js';
 import type { Outgoing } from './request.js';
+import { requestProperty, type FetchRequest } from './fetch-request.js';
 import type { InputKind, Location, Origin, TruncatedPayload } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { AnalysisLimit } from './program.js';
@@ -37,7 +38,8 @@ export type Value = Readonly<{
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
   owner?: readonly string[]; builtin?: Value; namespace?: true;
-  pending?: Outgoing; output?: WriteStream; nodeResponse?: { valid: boolean };
+  pending?: Outgoing; fetchRequest?: FetchRequest; fetchStream?: FetchRequest;
+  output?: WriteStream; nodeResponse?: { valid: boolean };
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
 
@@ -61,7 +63,8 @@ export function forgetMembers(v: Value): void {
   discardEmbedded(v);
   v.properties?.clear();
   for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.headers, v.formData, v.urlObject,
-    v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse]) if (item) item.valid = false;
+    v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse, v.fetchRequest,
+    v.fetchRequest?.headers.headers, v.fetchStream]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
   if (v.pending) v.pending.cancelled = true;
   v.overrides?.clear();
@@ -147,10 +150,11 @@ const methods = new Set([
   'forEach', 'map', 'filter', 'flatMap', 'flat', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex',
   'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'join', 'entries', 'keys', 'values',
 ]);
+export const mutableReceiver = (v: Value) => !!(v.searchParams || v.headers || v.formData || v.urlObject || v.pending ||
+  v.output || v.nodeResponse || v.fetchRequest || v.fetchStream);
 // Copied body/byte methods lose their original receiver.
 export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
-  v.fileText || v.chunks || v.stringData || v.searchParams || v.headers || v.formData || v.urlObject || v.pending ||
-  v.output || v.nodeResponse || v.embedded || v.stream);
+  v.fileText || v.chunks || v.stringData || mutableReceiver(v) || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
   const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
@@ -179,6 +183,7 @@ export function property(v: Value, key: string, loc: Location): Value {
     return seq?.valid && /^\d+$/.test(key) || v.shape?.complete && !(key in Object.prototype) ? missing : empty;
   }
   if (name === 'global') return globals(key);
+  if (v.fetchRequest) return requestProperty(v,key);
   if (v.chunks) return method('chunks.use');
   if (v.stringData && key === 'match') return method('string.match');
   if (v.stringData && /^(?:slice|substring|substr)$/.test(key)) return method('string.prefix');
@@ -219,7 +224,8 @@ export function globals(name: string): Value {
   if (name === 'undefined') return missing;
   if (name === 'NaN' || name === 'Infinity') return numeric(Number(name));
   if (name === 'globalThis' || name === 'global') return symbol('global');
-  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'Headers', 'FormData', 'eval',
+  return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams',
+    'Headers', 'FormData', 'Request', 'eval',
     'Function', 'Promise', 'setTimeout', 'setInterval', 'queueMicrotask', 'setImmediate', 'encodeURIComponent',
     'clearTimeout', 'clearInterval', 'clearImmediate',
     'Error', 'TypeError', 'RangeError', 'Math', 'Number', 'Map', 'Set', 'encodeURI', 'atob', 'btoa'].includes(name) ? symbol(name) : empty;

@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { requestHeaders, headerData, type RequestHeaders } from './request.js';
 import { parameterData } from './parameters.js';
+import { requestValue } from './fetch-request.js';
 import { axiosRequest } from './axios.js';
 import { combine, empty, property, type Destination, type Value } from './values.js';
 import type { FileBody, Location } from './types.js';
@@ -48,6 +49,12 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   }
   const fetch = name === 'fetch' || name === 'node-fetch' || name === 'undici.fetch';
   if (!node && !request && !fetch) return;
+  if (fetch && first.fetchRequest) {
+    const r = requestValue(args).fetchRequest;
+    if (!r) return;
+    const payload = combine([r.url.beforeFragment ?? r.url, parameterData(r.headers.headers), r.body ?? empty]);
+    return {kind:'http', destination:destination(r.url.text ?? r.url.urlPrefix,false), payload, response:'promise', fetch:true};
+  }
   const options = first.properties ? first : second;
   if (fetch) {
     const method = field(options,'method').text, body = options.properties?.get('body');

@@ -5,6 +5,7 @@ import type { StartupFiles } from './file-history.js';
 export { StartupFiles } from './file-history.js';
 import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
+import { requestBody, requestValue } from './fetch-request.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
 import { formData, httpOptions, parameterCall, parameters, urlRead, urlValue } from './parameters.js';
@@ -75,6 +76,8 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   }
   if (bound?.pending && name.startsWith('outgoing.'))
     return direct ? outgoing(bound,name.slice(9),args,calls) : empty;
+  if (bound?.fetchRequest && name.startsWith('web-request.'))
+    return direct ? requestBody(bound,name,args,promise) : empty;
   const channel = transfer(callee, args, loc);
   if (channel) {
     const { destination, payload, client, file, response: mode } = channel;
@@ -186,6 +189,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'URLSearchParams': case 'Headers':
       return !direct && count <= 1 ? parameters(args[0], name === 'Headers') : empty;
     case 'FormData': return !direct && (!count || count === 1 && first.nil === 'undefined') ? formData() : empty;
+    case 'Request': return !direct ? requestValue(args) : empty;
     case 'url.href': return bound?.urlObject && !count ? urlRead(bound.urlObject,'href') : empty;
     case 'Buffer.from': return first.config && count === 2 ? configs?.decode(first, second, loc) ?? empty
       : { ...combine([first]), symbol: 'buffer' };

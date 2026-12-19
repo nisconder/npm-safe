@@ -23,7 +23,7 @@ import { shellTransfer } from './shell-flow.js';
 import type { FileBody, Location, StartupFlow, StartupPhase, ReviewReason } from './types.js';
 import { advance, entries, equal, iterable, iterator, operator } from './operations.js';
 import { array, bool, items, keyOfValue, missing, combine, discardEmbedded, empty, forgetMembers,
-  integer, literal, mark, mutatesArray, needsReceiver, numeric, paramWrite, object, property, Scope, symbol,
+  integer, literal, mark, mutableReceiver, mutatesArray, needsReceiver, numeric, paramWrite, object, property, Scope, symbol,
   writeProperty, type Value } from './values.js';
 
 type Path = readonly string[];
@@ -492,7 +492,8 @@ export class StartupInterpreter {
     if (member) {
       const v = member.object.type !== 'Super' && this.stored(member.object, f);
       if (v) {
-        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse) this.mutate(v);
+        if (v.config || v.resolvers || v.embedded || v.stream || v.chunks || v.pending || v.output || v.nodeResponse ||
+            v.fetchRequest || v.fetchStream) this.mutate(v);
         if ((v.searchParams || v.headers || v.formData) && (!method || paramWrite.test(method))) this.mutate(v);
         if (v.iterator || v.table && (!method || !/^(?:get|has)$/.test(method))) forgetMembers(v);
         if (v.sequence && (!method || mutatesArray.test(method))) forgetMembers(v);
@@ -530,7 +531,10 @@ export class StartupInterpreter {
     this.embedded?.mutate(value);
     discardEmbedded(value);
     if (value.urlObject) value.urlObject.valid = false;
-    for (const list of [value.searchParams, value.headers, value.formData, value.urlObject?.params.searchParams])
+    if (value.fetchRequest) value.fetchRequest.valid = false;
+    if (value.fetchStream) value.fetchStream.valid = false;
+    for (const list of [value.searchParams, value.headers, value.formData, value.urlObject?.params.searchParams,
+      value.fetchRequest?.headers.headers])
       if (list) list.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
@@ -946,13 +950,10 @@ export class StartupInterpreter {
         if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
           if (ref.receiver !== callee.bound) return empty;
         }
-        if (callee.bound?.nodeResponse || callee.bound?.output || callee.bound?.pending || callee.bound?.headers ||
-            callee.bound?.searchParams || callee.bound?.formData || callee.bound?.urlObject) {
+        if (callee.bound && mutableReceiver(callee.bound)) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
         }
-        if (!callee.symbol && (ref.receiver?.output || ref.receiver?.nodeResponse || ref.receiver?.pending ||
-            ref.receiver?.searchParams || ref.receiver?.formData || ref.receiver?.headers || ref.receiver?.urlObject))
-          this.mutate(ref.receiver);
+        if (!callee.symbol && ref.receiver && mutableReceiver(ref.receiver)) this.mutate(ref.receiver);
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
           if (callee.bound.iterator) return this.resume(callee.bound, callee.symbol!, args[0]);

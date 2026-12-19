@@ -32,7 +32,7 @@ export class StartupLoaders {
     if (!this.initialized) {
       this.initialized = true;
       props.set('global',root).set('globalThis',root);
-      for (const name of ['process','Buffer','URL','URLSearchParams','Headers','FormData','JSON','encodeURIComponent',
+      for (const name of ['process','Buffer','URL','URLSearchParams','Headers','FormData','Request','JSON','encodeURIComponent',
         'Object','Array','Reflect','Number','Math','Map','Set','Promise','fetch'])
         props.set(name,this.library(name));
     }
@@ -47,7 +47,7 @@ export class StartupLoaders {
     const lib = name === 'axios' ? axiosClient() : symbol(key ? 'node-' + name : name);
     if (key) lib.overrides!.set('default', lib).set(key, this.library(key));
     if (name === 'url') lib.overrides!.set('URLSearchParams', this.library('URLSearchParams'));
-    if (name === 'undici') for (const api of ['Headers','FormData']) lib.overrides!.set(api,this.library(api));
+    if (name === 'undici') for (const api of ['Headers','FormData','Request']) lib.overrides!.set(api,this.library(api));
     this.libraries.set(name, lib);
     return lib;
   }
