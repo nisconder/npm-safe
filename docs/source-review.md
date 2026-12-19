@@ -615,6 +615,40 @@ nothing to a model, and a higher priority never changes the static verdict.
 See the [paired evaluation](repositories.md#evaluation) for the
 effect of a fixed review budget on past misses.
 
+### Entry and publication evidence
+
+The deep scanner checks the published files and their declared entry points.
+Each finding describes evidence for review. It cannot establish what ran on a
+particular machine. The scanner never imports the package or sends its data to
+the destinations it finds.
+
+* **Install and startup.** Checks link literal lifecycle commands to regular
+  files, including paired host and account data in requests, credential
+  writes, a bundled companion process and a privileged download that is also
+  the library entry. The bounded shell analysis tracks the producer and the
+  variable consumed by a request. An unquoted query delimiter can depend on
+  the installer's actual working directory.
+* **Browser use.** The disclosure and response relay checks distinguish a
+  browser root export from Node-only choices. They also recognize simple
+  browser or module entry fields. Unresolved alias maps and build-specific
+  conditions can limit coverage. A numeric HTTP navigation can carry the
+  string representation of a response. It does not prove a cross-origin
+  request or identify the contents of the response.
+* **Other activation paths.** Build hooks, exported operations, browser code
+  and private publication scripts can require an additional command, a caller
+  or a particular environment. Check the entry and trigger in the finding.
+* **Publication quality.** The dependency checks require a complete small
+  archive. They distinguish a filler program, a missing implementation
+  behind a test, a fixed return value under a contradictory computation
+  claim, and a generated entry with multiple invalid bindings. An interaction
+  lookup repeated in metadata, documentation and a development dependency
+  can also warrant review. These checks establish no code execution or
+  network transfer. An unused dependency or a keyword alone is insufficient.
+
+These checks use the existing scan limits and policy. A suspicious verdict
+can prompt review without failing the default dangerous-level CI gate.
+Incomplete coverage and unknown results still follow their own policy.
+
 ### Other bounded lifecycle checks
 
 The archive scan also checks literal Node lifecycle commands with ordinary
