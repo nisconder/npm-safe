@@ -106,3 +106,74 @@ describe('uncertain inclusion in a string prefix', () => {
     assert.deepEqual(separate.reasons,['truncated-payload']);
   });
 });
+
+const parts='const u=sys.userInfo().username;\nconst h=a.slice(0,5);\nconst k=u.substring(0,8);\n';
+describe('two independently shortened identifiers',()=>{
+  it('reports both cuts and the one request without recording full transmission',async()=>{
+    const {archive,result,analysis,flow}=check(parts+post('JSON.stringify({h,k})'));
+    assert.equal(flow,undefined);
+    assert.equal(classifySecurity(100,result.findings,result.summary),SecurityLevel.Unknown);
+    assert.deepEqual(await scanPackageTarball(archive),result);
+    assert.deepEqual(analysis.reviews,[{
+      phase:'install',reason:'truncated-payload',location:{filePath,line:7},
+      truncated:{cut:{filePath,line:5},secondCut:{filePath,line:6},sources:[
+        {filePath,line:2,kind:'hostname'},{filePath,line:4,kind:'account'},
+      ]},
+    }]);
+    const previous=getLocale();
+    try {
+      for (const language of ['zh','en'] as const) {
+        setLocale(language);
+        const out=formatReviewDecision(analysis).join('\n');
+        assert.match(out,/sample\.cjs:5.+sample\.cjs:6.+sample\.cjs:7/);
+        assert.match(out,language==='en'?/same request/:/同一请求/);
+      }
+    } finally {setLocale(previous);}
+  });
+  it('preserves distinct origins through a shared field formatter, conversions and independent writes',()=>{
+    const format='function shorten(x,n){try{return String(x).replace(/[^A-Za-z0-9._-]/g,"_").slice(0,n||9)}catch{return ""}}\n';
+    const use='const h=shorten(a,12), k=shorten((sys.userInfo()||{}).username||"",8);\n';
+    for (const src of [
+      format+use+'api.get({hostname:"demo.invalid",path:"/?x="+encodeURIComponent(h)+"&y="+encodeURIComponent(k)})',
+      format+use+post('new URLSearchParams({h,k})'),
+      parts+post('require("node:querystring").stringify({h,k})'),
+      parts+post('h+" "+k'), parts+post('JSON.stringify([k,h])'),
+      parts+post('new URLSearchParams({h,k})'),parts+post('encodeURIComponent(h)+":"+encodeURIComponent(k)'),
+      parts+open+'r.write(h);r.end(k)', parts+open+'r.setHeader("x",h);r.end(k)',
+      parts+open+'r.setHeader("x",h);r.setHeader("y",k);r.end()',
+      parts+'fetch(url+"?x="+h,{headers:{y:k}})',
+      parts+post('JSON.stringify({h,k,more:h})'),
+    ]) {
+      const {flow,reasons,analysis}=check(src);
+      assert.equal(flow,undefined,src);
+      assert.deepEqual(reasons,['truncated-payload'],src);
+      assert.ok(analysis.reviews[0]?.truncated?.secondCut,src);
+    }
+  });
+  it('rejects missing fields, separate handles, unrelated origins and unsupported normalizations',()=>{
+    for(const source of [
+      post('h'),post('h+h'),post('k+k'),post('h+a.slice(0,7)'),
+      post('h+u.slice(0,0)'),post('h+u.slice(1,6)'),post('h+u.slice(0,dynamic)'),
+      post('h+u.replace(/./g,"_").slice(0,6)'),post('h+u.replace(/[^a-z]/gi,"").slice(0,6)'),
+      post('h+u.replace(/[^a-zA-Z0-9]/g,other).slice(0,6)'),post('h+("fixed"+u).slice(0,4)'),
+      post('h+String(u).replace(/[^A-Za-z0-9]/g,"fixed").slice(0,6)'),
+      post('JSON.stringify({h,k},["k"])'),post('JSON.stringify({h,k:"fixed"})'),
+      post('h')+post('k'),post('h+k','"http://127.0.0.1/"'),post('h+k','unknown'),
+      open+'r.end(h);api.request(url).end(k)',open+'r.setHeader("x",h);r.removeHeader("x");r.end(k)',
+      open+'r.setHeader("x",h);r.setHeader("x",k);r.end()',open+'r.destroy();r.end(h+k)',
+      'const f=new URLSearchParams({h,k});f.delete("h");'+post('f'),
+      'const f={h,k};f.k=null;'+post('JSON.stringify(f)'),
+      'fetch(url+"?one="+h+"#"+k)', 'fetch(url+"#"+h+k)',
+      'const take=u.slice;'+post('h+take(0,4)'),
+    ]) {
+      const {flow,reasons}=check(parts+source);
+      assert.equal(flow,undefined,source);
+      assert.deepEqual(reasons,[],source);
+    }
+    assert.deepEqual(check(parts+post('h+u')).reasons,['single-identifier']);
+    assert.deepEqual(check(parts+post('k+b')).reasons,[]);
+    const complete=check(parts+open+'r.write(h);r.write(k);r.end(raw)');
+    assert.ok(complete.flow);
+    assert.deepEqual(complete.reasons,[]);
+  });
+});

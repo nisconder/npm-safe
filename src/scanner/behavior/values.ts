@@ -13,7 +13,7 @@ import type { EmbeddedStream } from './embedded.js';
 import type { Timer } from './jobs.js';
 import { parameterProperty, urlRead, type ParameterList, type URLState } from './parameters.js';
 import type { Pending } from './promises.js';
-import { identity, type QueryPart, type ResolverList } from './query-values.js';
+import { identity, singleIdentity, type QueryPart, type ResolverList } from './query-values.js';
 
 /** Internal abstract values are never serialized. Only a bounded set of source locations leaves this layer. */
 export type Value = Readonly<{
@@ -24,6 +24,7 @@ export type Value = Readonly<{
   chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
   stringData?: true; urlPrefix?: string; beforeFragment?: Value;
   leading?: number; truncated?: TruncatedPayload;
+  identityText?: Origin; fragment?: { cut: Location; source: Origin };
   setting?: true; fallback?: Location;
   searchParams?: ParameterList; headers?: ParameterList; formData?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
@@ -107,7 +108,7 @@ export function items(v?: Value, sparse = false): Value[] | undefined {
 
 export function combine(values: readonly Value[], include?: (value: Value) => boolean): Value {
   const origins = new Map<InputKind, Origin>();
-  let truncated: TruncatedPayload | undefined;
+  let truncated: TruncatedPayload | undefined, fragment: Value['fragment'];
   // Read at the sink so writes through aliases supersede earlier inputs.
   const seen = new Set<Value>(), pending = [...values].reverse();
   let visits = 0;
@@ -118,6 +119,14 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     seen.add(value);
     if (include && !include(value)) continue;
     truncated ??= value.truncated;
+    // A lone prefix is inert. Only two independently shortened fields
+    // of different kinds can complete a review on the same payload.
+    const next = value.fragment;
+    if (next && !truncated) {
+      if (fragment && next.source.kind !== fragment.source.kind)
+        truncated = { cut:fragment.cut, secondCut:next.cut, sources:[fragment.source,next.source] };
+      else fragment ??= next;
+    }
     for (const origin of value.inputs ?? []) if (!origins.has(origin.kind)) origins.set(origin.kind, origin);
     if (value.urlObject?.valid) pending.push(value.urlObject.params);
     if (value.searchParams?.valid) {
@@ -128,7 +137,7 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     if (value.properties) pending.push(...[...value.properties.values()].reverse());
   }
   const result = origins.size ? { inputs: [...origins.values()] } : empty;
-  return truncated ? { ...result, truncated } : result;
+  return truncated ? { ...result, truncated } : fragment ? { ...result, fragment } : result;
 }
 
 export const mutatesArray = /^(?:pop|push|shift|unshift|splice|reverse|sort|fill|copyWithin)$/;
@@ -192,7 +201,8 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (v.fetchRequest) return requestProperty(v,key);
   if (v.chunks) return method('chunks.use');
   if (v.stringData && key === 'match') return method('string.match');
-  if (v.stringData && /^(?:slice|substring|substr)$/.test(key)) return method('string.prefix');
+  if (!name && (v.stringData || singleIdentity(v)) && /^(?:slice|substring|substr)$/.test(key))
+    return method('string.prefix');
   if (v.searchParams || v.headers || v.formData) return parameterProperty(v,key);
   if (v.urlObject) {
     if (key === 'href' || key === 'search') return urlRead(v.urlObject,key);
@@ -221,10 +231,10 @@ export function property(v: Value, key: string, loc: Location): Value {
   }
   const body = v.responseText ?? v.fileText;
   if (body && key === 'length') return { lengthOf: body };
-  if (!name && v.queryParts && key === 'replace') return method('label.replace');
+  if (!name && (v.queryParts || v.identityText) && key === 'replace') return method('label.replace');
   if (!name && /^(?:trim|trimStart|trimEnd|toLowerCase|toUpperCase)$/.test(key)) {
     if (v.queryParts) return method(key === 'trim' || key === 'trimEnd' ? 'label.trim' : 'label.normalize');
-    if (v.inputs?.length || v.fileText) return method('string.normalized');
+    if (v.inputs?.length || v.fileText || v.identityText || v.fragment) return method('string.normalized');
   }
   if (name && name.length < 80 && key.length <= 48 && /^[a-zA-Z_$][\w$]*$/.test(key)) return method(name + '.' + key);
   return v.inputs?.some(x => x.kind === 'request-input' || x.kind === 'remote-response')

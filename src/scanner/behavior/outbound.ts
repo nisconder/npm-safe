@@ -1,4 +1,5 @@
 import type { Location, Origin } from './types.js';
+import { singleIdentity } from './query-values.js';
 import { empty, literal, type Value } from './values.js';
 
 /** Shared threshold for proven transmission and the original pre-cut value.
@@ -18,6 +19,10 @@ export function prefix(value: Value, args: Value[], cut: Location): Value {
   if (end.integer === undefined || end.integer < 0) return empty;
   if (end.integer === 0) return literal('');
   if (end.integer <= (value.leading ?? 0)) return empty;
+  const field = value.identityText ?? singleIdentity(value)?.origin;
+  if (field && (field.kind === 'hostname' || field.kind === 'account'))
+    return {stringData:true, fragment:{source:field,cut}};
+  if (value.fragment) return {stringData:true, fragment:value.fragment, leading:value.leading};
   const sources = value.inputs;
   const truncated = sources && outbound(sources) === 'sensitive' ? {cut,sources} : value.truncated;
   return truncated ? { stringData:true, truncated, leading:value.leading } : empty;

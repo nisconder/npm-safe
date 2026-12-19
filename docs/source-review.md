@@ -253,6 +253,14 @@ an alert with a separate identifier. A negative scan with this gap is
 inconclusive. If later writes on the same request independently establish
 a full flow, that flow replaces its provisional review.
 
+The same review can identify separate hostname and account prefixes
+on one external HTTP request. `truncated.cut` and `truncated.secondCut`
+locate the cuts in `sources` order. The model accepts fixed positive
+prefix lengths and selected literal replacements that preserve ASCII
+letters and digits. It never runs a supplied regular expression. A single
+shortened field, repeated copies of it, or prefixes split across separate
+requests do not meet this review condition.
+
 For a string split by a recognized global all-character pattern with
 a lower bound of one, `startupFlow.chunks` can describe a complete
 `for...of` traversal. The analyzer matches pattern syntax without executing

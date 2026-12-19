@@ -63,6 +63,18 @@ export function normalizedLabel(callee: Value, args: Value[], call: Extract<Expr
   return { inputs: [input.origin], queryParts: [input] };
 }
 
+/** Keep a field identity for a later prefix review only. The syntax must
+ * preserve ASCII letters and digits. Never execute package regexes. */
+export function maskedIdentity(callee: Value, args: Value[], call: Extract<Expression, {type:'CallExpression'}>): Value | undefined {
+  const origin = callee.bound?.identityText ?? singleIdentity(callee.bound)?.origin;
+  const first = call.arguments[0];
+  if (!origin || args.length !== 2 || first?.type !== 'Literal' || !('regex' in first) ||
+      !first.regex || !['g','gi','ig'].includes(first.regex.flags) ||
+      !['','-','_','.'].includes(args[1].text ?? '?')) return;
+  if (!/^\[\^(?:A-Za-z|a-zA-Z)0-9[._]{0,2}-?\]\+?$/.test(first.regex.pattern)) return;
+  return { stringData:true, identityText:origin };
+}
+
 /** Only an unmodified getServers() result may supply a resolver prefix.
  * Both alternatives must be constrained. Never use the scanner's own DNS. */
 export function resolverChoice(node: Extract<Expression, {type:'ConditionalExpression'}>, scope: Scope): Value | undefined {

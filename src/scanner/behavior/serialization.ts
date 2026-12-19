@@ -4,7 +4,8 @@ import { combine, empty, fields, items, keyOfValue, literal, type Value } from '
 /** Capture a string at conversion time. Later mutations of an object or
  * repeated keys in a different request cannot change its provenance. */
 export function stringResult(v: Value): Value {
-  return v.inputs?.length || v.truncated ? { ...(v.inputs ? { inputs:v.inputs } : {}),
+  return v.inputs?.length || v.truncated || v.fragment ? { ...(v.inputs ? { inputs:v.inputs } : {}),
+    ...(v.fragment ? { fragment:v.fragment } : {}),
     ...(v.truncated ? { truncated:v.truncated } : {}), ...(v.leading ? { leading:v.leading } : {}), stringData:true } : empty;
 }
 
@@ -94,6 +95,7 @@ export function jsonString(value: Value, replacer?: Value): Value {
     const environment = v.inputs?.some(x => x.kind === 'environment');
     if (v.inputs && (!keys || !environment || v.stringData || v.symbol === 'buffer')) sources.push({ inputs: v.inputs });
     if (v.truncated) sources.push({truncated:v.truncated});
+    if (v.fragment) sources.push({fragment:v.fragment});
     if (props) {
       active.add(v);
       if (v.sequence || v.oversizedArray) {
@@ -128,7 +130,7 @@ export function queryString(args: Value[]): Value {
   const result: Value[] = [];
   for (const field of props.values()) {
     for (const part of items(field) ?? [field]) {
-      if ((part.inputs || part.truncated) && !part.properties && (!part.symbol || part.symbol === 'local-path') &&
+      if ((part.inputs || part.truncated || part.fragment) && !part.properties && (!part.symbol || part.symbol === 'local-path') &&
           !part.urlObject && (part.stringData || !part.inputs?.some(x => x.kind === 'interfaces'))) result.push(part);
     }
   }

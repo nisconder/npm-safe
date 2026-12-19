@@ -14,7 +14,7 @@ import { EmbeddedActivation, moduleAddress, type ImageWrite } from './embedded.j
 import { ConfigFlow } from './config-flow.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { QueryBatch, queryCall } from './dns-query.js';
-import { joinParts, normalizedLabel, resolverChoice } from './query-values.js';
+import { joinParts, maskedIdentity, normalizedLabel, resolverChoice } from './query-values.js';
 import { StaticModule, keyOf, declarationOf, type Entry } from './modules.js';
 import { StartupJobs } from './jobs.js';
 import { StartupPromises, Thrown, synchronous, type Evaluation } from './promises.js';
@@ -47,7 +47,7 @@ function concatenate(values: Value[]): Value {
   const hash = values.findIndex(v => v.beforeFragment || v.text?.includes('#'));
   const before = hash < 0 ? undefined : stringSources([...values.slice(0,hash), values[hash].beforeFragment ?? empty]);
   const inputs: Value = { ...combined, ...(before ? { beforeFragment: before } : {}), ...(queryParts ? { queryParts } : {}),
-    ...((combined.inputs || combined.truncated) && values.some(v => v.text !== undefined || v.stringData)
+    ...((combined.inputs || combined.truncated || combined.fragment) && values.some(v => v.text !== undefined || v.stringData)
       ? { stringData:true, leading:values[0]?.text?.length ?? values[0]?.leading ?? 0 } : {}) };
   let text = '';
   for (const v of values) {
@@ -1009,7 +1009,8 @@ export class StartupInterpreter {
         if (n.type === 'CallExpression') {
           if (callee.symbol === 'string.match' && callee.bound && callee.bound === ref.receiver)
             return partition(callee.bound, n, loc);
-          if (callee.symbol === 'label.replace') return normalizedLabel(callee, args, n) ?? empty;
+          if (callee.symbol === 'label.replace' && callee.bound === ref.receiver)
+            return normalizedLabel(callee, args, n) ?? maskedIdentity(callee,args,n) ?? empty;
           if (!this.target && callee.symbol && this.lookup(n, f, loc, callee.symbol, args)) return empty;
         }
         const result = this.call(callee, args, loc, next, n.type === 'CallExpression');

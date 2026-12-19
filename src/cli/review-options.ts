@@ -102,7 +102,10 @@ export function formatReviewDecision(analysis?: StartupAnalysis, route?: LocalRe
   if (analysis?.reviews.length) {
     output.push(t('review.gaps', { reasons: [...new Set(analysis.reviews.map((r) => `${r.phase} / ${r.reason}`))].join(', ') }));
     for (const gap of analysis.reviews) {
-      if (gap.truncated) output.push(t('review.truncated', { cut:loc(gap.truncated.cut), sink:loc(gap.location) }));
+      if (gap.truncated?.secondCut) output.push(t('review.prefixPair', {
+        cut:loc(gap.truncated.cut), second:loc(gap.truncated.secondCut), sink:loc(gap.location),
+      }));
+      else if (gap.truncated) output.push(t('review.truncated', { cut:loc(gap.truncated.cut), sink:loc(gap.location) }));
       if (gap.fallback) output.push(t('review.fallback', { source:loc(gap.fallback), sink:loc(gap.location) }));
     }
   }

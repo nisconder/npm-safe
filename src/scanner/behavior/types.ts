@@ -50,7 +50,12 @@ export interface StartupFlow {
 }
 
 /** Sources belong to the original string. Their presence in the prefix is uncertain. */
-export interface TruncatedPayload { readonly cut: Location; readonly sources: readonly Origin[] }
+export interface TruncatedPayload {
+  readonly cut: Location;
+  /** Present for two independently shortened fields, in sources order. */
+  readonly secondCut?: Location;
+  readonly sources: readonly Origin[];
+}
 export type ReviewReason = 'unresolved-destination' | 'single-identifier' | 'truncated-payload'
   | 'analysis-limit' | 'unparsed-entry' | 'missing-entry';
 

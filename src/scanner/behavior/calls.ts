@@ -3,7 +3,7 @@ import type { ConfigFlow } from './config-flow.js';
 import { createOutput, outputMethod, pipe, writeFile } from './async-files.js';
 import type { StartupFiles } from './file-history.js';
 export { StartupFiles } from './file-history.js';
-import { identity, normalizedIdentity } from './query-values.js';
+import { identity, normalizedIdentity, singleIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
 import { responseMethod } from './request-events.js';
 import type { Invoke } from './jobs.js';
@@ -193,6 +193,8 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'string.prefix': return bound && direct ? prefix(bound,args,loc) : empty;
     case 'String': {
       const key = keyOfValue(first);
+      const source = first.identityText ?? singleIdentity(first)?.origin;
+      if (direct && source && count === 1) return { ...stringResult(first), stringData:true, identityText:source };
       return direct && (!count || key !== undefined) ? literal(key ?? '') : stringResult(stringSources([first]));
     }
     case 'encodeURI': case 'encodeURIComponent': case 'atob': case 'btoa': return stringResult(stringSources([first]));
@@ -206,7 +208,8 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'label.normalize': case 'label.trim':
       return count ? empty : normalizedIdentity(bound, name === 'label.trim') ?? combine([bound ?? empty]);
     case 'string.normalized': return bound?.fileText && count ? combine([bound]) :
-      { ...combine([bound ?? empty]), responseText: bound?.responseText, fileText: bound?.fileText };
+      { ...combine([bound ?? empty]), responseText: bound?.responseText, fileText: bound?.fileText,
+        ...(bound?.identityText ? { identityText:bound.identityText, stringData:true } : {}) };
     case 'buffer.toString':
       if (bound?.config) return configs?.asText(bound, args) ?? empty;
       if (bound?.queryParts && (!count || count === 1 && /^utf-?8$/i.test(text ?? '')))

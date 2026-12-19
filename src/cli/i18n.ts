@@ -38,6 +38,8 @@ const messages: Record<string, readonly [string, string]> = {
   "review.chunks": ["split at {split}, send each part at {loop}", "在 {split} 分段，在 {loop} 遍历发送"],
   "review.truncated": ["Prefix at {cut} sent at {sink}. Included fields are uncertain.",
     "在 {cut} 截取前缀，在 {sink} 发送。无法确认包含哪些字段。"],
+  "review.prefixPair": ["Field prefixes at {cut} and {second} reach the same request at {sink}. The retained text is uncertain.",
+    "在 {cut} 和 {second} 分别截取的字段进入 {sink} 的同一请求。无法确认保留了多少内容。"],
   "review.fallback": ["Default URL at {source} reaches {sink}. The environment can override the destination.",
     "在 {source} 指定的默认网址用于 {sink} 的请求。环境变量可覆盖实际目标。"],
   "review.bodyText": ["text body", "文本请求正文"],
