@@ -6,6 +6,8 @@ import type { ConfigValue } from './config-flow.js';
 import type { CookieText } from './browser-cookie.js';
 import type { Embedded } from './embedded-data.js';
 import type { EmbeddedStream } from './embedded.js';
+import type { Timer } from './jobs.js';
+import type { Pending } from './promises.js';
 import { identity, type QueryPart, type ResolverList } from './query-values.js';
 
 /** Internal abstract values are never serialized. Only a bounded set of source locations leaves this layer. */
@@ -20,7 +22,7 @@ export type Value = Readonly<{
   lengthOf?: symbol | FileText; nonemptyTest?: { text: symbol | FileText; positive: boolean };
   inputs?: readonly Origin[]; properties?: Map<string, Value>; overrides?: Map<string | symbol, Value>;
   // Shared mutable descriptors ensure that a write through any alias invalidates the shape.
-  shape?: { complete: boolean }; sequence?: { length: number; valid: boolean; partial?: boolean };
+  shape?: { complete: boolean }; sequence?: { length: number; valid: boolean; partial?: boolean }; oversizedArray?: true;
   table?: { kind: 'Map' | 'Set'; data: Map<unknown, [Value, Value]>; valid: boolean };
   iterator?: { steps: Generator<Value, Value | undefined, Value | undefined>; valid: boolean; busy?: boolean };
   accessor?: { get?: Value; set?: Value }; parent?: Value;
@@ -29,7 +31,7 @@ export type Value = Readonly<{
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
   pending?: { sent: boolean; callback: Value; response: Value; payload: Value; client?: FileBody['client'] };
-  settlement?: { value?: Value; rejected?: boolean };
+  promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
 
 export type Destination = 'external' | 'local' | 'unresolved';
@@ -47,6 +49,8 @@ export function discardEmbedded(value: Value): void {
 
 /** An unknown write must not restore the original built-in through an alias. */
 export function forgetMembers(v: Value): void {
+  v.settle?.invalidate();
+  if (v.timer) v.timer.active = false;
   discardEmbedded(v);
   v.properties?.clear();
   for (const item of [v.sequence, v.table, v.iterator, v.searchParams, v.urlObject, v.resolvers]) if (item) item.valid = false;
@@ -71,7 +75,8 @@ export function array(values: Value[]): Value {
   if (values.length > 128) throw new AnalysisLimit();
   const properties = new Map<string, Value>();
   values.forEach((v, i) => properties.set(String(i), v)); // elisions have no own property
-  return { truth: true, properties, sequence: values.length <= 16 ? { length: values.length, valid: true } : undefined };
+  if (values.length > 16) return { truth: true, properties, oversizedArray: true };
+  return { truth: true, properties, sequence: { length: values.length, valid: true } };
 }
 export function items(v?: Value, sparse = false): Value[] | undefined {
   if (!v?.sequence?.valid || v.sequence.partial) return;
@@ -125,7 +130,7 @@ const methods = new Set([
   'reduce', 'reduceRight', 'at', 'includes', 'indexOf', 'slice', 'concat', 'entries', 'keys', 'values',
 ]);
 // Copied body/byte methods lose their original receiver.
-export const needsReceiver = (v?: Value) => v && (v.config || v.fetchBody || v.responseText || v.queryParts ||
+export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fetchBody || v.responseText || v.queryParts ||
   v.fileText || v.pending || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
@@ -189,6 +194,7 @@ export function globals(name: string): Value {
   if (name === 'globalThis' || name === 'global') return symbol('global');
   return ['process', 'fetch', 'JSON', 'Object', 'Reflect', 'Array', 'String', 'Boolean', 'Buffer', 'URL', 'URLSearchParams', 'eval',
     'Function', 'Promise', 'setTimeout', 'setInterval', 'queueMicrotask', 'setImmediate', 'encodeURIComponent',
+    'clearTimeout', 'clearInterval', 'clearImmediate',
     'Error', 'TypeError', 'RangeError', 'Math', 'Number', 'Map', 'Set', 'encodeURI', 'atob', 'btoa'].includes(name) ? symbol(name) : empty;
 }
 

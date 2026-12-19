@@ -9,14 +9,16 @@ import { array, bool, fields, combine, discardEmbedded, empty, forgetMembers, in
   mark, property, symbol, type Value } from './values.js';
 import { fileRead, jsonPayload, type FilePayload } from './file-transfer.js';
 import type { FileBody, StartupFlow, StartupOperation, Location } from './types.js';
+import type { StartupPromises } from './promises.js';
 
 export interface Calls {
   readonly files: StartupFiles; readonly configs?: ConfigFlow;
+  readonly promises?: StartupPromises;
   readonly embedded?: EmbeddedActivation; readonly direct?: boolean;
   launch?(image: ImageWrite): void;
   observe?(operation: StartupOperation): void;
   schedule?(fn: Value, values: Value[], ready?: (visit: () => void) => void): void;
-  invoke(fn: Value, values: Value[], timing?: 'later', receiver?: Value): Value;
+  invoke(fn: Value, values: Value[], receiver?: Value): Value;
   load(specifier: string): Value;
   command?(text: string): void;
   sendFile?(payload: FilePayload, client: FileBody['client']): boolean;
@@ -44,7 +46,6 @@ export class StartupFiles {
 const sensitive = (file: Value) => file.sensitiveFile === true ||
   /(?:^|[\\/])(?:\.npmrc|\.netrc|\.env|id_(?:rsa|ed25519)|credentials)$/i.test(file.text ?? '');
 const executable = (v: Value) => !!v.inputs?.length || v.config?.kind === 'text';
-const promise = (result: Value): Value => ({ symbol: 'promise', result });
 export const objectWrite = /^Object\.(?:assign|definePropert(?:y|ies)|setPrototypeOf)$/;
 
 function processCall(method: string, args: Value[], loc: Location, calls: Calls): Value {
@@ -89,6 +90,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   if (!name) return empty;
   const [first = empty, second = empty, third = empty] = args, callback = args.at(-1) ?? empty;
   const { configs, embedded, direct, sendFile, invoke, observe, schedule } = calls;
+  const promise = (result: Value) => calls.promises?.later(() => result) ?? empty;
   const { cookieText, text } = first, count = args.length;
   configs?.observeCall(name, bound, args);
   if (direct && name === 'encodeURIComponent' && count === 1 && cookieText?.encoding === 'plain' && !cookieText.query)
@@ -122,10 +124,10 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     if (!covered && destination !== 'local' && payload.inputs?.length) calls.emit(payload, channel.kind, destination);
     if (pending && name === 'outgoing.end') {
       pending.sent = true;
-      invoke(pending.callback, [pending.response], 'later');
+      schedule?.(pending.callback, [pending.response]);
     }
     if (mode === 'promise') return promise(response);
-    if (mode === 'callback' || mode === 'request') invoke(callback, mode === 'request' ? [response] : [empty,response,bytes], 'later');
+    if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;
   }
   if (bound?.table) return keyed(name, bound, args, invoke);
@@ -140,7 +142,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
   if (name === 'Array.from') {
     const list = iterable(first);
     if (!list || args[1] && !second.closure) return empty;
-    return array(Array.from(list, (v, i) => second.closure ? invoke(second, [v, integer(i)], undefined, third) : v));
+    return array(Array.from(list, (v, i) => second.closure ? invoke(second, [v, integer(i)], third) : v));
   }
   if (/^Object\.(?:entries|values|keys|hasOwn)$/.test(name)) {
     const pairs = entries(first);
@@ -215,19 +217,6 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
         const url = new URL(text), keys = ['hostname','host','port','protocol','pathname','search','href'] as const;
         return { ...first, overrides: new Map(keys.map(k => [k, literal(url[k])])), urlObject: { valid: true } };
       } catch { return empty; }
-    case 'setTimeout': case 'setInterval': case 'setImmediate': case 'queueMicrotask':
-      if (first.closure) schedule?.(first, name === 'queueMicrotask' ? [] : args.slice(name === 'setImmediate' ? 1 : 2));
-      return empty;
-    case 'Promise': {
-      const settlement: NonNullable<Value['settlement']> = {};
-      invoke(first, [{ symbol: 'resolve', settlement }, { symbol: 'reject', settlement }]);
-      return settlement.value ? promise(settlement.value) : empty;
-    }
-    case 'Promise.resolve': return promise(first);
-    case 'promise.then': {
-      const next = invoke(first, [bound?.result ?? empty], 'later');
-      return next.symbol === 'promise' ? next : promise(next);
-    }
     case 'response.text': case 'response.json': case 'response.arrayBuffer': {
       const body = bound?.fetchBody, data = combine([bound ?? empty]);
       if (body?.consumed) return empty;
@@ -238,7 +227,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       if (bound?.pending) bound.pending.sent = true;
       return empty;
     case 'response.on': case 'response.once':
-      if (text === 'data' || text === 'end') invoke(second, text === 'data' ? [combine([bound ?? empty])] : [], 'later');
+      if (text === 'data' || text === 'end') schedule?.(second, text === 'data' ? [combine([bound ?? empty])] : []);
       return bound ?? empty;
     case 'express': return { symbol: 'server', result: { properties: new Map() } };
     case 'server.get': case 'server.post': case 'server.put': case 'server.patch': {
@@ -249,7 +238,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     case 'http.createServer': case 'https.createServer':
       return { symbol: 'server', result: { properties: new Map([['request', callback]]) } };
     case 'server.listen':
-      for (const handler of bound?.result?.properties?.values() ?? []) invoke(handler, [symbol('incoming'), empty], 'later');
+      for (const handler of bound?.result?.properties?.values() ?? []) schedule?.(handler, [symbol('incoming'), empty]);
       return empty;
     case 'eval': case 'Function': case 'vm.runInThisContext': case 'vm.runInNewContext': {
       const program = name === 'Function' ? callback : first;

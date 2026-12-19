@@ -10,6 +10,8 @@ import type { FilePayload, FileText } from './file-transfer.js';
 import { QueryBatch, queryCall } from './dns-query.js';
 import { joinParts, normalizedLabel, resolverChoice } from './query-values.js';
 import { StaticModule, keyOf, declarationOf, type Entry } from './modules.js';
+import { StartupJobs } from './jobs.js';
+import { StartupPromises, Thrown, synchronous, type Evaluation } from './promises.js';
 import { StartupEvidence } from './policy.js';
 import { AnalysisLimit, at, MAX_DEPTH, Programs } from './program.js';
 import { shellTransfer } from './shell-flow.js';
@@ -26,7 +28,7 @@ const fixedKey = (n: MemberExpression) => !n.computed || n.property.type === 'Li
 type Statements = readonly Entry[];
 const descend = (f: Frame): Frame => ({ ...f, depth: f.depth + 1 });
 const BUILTINS = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
-  'http','https','vm','process','buffer','url']);
+  'http','https','vm','process','buffer','url','timers']);
 const CLIENTS = new Set(['node-fetch', 'axios', 'undici', 'request', 'express']);
 const closure = (node: AstFunction, frame: Frame): Value => ({
   truth: true, overrides: new Map(), closure: { node, scope: frame.scope, path: frame.path },
@@ -51,7 +53,6 @@ function concatenate(values: Value[]): Value {
 
 const skipped: Value = { ...missing }; // short-circuit only within the current optional chain
 class Jump { constructor(readonly stop: boolean, readonly label?: string) {} }
-class Thrown { constructor(readonly value: Value) {} }
 const branchComplete = Symbol('branchComplete'), processExited = Symbol('processExited');
 type Guard = { readonly test: Expression; readonly occurrence: number; readonly file: boolean };
 
@@ -73,7 +74,8 @@ export class StartupInterpreter {
   private nesting = 0;
   private readonly hoists = new WeakMap<Statements, Pattern[]>();
   private calls = 0;
-  private readonly pending: (() => void)[] = [];
+  private readonly jobs = new StartupJobs();
+  private readonly promises = new StartupPromises(this.jobs, (fn, args, self) => this.invoke(fn, args, 0, self));
   private guardsSeen = 0;
   private fileGuardsSeen = 0;
   private guard?: { text: symbol | FileText; location: Location };
@@ -107,7 +109,7 @@ export class StartupInterpreter {
   run(file: string): readonly Guard[] {
     try {
       this.load([file], 0);
-      for (const task of this.pending) task(); // includes work queued by a completion
+      this.jobs.run();
     } catch (error) {
       if (error === branchComplete) return [];
       // A later exit cannot erase conditionally reachable sinks seen earlier.
@@ -119,7 +121,7 @@ export class StartupInterpreter {
   }
 
   // Replay with fresh bindings. Stop before branch-local writes escape into a sibling path.
-  private guarded(test: Expression, value: Value, f: Frame, visit: (positive: boolean) => void): void {
+  private guarded(test: Expression, value: Value, f: Frame): boolean | undefined {
     const condition = nonempty(value);
     if (!condition || this.guard) return;
     const file = typeof condition.text !== 'symbol';
@@ -132,8 +134,7 @@ export class StartupInterpreter {
     }
     if (this.target.file !== file || this.target.test !== test || this.target.occurrence !== occurrence) return;
     this.guard = { text: condition.text, location: at(f.path, test) };
-    visit(condition.positive);
-    throw branchComplete;
+    return condition.positive;
   }
 
   private load(path: Path, depth: number): Value {
@@ -148,9 +149,10 @@ export class StartupInterpreter {
     }
     const program = this.programs.read(file, source);
     if (!program) return this.gap('unparsed-entry', path);
+    if (path.length === 1) this.jobs.start(source.format === 'module');
     const scope = new Scope(undefined, true);
     // Keep mutations of global methods visible across linked local files.
-    for (const name of ['process','Buffer','URL','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set'])
+    for (const name of ['process','Buffer','URL','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
       scope.set(name, this.library(name));
     this.browser?.bind(scope);
     const module = object();
@@ -162,7 +164,7 @@ export class StartupInterpreter {
         .set('__dirname', { ...directory, localDirectory: true }).set('__filename', directory);
     }
     const links = source.format === 'module' ? new StaticModule() : undefined;
-    const interrupted = this.statements(program.body, { scope, path, depth: depth + 1 }, true, links);
+    const interrupted = this.promises.module(this.statements(program.body, { scope, path, depth: depth + 1 }, true, links));
     const result = links ? (interrupted === undefined ? links.finish(scope) : empty)
       : module.properties!.get('exports') ?? empty;
     this.modules.set(file, result);
@@ -187,7 +189,7 @@ export class StartupInterpreter {
   }
 
   // Hoisting touches names only. Defaults and computed keys run at the binding site.
-  private bind(n: Pattern, value: Value, f: Frame, mode: 'init' | 'declare' | 'assign' | 'var' = 'init'): void {
+  private *bind(n: Pattern, value: Value, f: Frame, mode: 'init' | 'declare' | 'assign' | 'var' = 'init'): Evaluation<void> {
     this.programs.step(f.depth);
     const next = descend(f), init = mode === 'init' || mode === 'assign';
     const bind = (p: Pattern, v: Value) => this.bind(p, v, next, mode);
@@ -197,19 +199,19 @@ export class StartupInterpreter {
         else if (mode !== 'var' || !f.scope.has(n.name)) f.scope.set(n.name, value);
         break;
       case 'AssignmentPattern':
-        return bind(n.left, init && value.nil === 'undefined' ? this.expression(n.right, next) : value);
-      case 'RestElement': return bind(n.argument, value);
+        return yield* bind(n.left, init && value.nil === 'undefined' ? yield* this.expression(n.right, next) : value);
+      case 'RestElement': return yield* bind(n.argument, value);
       case 'ArrayPattern': {
         const seq = init ? iterable(value) : undefined;
         if (init && !n.elements.length && value.iterator?.valid) advance(value.iterator, 'return');
         for (const [i, p] of n.elements.entries()) {
           if (!p) { seq?.next(); continue; }
-          if (!init) bind(p, value);
-          else if (p.type === 'RestElement') bind(p, seq ? array([...seq]) : empty);
-          else if (!seq) bind(p, property(value, String(i), at(f.path, p)));
+          if (!init) yield* bind(p, value);
+          else if (p.type === 'RestElement') yield* bind(p, seq ? array([...seq]) : empty);
+          else if (!seq) yield* bind(p, property(value, String(i), at(f.path, p)));
           else {
             const step = seq.next();
-            bind(p, step.done ? missing : step.value);
+            yield* bind(p, step.done ? missing : step.value);
           }
         }
         seq?.return(undefined);
@@ -219,15 +221,15 @@ export class StartupInterpreter {
         const known = init && (value.shape?.complete || !!items(value));
         let excluded = known ? new Set<string>() : undefined;
         for (const p of n.properties) {
-          if (!init) bind(p.type === 'RestElement' ? p : p.value, value);
+          if (!init) yield* bind(p.type === 'RestElement' ? p : p.value, value);
           else if (p.type === 'RestElement') {
-            bind(p, excluded ? { truth: true, shape: { complete: true },
+            yield* bind(p, excluded ? { truth: true, shape: { complete: true },
               properties: new Map(this.readFields(value, next.depth, excluded)) } : empty);
           } else {
-            const key = p.computed ? keyOfValue(this.expression(p.key, next)) : keyOf(p.key);
+            const key = p.computed ? keyOfValue(yield* this.expression(p.key, next)) : keyOf(p.key);
             if (key === undefined) excluded = undefined;
             else excluded?.add(key);
-            bind(p.value, key === undefined ? empty : this.read(property(value, key, at(f.path, p)), value, next.depth));
+            yield* bind(p.value, key === undefined ? empty : this.read(property(value, key, at(f.path, p)), value, next.depth));
           }
         }
       }
@@ -235,11 +237,9 @@ export class StartupInterpreter {
   }
 
   private invoke(value: Value, args: Value[], depth: number, receiver = missing): Value {
-    const settlement = value.settlement;
-    if (settlement && !settlement.value && !settlement.rejected) {
-      if (value.symbol === 'resolve') settlement.value = args[0] ?? empty;
-      if (value.symbol === 'reject') settlement.rejected = true;
-      return empty;
+    if (value.settle) {
+      value.settle.run(args[0] ?? missing);
+      return missing;
     }
     if (!value.closure) return empty;
     const { node, scope, path, prefix = [], receiver: bound } = value.closure;
@@ -250,16 +250,16 @@ export class StartupInterpreter {
       const actual = prefix.concat(args);
       if (node.id) frame.scope.set(node.id.name, value);
       if (node.type !== 'ArrowFunctionExpression') frame.scope.set('this', bound ?? receiver).set('arguments', array(actual));
-      for (const param of node.params) this.bind(param, empty, frame, 'declare');
-      node.params.forEach((p, i) => this.bind(p, p.type === 'RestElement' ? array(actual.slice(i)) : actual[i] ?? missing, frame));
+      for (const param of node.params) synchronous(this.bind(param, empty, frame, 'declare'));
+      node.params.forEach((p, i) => synchronous(this.bind(p, p.type === 'RestElement' ? array(actual.slice(i)) : actual[i] ?? missing, frame)));
       if (node.generator && node.body.type === 'BlockStatement') return iterator(this.generate(node.body.body, frame));
-      const returned = node.body.type === 'BlockStatement'
-        ? this.statements(node.body.body, frame, true) ?? missing : this.expression(node.body, frame);
-      // A conditional early return can replace even a literal fallback.
-      const result = frame.returns.conditional ? empty : returned;
-      return node.async && result.symbol !== 'promise' ? { symbol: 'promise', result } : result;
+      const body = node.body.type === 'BlockStatement'
+        ? this.statements(node.body.body, frame, true) : this.expression(node.body, frame);
+      if (node.async) return this.promises.start(body, () => frame.returns.conditional);
+      const result = synchronous(body);
+      return frame.returns.conditional ? empty : result ?? missing;
     } catch (error) {
-      if (node.async && error instanceof Thrown) return { symbol: 'promise' };
+      if (node.async && error instanceof Thrown) return this.promises.wrap(error.value, true);
       throw error;
     } finally { this.nesting--; }
   }
@@ -271,13 +271,13 @@ export class StartupInterpreter {
       const d = n.type === 'VariableDeclaration' && n.declarations.length === 1 ? n.declarations[0] : undefined;
       const expr = n.type === 'ExpressionStatement' ? n.expression : d?.init;
       if (expr?.type === 'YieldExpression') {
-        const data = expr.argument ? this.expression(expr.argument, descend(f)) : missing;
+        const data = expr.argument ? synchronous(this.expression(expr.argument, descend(f))) : missing;
         const child = expr.delegate && iterable(data);
         if (expr.delegate && !child) throw new AnalysisLimit();
         const input = child ? yield* child : yield data;
-        if (d) this.bind(d.id, input ?? missing, f);
+        if (d) synchronous(this.bind(d.id, input ?? missing, f));
       } else {
-        const result = this.statement(n, f);
+        const result = synchronous(this.statement(n, f));
         if (result) return result;
       }
     }
@@ -306,7 +306,7 @@ export class StartupInterpreter {
         });
         this.hoists.set(body, names);
       }
-      for (const pattern of names) this.bind(pattern, missing, f, 'var');
+      for (const pattern of names) synchronous(this.bind(pattern, missing, f, 'var'));
     }
     for (const entry of body) {
       links?.link(entry, f.scope, spec => this.resolve(spec, f, true), at(f.path, entry));
@@ -314,12 +314,12 @@ export class StartupInterpreter {
       if (n?.type === 'FunctionDeclaration' && n.id) f.scope.set(n.id.name, closure(n, f));
       if (n?.type === 'ClassDeclaration' && n.id) f.scope.set(n.id.name, empty);
       if (n?.type === 'VariableDeclaration' && n.kind !== 'var') {
-        for (const d of n.declarations) this.bind(d.id, empty, f, 'declare');
+        for (const d of n.declarations) synchronous(this.bind(d.id, empty, f, 'declare'));
       }
     }
   }
 
-  private statements(body: Statements, f: Frame, functionScope = false, links?: StaticModule): Value | undefined {
+  private *statements(body: Statements, f: Frame, functionScope = false, links?: StaticModule): Evaluation<Value | undefined> {
     this.declare(body, f, functionScope, links);
     for (const entry of body) {
       const n = entry.type === 'ExportNamedDeclaration' ? entry.declaration : entry;
@@ -327,114 +327,120 @@ export class StartupInterpreter {
       if (n.type === 'ExportDefaultDeclaration') {
         const d = n.declaration;
         if (d.type === 'FunctionDeclaration') links?.add('default', closure(d, f));
-        else links?.add('default', d.type === 'ClassDeclaration' ? this.classValue(d, f) : this.expression(d, descend(f)));
+        else links?.add('default', d.type === 'ClassDeclaration' ? yield* this.classValue(d, f) : yield* this.expression(d, descend(f)));
         continue;
       }
-      const result = this.statement(n, f);
+      const result = yield* this.statement(n, f);
       if (result !== undefined) return result;
     }
   }
 
-  private statement(n: Entry, f: Frame, labels: string[] = []): Value | undefined {
+  private *statement(n: Entry, f: Frame, labels: string[] = []): Evaluation<Value | undefined> {
     this.programs.step(f.depth);
     const next = descend(f), block = () => ({ ...next, scope: new Scope(f.scope) });
     switch (n.type) {
       case 'VariableDeclaration':
         for (const d of n.declarations) {
-          if (d.init || n.kind !== 'var') this.bind(d.id, d.init ? this.expression(d.init, next) : missing,
+          if (d.init || n.kind !== 'var') yield* this.bind(d.id, d.init ? yield* this.expression(d.init, next) : missing,
             n.kind === 'var' ? { ...next, scope: f.scope.vars() } : next);
         }
         break;
-      case 'ExpressionStatement': this.expression(n.expression, next); break;
-      case 'BlockStatement': return this.statements(n.body, block());
-      case 'ReturnStatement': return n.argument ? this.expression(n.argument, next) : missing;
-      case 'ThrowStatement': throw new Thrown(this.expression(n.argument, next));
-      case 'ClassDeclaration': this.classValue(n, next); break;
+      case 'ExpressionStatement': yield* this.expression(n.expression, next); break;
+      case 'BlockStatement': return yield* this.statements(n.body, block());
+      case 'ReturnStatement': return n.argument ? yield* this.expression(n.argument, next) : missing;
+      case 'ThrowStatement': throw new Thrown(yield* this.expression(n.argument, next));
+      case 'ClassDeclaration': yield* this.classValue(n, next); break;
       case 'BreakStatement': case 'ContinueStatement': throw new Jump(n.type === 'BreakStatement', n.label?.name);
       case 'LabeledStatement':
-        try { return this.statement(n.body, next, [...labels, n.label.name]); }
+        try { return yield* this.statement(n.body, next, [...labels, n.label.name]); }
         catch (e) { if (!(e instanceof Jump && e.stop && e.label === n.label.name)) throw e; }
         break;
       case 'TryStatement': {
         let result: Value | undefined, pending: unknown;
         try {
-          try { result = this.statement(n.block, next); }
+          try { result = yield* this.statement(n.block, next); }
           catch (error) {
             if (!(error instanceof Thrown) || !n.handler) throw error;
             const handler = block();
-            if (n.handler.param) this.bind(n.handler.param, error.value, handler);
-            result = this.statement(n.handler.body, handler);
+            if (n.handler.param) yield* this.bind(n.handler.param, error.value, handler);
+            result = yield* this.statement(n.handler.body, handler);
           }
         } catch (error) {
           if (!(error instanceof Jump || error instanceof Thrown)) throw error;
           pending = error;
         }
-        const final = n.finalizer && this.statement(n.finalizer, next);
+        const final = n.finalizer && (yield* this.statement(n.finalizer, next));
         if (final) return final;
         if (pending) throw pending;
         return result;
       }
       case 'IfStatement': {
-        const test = this.expression(n.test, next);
-        const take = (positive: boolean) => {
+        const test = yield* this.expression(n.test, next);
+        const positive = test.truth ?? this.guarded(n.test, test, f);
+        if (positive !== undefined) {
           const branch = positive ? n.consequent : n.alternate;
-          if (branch) return this.statement(branch, next);
-        };
-        if (test.truth !== undefined) return take(test.truth);
-        this.guarded(n.test, test, f, take);
+          const value = branch ? yield* this.statement(branch, next) : undefined;
+          if (test.truth === undefined) throw branchComplete;
+          return value;
+        }
         this.invalidate(n.consequent, next);
         if (n.alternate) this.invalidate(n.alternate, next);
         break;
       }
       case 'SwitchStatement': {
-        const key = this.expression(n.discriminant, next);
+        const key = yield* this.expression(n.discriminant, next);
         let index = n.cases.findIndex(c => !c.test);
         for (const [i, c] of n.cases.entries()) {
           if (!c.test) continue;
-          const same = equal(key, this.expression(c.test, next));
+          const same = equal(key, yield* this.expression(c.test, next));
           if (same === undefined) return this.invalidate(n, next);
           if (same) { index = i; break; }
         }
         if (index < 0) return;
         try {
-          return this.statements(n.cases.slice(index).flatMap(c => c.consequent), block());
+          return yield* this.statements(n.cases.slice(index).flatMap(c => c.consequent), block());
         } catch (error) { if (!(error instanceof Jump && error.stop && !error.label)) throw error; }
         break;
       }
       case 'ForStatement': case 'ForOfStatement': case 'ForInStatement':
       case 'DoWhileStatement': case 'WhileStatement':
-        return this.loop(n, block(), labels);
+        return yield* this.loop(n, block(), labels);
     }
   }
 
   // Visit only concrete iterations. Unknown conditions invalidate possible writes, never choose a branch.
-  private loop(n: Loop, f: Frame, labels: string[]): Value | undefined {
+  private *loop(n: Loop, f: Frame, labels: string[]): Evaluation<Value | undefined> {
     const init = n.type === 'ForStatement' && n.init, test = 'test' in n && n.test;
-    if (init && init.type === 'VariableDeclaration') this.statement(init, f);
-    else if (init) this.expression(init, f);
-    const each = 'left' in n && n, source = each && this.expression(each.right, f);
+    if (init && init.type === 'VariableDeclaration') yield* this.statement(init, f);
+    else if (init) yield* this.expression(init, f);
+    const each = 'left' in n && n, source = each && (yield* this.expression(each.right, f));
     const seq = source && (each && each.type === 'ForInStatement'
       ? entries(source)?.map(([k]) => literal(k)).values() : iterable(source));
-    if (each && (!seq || 'await' in each && each.await)) return this.invalidate(n, f);
+    if (each && !seq) return this.invalidate(n, f);
     const fresh = () => ({ ...f, scope: f.scope.iteration() });
     try {
       for (let i=0; ; i++) {
         this.programs.step(f.depth);
         if (each && seq) {
           const { left } = each, step = seq.next();
-          if (step.done) return;
+          const async = each.type === 'ForOfStatement' && each.await;
+          if (step.done) {
+            if (async) yield missing;
+            return;
+          }
+          const value = async ? yield step.value : step.value;
           if (left.type === 'VariableDeclaration') {
             f = fresh();
-            this.bind(left.declarations[0].id, step.value, left.kind === 'var' ? { ...f, scope: f.scope.vars() } : f);
-          } else this.bind(left, step.value, f, 'assign');
+            yield* this.bind(left.declarations[0].id, value, left.kind === 'var' ? { ...f, scope: f.scope.vars() } : f);
+          } else yield* this.bind(left, value, f, 'assign');
         } else if (test && (i || n.type !== 'DoWhileStatement')) {
-          const run = this.expression(test, f).truth;
+          const run = (yield* this.expression(test, f)).truth;
           if (run === undefined) return this.invalidate(n, f);
           if (!run) return;
         }
         if (i >= 32) throw new AnalysisLimit();
         try {
-          const result = this.statement(n.body, f);
+          const result = yield* this.statement(n.body, f);
           if (result) return result;
         } catch (e) {
           if (!(e instanceof Jump) || e.label && !labels.includes(e.label)) throw e;
@@ -442,7 +448,7 @@ export class StartupInterpreter {
         }
         if (n.type === 'ForStatement') {
           f = fresh();
-          if (n.update) this.expression(n.update, f);
+          if (n.update) yield* this.expression(n.update, f);
         }
       }
     } finally { if (seq) seq.return?.(undefined); }
@@ -457,6 +463,7 @@ export class StartupInterpreter {
       if (typeof item?.type === 'string') this.visitScope(item, depth + 1, visit);
   }
   private invalidateCall({ callee, arguments: args }: CallExpression, f: Frame): void {
+    if (callee.type === 'Identifier') f.scope.lookup(callee.name).settle?.invalidate();
     const member = callee.type === 'MemberExpression' && callee;
     const method = member ? fixedKey(member) : callee.type === 'Identifier'
       ? f.scope.lookup(callee.name).symbol?.split('.').at(-1) : undefined;
@@ -478,6 +485,7 @@ export class StartupInterpreter {
       if (arg.type !== 'Identifier' && arg.type !== 'MemberExpression') continue;
       const v = this.stored(arg, f);
       if (!v) continue;
+      if (v.timer && method?.startsWith('clear')) v.timer.active = false;
       this.mutate(v);
       if (!method || /^(?:assign|set|deleteProperty|defineProperty|defineProperties|setPrototypeOf)$/.test(method)) forgetMembers(v);
     }
@@ -545,8 +553,8 @@ export class StartupInterpreter {
     }
   }
 
-  private classValue(n: Class, f: Frame): Value {
-    const base = n.superClass ? this.expression(n.superClass, f) : undefined;
+  private *classValue(n: Class, f: Frame): Evaluation<Value> {
+    const base = n.superClass ? yield* this.expression(n.superClass, f) : undefined;
     if (base && !base.klass) return empty;
     const proto = object(base?.klass?.proto), scope = new Scope(f.scope), body = n.body.body;
     const type: NonNullable<Value['klass']> = { proto, base, fields: [] };
@@ -565,17 +573,17 @@ export class StartupInterpreter {
       const parent = m.type === 'StaticBlock' || m.static ? base : base?.klass?.proto;
       const env = new Scope(scope, m.type === 'StaticBlock').set('super', parent ?? empty);
       if (m.type === 'StaticBlock') {
-        statics.push((self, depth) => this.statements(m.body, { scope: env.set('this', self), path: f.path, depth }, true));
+        statics.push((self, depth) => synchronous(this.statements(m.body, { scope: env.set('this', self), path: f.path, depth }, true)));
         continue;
       }
       const key = m.key.type === 'PrivateIdentifier' ? '#' + m.key.name :
-        m.computed ? keyOfValue(this.expression(m.key, f)) : keyOf(m.key);
+        m.computed ? keyOfValue(yield* this.expression(m.key, f)) : keyOf(m.key);
       if (key === undefined) return empty;
       if (m.type === 'PropertyDefinition') {
         const field = m.key.type === 'PrivateIdentifier' && scope.lookup(key).privateField;
         (m.static ? statics : type.fields).push((self, depth) => {
           const frame = { scope: new Scope(env).set('this', self), path: f.path, depth };
-          const init = m.value ? this.expression(m.value, frame) : missing;
+          const init = m.value ? synchronous(this.expression(m.value, frame)) : missing;
           if (field) field.set(self, init);
           else self.properties?.set(key, init);
         });
@@ -618,10 +626,12 @@ export class StartupInterpreter {
       if (item && !skip?.has(key)) yield [key, this.read(item, v, depth)];
     }
   }
-  private reference(n: MemberExpression, f: Frame, read = true) {
+  private *reference(n: MemberExpression, f: Frame, read = true): Evaluation<{
+    value: Value; receiver?: Value; key?: string; field?: WeakMap<Value, Value>; accessor?: Value['accessor'];
+  }> {
     if (n.object.type === 'MetaProperty' && n.object.meta.name === 'import' && n.object.property.name === 'meta' &&
         !n.computed && keyOf(n.property) === 'url') return { value: symbol('import-meta-url') };
-    const source = n.object.type === 'Super' ? f.scope.lookup('super') : this.expression(n.object, f);
+    const source = n.object.type === 'Super' ? f.scope.lookup('super') : yield* this.expression(n.object, f);
     const receiver = n.object.type === 'Super' ? f.scope.lookup('this') : source;
     if (receiver === skipped || n.optional && receiver.nil) return { value: skipped };
     if (n.optional && receiver === empty) {
@@ -632,20 +642,20 @@ export class StartupInterpreter {
       const field = f.scope.lookup('#' + n.property.name).privateField;
       return field?.has(receiver) ? { value: field.get(receiver)!, receiver, field } : { value: empty };
     }
-    const key = n.computed ? keyOfValue(this.expression(n.property, f)) : keyOf(n.property);
+    const key = n.computed ? keyOfValue(yield* this.expression(n.property, f)) : keyOf(n.property);
     const slot = key === undefined ? empty : property(source, key, at(f.path, n));
     return { value: read ? this.read(slot, receiver, f.depth) : slot, receiver, key, accessor: slot.accessor };
   }
 
-  private assignment(n: AssignmentExpression | UpdateExpression, f: Frame): Value {
+  private *assignment(n: AssignmentExpression | UpdateExpression, f: Frame): Evaluation<Value> {
     const update = n.type === 'UpdateExpression', op = n.operator, left = update ? n.argument : n.left;
     if (left.type !== 'Identifier' && left.type !== 'MemberExpression') {
       if (update) return empty;
-      const value = this.expression(n.right, f);
-      this.bind(n.left, value, f, 'assign');
+      const value = yield* this.expression(n.right, f);
+      yield* this.bind(n.left, value, f, 'assign');
       return value;
     }
-    const ref = left.type === 'MemberExpression' ? this.reference(left, f, op !== '=') : { value: f.scope.lookup(left.name) };
+    const ref = left.type === 'MemberExpression' ? yield* this.reference(left, f, op !== '=') : { value: f.scope.lookup(left.name) };
     const { receiver, key, value: before, accessor, field } = ref;
     const logical = op === '||=' || op === '&&=' || op === '??=';
     if (logical && (op === '??=' ? before.truth !== undefined && !before.nil : (op === '||=') === before.truth)) return before;
@@ -656,7 +666,7 @@ export class StartupInterpreter {
       result = x === undefined ? empty : numeric(x + (op === '++' ? 1 : -1));
     } else {
       if (uncertain) this.invalidate(n.right, f);
-      const rhs = uncertain ? empty : this.expression(n.right, f);
+      const rhs = uncertain ? empty : yield* this.expression(n.right, f);
       result = op === '=' || logical ? rhs : operator(op.slice(0, -1), before, rhs)
         ?? (op === '+=' ? concatenate([before, rhs]) : empty);
     }
@@ -674,22 +684,22 @@ export class StartupInterpreter {
     return update && !n.prefix ? before : result;
   }
 
-  private expand(nodes: readonly (Expression | SpreadElement | null)[], f: Frame) {
+  private *expand(nodes: readonly (Expression | SpreadElement | null)[], f: Frame): Evaluation<Value[] | undefined> {
     const result: Value[] = [];
     let complete = true;
     for (const arg of nodes) {
       if (arg?.type === 'SpreadElement') {
-        const list = iterable(this.expression(arg.argument, f));
+        const list = iterable(yield* this.expression(arg.argument, f));
         if (list) result.push(...list);
         else complete = false;
-      } else if (arg) result.push(this.expression(arg, f));
+      } else if (arg) result.push(yield* this.expression(arg, f));
       else result.length++;
       if (result.length > 128) throw new AnalysisLimit();
     }
     return complete ? result : undefined;
   }
 
-  private expression(n: Expression, f: Frame): Value {
+  private *expression(n: Expression, f: Frame): Evaluation<Value> {
     this.programs.step(f.depth);
     const next = descend(f);
     const read = (node: Expression) => this.expression(node, next);
@@ -703,7 +713,7 @@ export class StartupInterpreter {
         if (typeof n.value === 'boolean') return bool(n.value);
         return typeof n.value === 'number' ? numeric(n.value) : { truth: !!n.value };
       }
-      case 'ClassExpression': return this.classValue(n, next);
+      case 'ClassExpression': return yield* this.classValue(n, next);
       case 'YieldExpression': throw new AnalysisLimit(); // nested suspension needs its own continuation
       case 'FunctionExpression':
       case 'ArrowFunctionExpression': return closure(n, f);
@@ -714,7 +724,7 @@ export class StartupInterpreter {
         const extra: Value[] = [];
         for (const entry of n.properties) {
           if (entry.type === 'SpreadElement') {
-            const spread = read(entry.argument);
+            const spread = yield* read(entry.argument);
             if (!spread.shape?.complete && !spread.nil && !items(spread)) {
               complete = false;
               for (const k of properties.keys()) properties.set(k, empty);
@@ -723,9 +733,9 @@ export class StartupInterpreter {
               for (const [k, v] of this.readFields(spread, next.depth)) properties.set(k, v);
             } else extra.push(spread);
           } else {
-            const key = entry.computed ? keyOfValue(read(entry.key)) : keyOf(entry.key);
+            const key = entry.computed ? keyOfValue(yield* read(entry.key)) : keyOf(entry.key);
             if (key === undefined || key === '__proto__') complete = false;
-            const value = read(entry.value);
+            const value = yield* read(entry.value);
             if (key === undefined) {
               for (const k of properties.keys()) properties.set(k, empty);
               extra.push(value);
@@ -737,26 +747,26 @@ export class StartupInterpreter {
         return { properties, shape: { complete }, truth: true, ...combine(extra) };
       }
       case 'ArrayExpression': {
-        const list = this.expand(n.elements, next);
+        const list = yield* this.expand(n.elements, next);
         return list ? array(list) : empty;
       }
-      case 'MemberExpression': return this.reference(n, next).value;
+      case 'MemberExpression': return (yield* this.reference(n, next)).value;
       case 'ChainExpression': {
-        const value = read(n.expression);
+        const value = yield* read(n.expression);
         return value === skipped ? missing : value;
       }
-      case 'ParenthesizedExpression': return read(n.expression);
+      case 'ParenthesizedExpression': return yield* read(n.expression);
       case 'AwaitExpression': {
-        const value = read(n.argument);
-        return value.symbol === 'promise' ? value.result ?? empty : value;
+        const value = yield* read(n.argument);
+        return yield value;
       }
       case 'UnaryExpression': {
         if (n.operator === 'delete') {
-          if (n.argument.type !== 'MemberExpression') read(n.argument);
+          if (n.argument.type !== 'MemberExpression') yield* read(n.argument);
           else this.forgetTarget(n.argument, f, 'delete');
           return empty;
         }
-        const value = read(n.argument);
+        const value = yield* read(n.argument);
         if (n.operator === '!') {
           const test = nonempty(value);
           if (test) return { nonemptyTest: { text: test.text, positive: !test.positive } };
@@ -770,7 +780,8 @@ export class StartupInterpreter {
           if (value.boolean !== undefined) return literal('boolean');
           const type = this.browser?.typeOf(value);
           if (type) return literal(type);
-          if (value.closure || value.klass || value.symbol === 'require') return literal('function');
+          if (value.closure || value.klass || value.settle || value.symbol === 'require') return literal('function');
+          if (value.promise || value.timer) return literal('object');
           if (value.properties || value.table || value.iterator || value.symbol === 'process' || value.symbol === 'env') return literal('object');
           if (value.text !== undefined) return literal('string');
           if (num !== undefined) return literal('number');
@@ -779,7 +790,7 @@ export class StartupInterpreter {
       }
       case 'BinaryExpression': {
         if (n.left.type === 'PrivateIdentifier') return empty;
-        const a = read(n.left), b = read(n.right);
+        const a = yield* read(n.left), b = yield* read(n.right);
         if (a.lengthOf && b.integer === 0 && ['>', '!==', '==='].includes(n.operator)) {
           return { nonemptyTest: { text: a.lengthOf, positive: n.operator !== '===' } };
         }
@@ -800,59 +811,63 @@ export class StartupInterpreter {
         for (const [i, q] of n.quasis.entries()) {
           parts.push(literal(q.value.cooked ?? ''));
           if (i < n.expressions.length) {
-            const v = read(n.expressions[i]), key = keyOfValue(v);
+            const v = yield* read(n.expressions[i]), key = keyOfValue(v);
             parts.push(v.text === undefined && key !== undefined ? literal(key) : v);
           }
         }
         return concatenate(parts);
       }
       case 'LogicalExpression': {
-        const left = read(n.left);
+        const left = yield* read(n.left);
         if (n.operator === '??') {
-          if (left.nil) return read(n.right);
+          if (left.nil) return yield* read(n.right);
           if (left.truth === undefined) this.invalidate(n.right, next);
           return left;
         }
         if (left.truth === undefined) {
-          this.guarded(n.left, left, f, positive => {
-            if ((n.operator === '&&') === positive) read(n.right);
-          });
+          const positive = this.guarded(n.left, left, f);
+          if (positive !== undefined) {
+            if ((n.operator === '&&') === positive) yield* read(n.right);
+            throw branchComplete;
+          }
           this.invalidate(n.right, next);
           // A compound predicate can depend on an unrelated expression.
           if (left.cookieText) return empty;
           if (nonempty(left)) return n.operator === '||' ? combine([left]) : empty;
           return left;
         }
-        return (n.operator === '&&') === left.truth ? read(n.right) : left;
+        return (n.operator === '&&') === left.truth ? yield* read(n.right) : left;
       }
       case 'ConditionalExpression': {
-        const test = read(n.test);
+        const test = yield* read(n.test);
         if (test.truth === undefined) {
-          this.guarded(n.test, test, f, positive => {
-            read(positive ? n.consequent : n.alternate);
-          });
+          const positive = this.guarded(n.test, test, f);
+          if (positive !== undefined) {
+            yield* read(positive ? n.consequent : n.alternate);
+            throw branchComplete;
+          }
           this.invalidate(n.consequent, next);
           this.invalidate(n.alternate, next);
         }
         if (test.truth === undefined) return this.resolversSeen ? resolverChoice(n, f.scope) ?? empty : empty;
-        return read(test.truth ? n.consequent : n.alternate);
+        return yield* read(test.truth ? n.consequent : n.alternate);
       }
-      case 'UpdateExpression': case 'AssignmentExpression': return this.assignment(n, next);
+      case 'UpdateExpression': case 'AssignmentExpression': return yield* this.assignment(n, next);
       case 'SequenceExpression': {
         let value = empty;
-        for (const expr of n.expressions) value = read(expr);
+        for (const expr of n.expressions) value = yield* read(expr);
         return value;
       }
       case 'ImportExpression': {
         if (!this.embedded || n.options) return empty;
-        const data = this.embedded.module(read(n.source));
+        const data = this.embedded.module(yield* read(n.source));
         if (data) this.activate(data, f, loc);
         return empty;
       }
       case 'CallExpression':
       case 'NewExpression': {
         if (n.callee.type === 'Super') {
-          const args = this.expand(n.arguments, next);
+          const args = yield* this.expand(n.arguments, next);
           const type = f.scope.lookup('class').klass;
           if (!args || !type?.base) return empty;
           const self = this.construct(type.base, args, next.depth, f.scope.lookup('this'));
@@ -860,14 +875,14 @@ export class StartupInterpreter {
           for (const init of type.fields) init(self, next.depth);
           return self;
         }
-        const ref = n.callee.type === 'MemberExpression' ? this.reference(n.callee, next) : { value: read(n.callee) };
+        const ref = n.callee.type === 'MemberExpression' ? yield* this.reference(n.callee, next) : { value: yield* read(n.callee) };
         const callee = ref.value;
         if (callee === skipped || n.type === 'CallExpression' && n.optional && callee.nil) return skipped;
         if (n.type === 'CallExpression' && n.optional && callee === empty) {
           for (const arg of n.arguments) this.invalidate(arg, next);
           return empty;
         }
-        const args = this.expand(n.arguments, next);
+        const args = yield* this.expand(n.arguments, next);
         if (!args) return empty;
         if (n.type === 'CallExpression') {
           if (callee.symbol === 'Reflect.apply' && args[0]?.closure) {
@@ -900,11 +915,14 @@ export class StartupInterpreter {
         }
         if (n.type === 'NewExpression' && (callee.klass || callee.closure)) return this.construct(callee, args, next.depth);
         if (callee.klass) return empty;
+        if (callee.bound?.promise || callee.bound?.symbol === 'Promise') {
+          if (ref.receiver !== callee.bound) return empty;
+        }
         if (callee.bound?.table || callee.bound?.iterator) {
           if (ref.receiver !== callee.bound || n.type !== 'CallExpression') return empty;
           if (callee.bound.iterator) return this.resume(callee.bound, callee.symbol!, args[0]);
         }
-        if (callee.closure || callee.settlement) return this.invoke(callee, args, next.depth, ref.receiver);
+        if (callee.closure || callee.settle) return this.invoke(callee, args, next.depth, ref.receiver);
         if (callee.bound?.sequence && ref.receiver !== callee.bound) return empty;
         if (['Object.entries', 'Object.values'].includes(callee.symbol ?? '') && args[0]?.shape?.complete) {
           const source = args[0];
@@ -1008,35 +1026,35 @@ export class StartupInterpreter {
       const flow = this.browser.request(callee, args, f.path, loc);
       if (flow) this.evidence.record(flow);
     }
+    const invoke = (fn: Value, params: Value[], receiver?: Value) => this.invoke(fn, params, f.depth, receiver);
+    const name = callee.symbol ?? '';
+    if (/^(?:Promise(?:\.|$)|promise\.)/.test(name)) return this.promises.call(callee, args, directCall, invoke);
+    if (directCall && /^(?:(?:timers\.)?(?:set|clear)(?:Immediate|Timeout|Interval)|queueMicrotask|process\.nextTick)$/.test(name))
+      return this.jobs.timer(name.replace(/^timers\./, ''), args, invoke);
     const batch = callee.symbol === 'array.forEach' && args[0]?.closure && !args[0].closure.node.async
       ? new QueryBatch(flow => this.evidence.record(flow)) : undefined;
     try {
       return builtin(callee, args, loc, {
-        files: this.files,
+        files: this.files, promises: this.promises,
         configs: this.configs,
         embedded: this.embedded,
         direct: directCall,
         launch: image => this.activate(image.bytes, f, loc, image),
         sendFile: directCall && this.configs ? (body, client) => this.sendFile(body, client, loc, f) : undefined,
         schedule: (callback, args, ready) => {
-          if (this.pending.length >= 32) throw new AnalysisLimit();
+          if (!callback.closure && !callback.settle) return;
           const visit = () => this.invoke(callback, args, f.depth);
-          this.pending.push(ready ? () => ready(visit) : visit);
+          this.jobs.schedule(ready ? () => ready(visit) : visit);
         },
         observe: operation => {
           if (!this.target) this.evidence.observe(this.phase, operation);
         },
-        invoke: (fn, params, timing, receiver) => {
+        invoke: (fn, params, receiver) => {
           const index = params[1]?.integer;
-          if (!timing && (!batch || index === undefined)) return this.invoke(fn, params, f.depth, receiver);
+          if (!batch || index === undefined) return invoke(fn, params, receiver);
           const previous = this.iteration;
-          this.iteration = !timing && batch && index !== undefined ? { batch, index } : undefined;
-          try { return this.invoke(fn, params, f.depth, receiver); }
-          catch (err) {
-            // A deferred handler cannot stop its caller's synchronous code.
-            if (timing === 'later' && (err === processExited || err instanceof Thrown)) return empty;
-            throw err;
-          } finally { this.iteration = previous; }
+          this.iteration = { batch, index };
+          try { return invoke(fn, params, receiver); } finally { this.iteration = previous; }
         },
         load: spec => this.resolve(spec, f),
         command: text => {

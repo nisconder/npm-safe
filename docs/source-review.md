@@ -178,9 +178,29 @@ argument splitting, runtime label validity and delivery remain unverified.
 
 An unconditional [process exit](https://nodejs.org/api/process.html#processexitcode)
 ends the current path. An unresolved return can prevent the scanner from
-assuming a fixed fallback. Timers and supported process completions use
-the same 32-entry pending queue as file reads. Callbacks are approximations
-of successful paths. The scanner does not simulate event-loop races.
+assuming a fixed fallback. Supported timers, file reads, HTTP callbacks and
+process completions run after synchronous work. A cancellation must refer
+to the same timer handle. The scanner visits at most one interval turn.
+It distinguishes [Node ticks and microtasks](https://nodejs.org/api/process.html#when-to-use-queuemicrotask-vs-processnexttick)
+at CommonJS and ES module entry. It assumes one possible successful order
+for I/O completions and timers. It cannot establish timing or delivery.
+
+The scanner suspends its own syntax walk at an `await` and resumes with
+the fulfillment value or a modeled rejection. This preserves local bindings,
+previously evaluated arguments and active exception handlers. Supported
+[Promise chains](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then)
+include the first settlement of an executor, `then`, `catch`,
+[`finally`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/finally),
+simple thenable objects and the four standard combinators on up to 16
+known inputs. A `for await` loop can consume a supported synchronous iterable.
+Custom async generators, unknown then methods and arbitrary host events
+can leave work unobserved.
+
+Each entry pass permits 32 scheduled callbacks or host completions, 128
+promise listeners and 128 microtasks. An exhausted budget or a blocked
+top-level await records an analysis gap. A pending promise alone does
+not activate a handler. No package code or host event loop is used to
+resolve these values.
 
 An external fetch body read as text can reach a code or command interpreter
 behind a nonempty check. The startup pass replays up to four such tests per

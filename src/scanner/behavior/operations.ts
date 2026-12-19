@@ -6,7 +6,8 @@ import type { Calls } from './calls.js';
 const unknown = Symbol();
 const primitive = (v: Value) => v.nil ? v.nil === 'null' ? null : undefined
   : v.integer ?? v.decimal ?? v.boolean ?? v.text ?? unknown;
-const key = (v: Value) => v.closure || v.properties || v.table || v.iterator ? v : primitive(v);
+const key = (v: Value) => v.closure || v.properties || v.table || v.iterator || v.promise || v.timer || v.settle
+  ? v : primitive(v);
 
 export function equal(a: Value, b: Value, loose = false): boolean | undefined {
   const left = key(a), right = key(b);
@@ -108,7 +109,7 @@ export function keyed(name: string, owner: Value, args: Value[], invoke: Calls['
   if (name === 'forEach') {
     for (const [x, y] of t.data.values()) {
       if (!t.valid) return empty;
-      invoke(k, [y, x, owner], undefined, v);
+      invoke(k, [y, x, owner], v);
     }
     return missing;
   }
@@ -222,7 +223,7 @@ export function collection(name: string, value: Value, args: Value[], invoke: Ca
       result = result ? invoke(fn, [result, ...params]) : item;
       continue;
     }
-    const mapped = fn.symbol === 'Boolean' ? bool(item.truth) : invoke(fn, params, undefined, start);
+    const mapped = fn.symbol === 'Boolean' ? bool(item.truth) : invoke(fn, params, start);
     if (name === 'forEach') continue;
     if (name === 'map') output[i] = mapped;
     else if (name === 'flatMap') output.push(...spread(mapped).flat());
