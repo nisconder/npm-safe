@@ -35,6 +35,7 @@ import { findWrittenTransfer, hasWrittenTransferCandidate, SELF_REMOVING_TRANSFE
 import { findSourceReference, SOURCE_REFERENCE_RULE } from './content-source-reference.js';
 import { findSdkSubscriptionReference, SDK_SUBSCRIPTION_RULE } from './content-sdk-subscription.js';
 import { ReportedSessionFiles, REPORTED_SESSION_RULE } from './content-reported-session.js';
+import { DependencyPaddingCheck, DEPENDENCY_PADDING_RULE } from './content-dependency-padding.js';
 import { DEPENDENCY_PROBE_RULE, findDependencyProbe, hasDependencyProbeCandidate } from './content-dependency-probe.js';
 import { findSshAuthorization, hasSshAuthorizationCandidate, SSH_AUTHORIZATION_RULE } from './content-ssh-authorization.js';
 import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_REQUEST_RULE, LOAD_SENSITIVE_REQUEST_RULE } from './content-install-sensitive-request.js';
@@ -62,6 +63,7 @@ export interface PackageContentScanResult {
 }
 
 export const CONTENT_SCAN_RULES = [
+  DEPENDENCY_PADDING_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
   SOURCE_REFERENCE_RULE, SDK_SUBSCRIPTION_RULE, REPORTED_SESSION_RULE, DEPENDENCY_PROBE_RULE, SSH_AUTHORIZATION_RULE,
   PLUGIN_HOST_RESPONSE_RULE, STARTUP_HOST_QUERY_RULE, SCHEDULED_PUBLICATION_RULE, STANDALONE_PUBLICATION_RULE,
@@ -224,6 +226,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ARCHIVE_ENTRIES, limit = options.maxTokensPerFile;
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES, maxScannedBytes = options.maxScannedBytes ?? DEFAULT_MAX_SCANNED_BYTES;
   const hooks = new InstallHookEntries(limit), sessions = integrity.strong ? new ReportedSessionFiles() : undefined;
+  const padding = new DependencyPaddingCheck(maxScannedBytes, limit);
   const filePaths: string[] = [], alerts = new Map<string, ScanFinding>(), deferred: [string, ScanFinding][] = [];
   const verifiedSourceReferences: VerifiedSourceReference[] = [];
   let unpackedBytes = 0, filesScanned = 0, filesSkipped = 0, scannedBytes = 0, count = 0;
@@ -271,6 +274,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         }
         throw error;
       }
+      padding.observe(fits && member ? member.path : '', type, size, data);
       if (!member) continue;
       const { path: filePath, link } = member;
       if (unsafe(filePath)) {
@@ -319,6 +323,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
     }
   }
 
+  if (complete && !partial) emit(padding.finding());
   const behavior = !partial && complete ? hooks.analyzeBehavior() : undefined;
   if (!partial) {
     for (const finding of hooks.findings()) emit(finding);

@@ -13,7 +13,7 @@ import { isUnverifiedDependencySource, MUTABLE_GIT_DEPENDENCY, REMOTE_ARCHIVE_DE
   runtimeDependencySources } from '../dependency-sources.js';
 
 // Bump whenever scanner semantics, helper implementations or limits change.
-export const SCANNER_CACHE_VERSION = '61';
+export const SCANNER_CACHE_VERSION = '62';
 const weight: Record<Severity, number> = { critical: 25, high: 15, medium: 8, low: 3 };
 const popularNames = [
   'express', 'lodash', 'react', 'axios', 'chalk', 'commander', 'debug', 'request', 'moment', 'vue',
