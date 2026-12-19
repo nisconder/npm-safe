@@ -37,6 +37,18 @@ const find = (r: ReturnType<typeof analyze>) => r.findings.find(f => f.ruleId ==
 const absent = (files: Parameters<typeof makeTarball>[0]) => assert.equal(find(analyze(files)), undefined);
 
 describe('dependency padding in complete, inert archives', () => {
+  it('distinguishes a flattened root test for the missing main from external workspace helpers', () => {
+    const flat = unit('result.test.js', test.content);
+    const sample = (change: object = {}) => manifest({ ...contract, ...change });
+    assert.equal(find(analyze([sample(), flat]))?.dependencyPadding?.shape, 'test-only');
+    for (const change of [{ main: 'lib/result.js' }, { devDependencies: { mocha: '1.0.0' } },
+      { files: ['src'] }, { dependencies: { helper: '1.0.0' } }])
+      absent([sample(change), flat]);
+    absent([sample(), flat, unit('README.md', 'This sibling is built by a workspace.')]);
+    absent([sample(), flat, code]);
+    absent([sample(), unit('result.test.js', String(test.content).replace('../src/result', '../../src/result'))]);
+  });
+
   it('requires consistent evidence and reports only the structure, once, as suspicious', async () => {
     assert.equal(CONTENT_SCAN_RULES.filter(r => r.id === id).length, 1);
     for (const [shape, files, filePath, line] of [

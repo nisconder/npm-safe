@@ -96,15 +96,19 @@ function constantOnly(body: Body, contract: NonNullable<ReturnType<typeof testCo
 
 const descriptions: Record<Shape, string> = {
   'filler-log': 'The only program prints placeholder text, and the README contains matching filler prose.',
-  'test-only': 'The only program is a test referring to an absent implementation.',
+  'test-only': 'The only published program is a test. The declared entry and the implementation it tests are missing from the archive.',
   'constant-export': 'The only implementation returns the same fixed text asserted in its test, regardless of input.',
 };
 
+const scriptPath = /^(?:[\w-]+\/)*[\w-]+(?:\.(?:test|spec))?\.[cm]?js$/i;
+const readmePath = /^(?:[\w-]+\/)*readme(?:\.(?:md|txt))?$/i;
+const licensePath = /^(?:[\w-]+\/)*li[cs]en[cs]e(?:\.(?:md|txt))?$/i;
+
 function allowedFile(path: string, data: Buffer): boolean {
-  if (path === 'package.json' || /^(?:[\w-]+\/)*(?:[\w-]+(?:\.(?:test|spec))?\.[cm]?js|readme(?:\.(?:md|txt))?)$/i.test(path)) return true;
+  if (path === 'package.json' || scriptPath.test(path) || readmePath.test(path)) return true;
   // Spelling is unreliable for license files. Only tolerate recognizable MIT text,
   // never an arbitrary extensionless sibling, a shebang or an extra program.
-  if (!/^(?:[\w-]+\/)*li[cs]en[cs]e(?:\.(?:md|txt))?$/i.test(path)) return false;
+  if (!licensePath.test(path)) return false;
   const text = data.toString('utf8').trim().replace(/\s+/g, ' ');
   return /^MIT License Copyright .{1,180} Permission is hereby granted, free of charge,/i.test(text) &&
     /the above copyright notice and this permission notice/i.test(text) &&
@@ -112,9 +116,14 @@ function allowedFile(path: string, data: Buffer): boolean {
     !/[{}#\x00-\x1f]/.test(text);
 }
 
-function classify(pkg: Record<string, unknown>, scripts: Script[], readme: string): { shape: Shape; file: Script } | undefined {
+function classify(pkg: Record<string, unknown>, scripts: Script[], readme: string, paths: Iterable<string>):
+    { shape: Shape; file: Script } | undefined {
   if (typeof pkg.main !== 'string' || pkg.main.length > 256 || !/^(?:\.\/)?(?:[\w-]+\/)*[\w-]+(?:\.[cm]?js)?$/.test(pkg.main)) return;
   const main = pkg.main.replace(/^\.\//, '');
+  // CommonJS can load an exact filename before trying a .js or index fallback.
+  // A file classified as documentation could itself be the module in question.
+  const otherFiles = new Set([...paths].filter(p => !scriptPath.test(p)).map(p => p.toLowerCase()));
+  if (otherFiles.has(main.toLowerCase())) return;
   const entry = scripts.find(s => s.path === main || s.path === main + '.js' || s.path === main + '/index.js');
   if (scripts.length === 1 && entry && !pkg.description && !pkg.author &&
       (!pkg.keywords || Array.isArray(pkg.keywords) && !pkg.keywords.length) &&
@@ -131,6 +140,18 @@ function classify(pkg: Record<string, unknown>, scripts: Script[], readme: strin
     const contract = testContract(file.body);
     if (!contract) continue;
     const specifier = posix.join(posix.dirname(file.path), contract.specifier);
+    if (specifier === '..' || otherFiles.has(specifier.toLowerCase())) continue;
+    if (specifier.startsWith('../')) {
+      // A root-level test can be flattened during publication. Only the same
+      // missing entry under the parent qualifies, never an unrelated peer.
+      if (scripts.length === 1 && !entry && !readme && !pkg.devDependencies && !pkg.files &&
+          /^(?:test[\w-]*|[\w-]+\.(?:test|spec))\.[cm]?js$/i.test(file.path) &&
+          main.includes('/') && specifier === contract.specifier &&
+          specifier.slice(3).replace(/\.js$/, '') === main.replace(/\.js$/, '') &&
+          isRecord(pkg.dependencies) && Object.keys(pkg.dependencies).length > 1 &&
+          isRecord(pkg.scripts) && pkg.scripts.test === 'test') return { shape: 'test-only', file };
+      continue;
+    }
     if (scripts.length === 1 && !entry && file.path !== 'index.js' &&
         file.path !== specifier && file.path !== specifier + '.js' &&
         file.path !== specifier + '/index.js') return { shape: 'test-only', file };
@@ -149,10 +170,13 @@ export class DependencyPaddingCheck {
 
   observe(path: string, type: string, size: number, data: Buffer) {
     if (this.rejected) return;
-    const rel = path.slice('package/'.length);
+    const rel = path.slice('package/'.length), member = rel.toLowerCase();
     if ((type !== '0' && type !== '\0') || !path.startsWith('package/') || path.length > 256 || size !== data.length ||
         this.files.size >= 6 || (this.size += size) > Math.min(this.maxBytes, 24576) ||
-        [...this.files.keys()].some(key => key.toLowerCase() === rel.toLowerCase()) ||
+        [...this.files.keys()].some(key => {
+          const prior = key.toLowerCase();
+          return prior === member || prior.startsWith(member + '/') || member.startsWith(prior + '/');
+        }) ||
         data.includes(0) || !isUtf8(data) || !allowedFile(rel, data)) {
       this.files.clear();
       this.rejected = true;
@@ -172,7 +196,7 @@ export class DependencyPaddingCheck {
         ['bin', 'browser', 'module', 'exports', 'imports', 'types', 'typings', 'workspaces', 'directories', 'peerDependencies',
           'optionalDependencies', 'bundledDependencies', 'bundleDependencies', 'config'].some(k => Object.hasOwn(pkg, k))) return;
     const keywords = Array.isArray(pkg.keywords) ? pkg.keywords.filter(k => typeof k === 'string') : [];
-    const instructional = /\b(?:demo|example|tutorial|boilerplate|fixture|starter|playground|workshop|exercise)\b/i;
+    const instructional = /\b(?:(?:demo|example|tutorial|boilerplate|fixture|starter|playground|workshop|exercise)s?|learn(?:ing)?\s+(?:how\s+)?to\s+publish)\b|教程|教学|练习/i;
     if (keywords.some(k => instructional.test(k)) || typeof pkg.description === 'string' && instructional.test(pkg.description)) return;
     const deps = Object.entries(pkg.dependencies);
     if (!deps.length || deps.length > 64 || deps.some(([name, range]) => !validatePackageName(name).valid ||
@@ -181,23 +205,23 @@ export class DependencyPaddingCheck {
     const scripts: Script[] = [];
     let readme: string | undefined, license: string | undefined;
     for (const [path, data] of this.files) {
-      if (/(?:^|\/)readme(?:\.|$)/i.test(path)) {
+      if (readmePath.test(path)) {
         if (readme !== undefined) return;
         readme = data.toString('utf8');
-        if (instructional.test(readme)) return;
+        if (/^\uFEFF?#!/.test(readme) || instructional.test(readme)) return;
       }
-      if (/(?:^|\/)li[cs]en[cs]e(?:\.|$)/i.test(path)) {
+      if (licensePath.test(path)) {
         if (license !== undefined) return;
         license = posix.dirname(path);
       }
-      if (!/\.[cm]?js$/i.test(path)) continue;
+      if (!scriptPath.test(path)) continue;
       if (scripts.length >= 2 || data.length > 4096) return;
       const body = program(data.toString('utf8'), this.maxTokens);
       if (!body) return;
       scripts.push({ path, body });
     }
     if (license && license !== '.' && !scripts.some(file => posix.dirname(file.path) === license)) return;
-    const match = classify(pkg, scripts, readme ?? '');
+    const match = classify(pkg, scripts, readme ?? '', this.files.keys());
     if (!match) return;
     const { shape, file } = match;
     return violation(DEPENDENCY_PADDING_RULE,
