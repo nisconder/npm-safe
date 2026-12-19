@@ -542,7 +542,10 @@ export class StartupInterpreter {
       if (list) list.valid = false;
     if (value.resolvers) value.resolvers.valid = false;
     if (value.chunks) value.chunks.valid = false;
-    if (value.pending) value.pending.cancelled = true;
+    if (value.pending) {
+      value.pending.cancelled = true;
+      if (value.pending.response.nodeResponse) value.pending.response.nodeResponse.valid = false;
+    }
     if (value.output) value.output.valid = false;
     if (value.nodeResponse) value.nodeResponse.valid = false;
     this.configs?.mutate(value);

@@ -1,6 +1,7 @@
 import type { Calls } from './calls.js';
 import type { Reservation } from './file-history.js';
 import { AnalysisLimit } from './program.js';
+import { startResponse } from './request-events.js';
 import type { Location } from './types.js';
 import { combine, empty, fields, missing, symbol, type Value } from './values.js';
 
@@ -93,11 +94,12 @@ export function pipe(callee: Value, args: Value[], at: Location, calls: Calls): 
   const options = direct && args.length === 2 ? fields(args[1]) : undefined;
   const ordinary = direct ? args.length === 1 || options?.size === 1 && options.get('end')?.boolean === true :
     callback ? args.length === 3 && cb && (cb.closure || cb.settle) : args.length === 2;
-  if (!out || !out.valid || !input || !response?.valid || !ordinary || !calls.direct || out.started) {
+  if (!out || !out.valid || !input || !response?.valid || response.done || !ordinary || !calls.direct || out.started) {
     if (out) out.valid = false;
     return empty;
   }
   out.started = true;
+  startResponse(input,calls);
   calls.observe?.('file-write');
   const data = combine([input]);
   const finish = () => {

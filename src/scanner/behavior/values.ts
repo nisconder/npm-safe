@@ -1,6 +1,7 @@
 import type { Function as FunctionNode } from 'acorn';
 import type { WriteStream } from './async-files.js';
 import type { Outgoing } from './request.js';
+import type { Incoming } from './request-events.js';
 import { requestProperty, type FetchRequest } from './fetch-request.js';
 import type { InputKind, Location, Origin, TruncatedPayload } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
@@ -40,7 +41,7 @@ export type Value = Readonly<{
   destination?: Destination; result?: Value; bound?: Value;
   owner?: readonly string[]; builtin?: Value; namespace?: true;
   pending?: Outgoing; fetchRequest?: FetchRequest; fetchStream?: FetchRequest;
-  output?: WriteStream; nodeResponse?: { valid: boolean };
+  output?: WriteStream; nodeResponse?: Incoming;
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
 }>;
 
@@ -67,7 +68,10 @@ export function forgetMembers(v: Value): void {
     v.urlObject?.params.searchParams, v.resolvers, v.chunks, v.output, v.nodeResponse, v.fetchRequest,
     v.fetchRequest?.headers.headers, v.fetchStream]) if (item) item.valid = false;
   if (v.shape) v.shape.complete = false;
-  if (v.pending) v.pending.cancelled = true;
+  if (v.pending) {
+    v.pending.cancelled = true;
+    if (v.pending.response.nodeResponse) v.pending.response.nodeResponse.valid = false;
+  }
   v.overrides?.clear();
   v.overrides?.set(unknownMember, empty);
 }
@@ -208,7 +212,7 @@ export function property(v: Value, key: string, loc: Location): Value {
   }
   if (name === 'incoming' && ['query', 'body', 'params', 'url', 'headers', 'rawHeaders'].includes(key))
     return mark('request-input', loc);
-  if (name === 'response' && ['body', 'data'].includes(key)) return combine([v]);
+  if (name === 'response' && ['body', 'data'].includes(key)) return v.nodeResponse ? empty : combine([v]);
   const body = v.responseText ?? v.fileText;
   if (body && key === 'length') return { lengthOf: body };
   if (!name && v.queryParts && key === 'replace') return method('label.replace');

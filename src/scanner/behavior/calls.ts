@@ -5,6 +5,7 @@ import type { StartupFiles } from './file-history.js';
 export { StartupFiles } from './file-history.js';
 import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
+import { responseMethod } from './request-events.js';
 import type { Invoke } from './jobs.js';
 import { requestBody, requestValue } from './fetch-request.js';
 import { transfer } from './transport.js';
@@ -58,8 +59,10 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     const result = outputMethod(bound,name.split('.').at(-1)!,args,calls);
     if (result) return result;
   }
-  if (bound?.nodeResponse && /^(?:response\.)?(?:destroy|unpipe|pause|read)$/.test(name))
-    bound.nodeResponse.valid = false;
+  if (bound?.nodeResponse && name.startsWith('response.')) {
+    const result = responseMethod(bound,name.slice(9),args,calls);
+    if (result) return result;
+  }
   if (name === 'response.pipe' || /^(?:stream|stream[./]promises)\.pipeline$/.test(name))
     return pipe(callee,args,loc,calls);
   if (embedded) {
@@ -217,9 +220,6 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       if (body) body.consumed = true;
       return promise(body && name === 'response.text' ? { ...data, responseText: Symbol() } : data);
     }
-    case 'response.on': case 'response.once':
-      if (text === 'data' || text === 'end') schedule?.(second, text === 'data' ? [combine([bound ?? empty])] : []);
-      return bound ?? empty;
     case 'express': return { symbol: 'server', result: { properties: new Map() } };
     case 'server.get': case 'server.post': case 'server.put': case 'server.patch': {
       const handlers = bound?.result?.properties;

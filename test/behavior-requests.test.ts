@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { OutgoingMessage } from 'node:http';
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { analyzePackageTarball } from '../src/scanner/package-content.js';
 import { makeTarball } from './helpers/package-tarball.js';
 
@@ -173,5 +174,38 @@ describe('one Node HTTP request at a time', () => {
       open+'r.setTimeout(100,report);r.end()',
       open+'r.on("error",report).on("timeout",report);r.end()',
     ]) assert.equal(check(before+src).flow,undefined,src);
+  });
+
+  it('compares response completion to a one-chunk in-memory Readable', async () => {
+    const input=Readable.from(['sample']);
+    const order:string[]=[];
+    await new Promise<void>(resolve=>{
+      input.on('end',()=>{order.push('end');resolve()});
+      input.on('data',()=>order.push('data'));
+    });
+    assert.deepEqual(order,['data','end']);
+    const before='function report(){api.request(url,opts).end(a+b)}';
+    const withBody = (src:string) => before+'const req=api.get(url,res=>{'+src+'});';
+    for (const src of [
+      'let ok=false;res.on("end",()=>{if(ok)report()});res.once("data",()=>ok=true)',
+      'res.on("end",report);res.resume()',
+      'res.on("data",()=>res.on("end",report))',
+      'res.setEncoding("utf8").once("data",function(){if(this===res)report()})',
+      'res.on("data",report);res.on("end",()=>res.destroy())',
+      'res.once("data",()=>{});const other=()=>{};res.on("end",report).off("end",other)',
+    ]) assert.ok(check(withBody(src)).flow,src);
+    for (const src of [
+      'res.on("end",report)',
+      'let ok=false;res.on("end",()=>ok=true);res.on("data",()=>{if(ok)report()})',
+      'res.on("data",report).off("data",report)',
+      'res.on("end",report).resume();res.destroy()',
+      'res.once("data",()=>res.destroy());res.on("end",report)',
+      'res.once("data",report);queueMicrotask(()=>req.destroy())',
+      'res.on("error",report);res.resume()',
+      'res.on("data",report);res.pause()',
+      'res.on("data",()=>{});res.on("end",()=>res.on("end",report))',
+      'res.text().then(report)',
+    ]) assert.equal(check(withBody(src)).flow,undefined,src);
+    assert.equal(check(before+'fetch(url).then(res=>res.on("data",report))').flow,undefined);
   });
 });

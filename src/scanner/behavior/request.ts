@@ -98,7 +98,10 @@ function header(request: Value, name: string, args: Value[]): Value {
 
 export function outgoing(request: Value, name: string, args: Value[], calls: Calls): Value {
   const p = request.pending!, [first = empty,second = empty] = args;
-  if (name === 'destroy' || name === 'abort') p.cancelled = true;
+  if (name === 'destroy' || name === 'abort') {
+    p.cancelled = true;
+    if (p.response.nodeResponse) p.response.nodeResponse.valid = false;
+  }
   if (p.cancelled) return empty;
   if (registration(p.listeners,name,args)) return request;
   if (name === 'setTimeout' && first.integer !== undefined && first.integer >= 0 && args.length <= 2 &&

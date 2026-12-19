@@ -208,6 +208,10 @@ the remaining [event listeners](https://nodejs.org/api/events.html#asynchronous-
 at emission, after processing removals and prepended listeners. One
 emission runs synchronously before queued microtasks. The limit is 64 event
 markers per activation. Listeners share the existing callback budget.
+For [incoming readable streams](https://nodejs.org/api/stream.html#event-end),
+a data listener, `resume()` or a supported pipe starts consumption.
+The scanner follows one representative data event followed by completion.
+It does not model chunk counts or backpressure.
 Error events and network timing are
 outside this successful-response model.
 
