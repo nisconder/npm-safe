@@ -2,6 +2,7 @@ import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, 
   Node, Pattern, SpreadElement, Statement, UpdateExpression } from 'acorn';
 import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
+import { urlOption } from './parameters.js';
 import { chunkTransfer, partition } from './chunk-transfer.js';
 import { StartupLoaders } from './loaders.js';
 import { BrowserContext, cookieQuery } from './browser-cookie.js';
@@ -538,7 +539,7 @@ export class StartupInterpreter {
     if (target.type !== 'MemberExpression' || target.object.type === 'Super') return;
     const v = this.stored(target.object, f);
     if (!v) return;
-    this.mutate(v);
+    if (!urlOption(v,fixedKey(target))) this.mutate(v);
     if (target.property.type === 'PrivateIdentifier') {
       f.scope.lookup('#' + target.property.name).privateField?.delete(v);
       return;
@@ -679,7 +680,7 @@ export class StartupInterpreter {
       if (accessor.set && !uncertain) this.invoke(accessor.set, [result], f.depth, receiver);
       else if (uncertain) forgetMembers(receiver);
     } else if (receiver) {
-      this.mutate(receiver);
+      if (!urlOption(receiver,key)) this.mutate(receiver);
       writeProperty(receiver, key, result);
     }
     return update && !n.prefix ? before : result;

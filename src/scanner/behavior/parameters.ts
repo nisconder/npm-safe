@@ -9,6 +9,9 @@ export interface ParameterList {
 export interface URLState {
   valid: boolean; params: Value; href: string; search: string; prefix: string;
 }
+// These own properties are copied by Node's URL-to-HTTP conversion. None
+// can change the authority or mutate the URL's underlying query.
+export const urlOption = (v: Value, key?: string) => v.urlObject?.valid && !!key && /^(?:method|headers|timeout)$/.test(key);
 export const headerName = /^[!#$%&'*+.^_\x60|~a-zA-Z0-9-]+$/;
 const cleanKey = (text: string, headers: boolean) => !headers ? text.toWellFormed() :
   headerName.test(text) ? text.toLowerCase() : undefined;
@@ -159,6 +162,21 @@ export function urlRead(state: URLState, key: 'href' | 'search'): Value {
   const u = new URL(state.href);
   u.search = query.text;
   return literal(u.href);
+}
+
+export function httpOptions(url: Value): Value {
+  if (!url.urlObject?.valid || !url.overrides) return empty;
+  const props = new Map<string,Value>();
+  for (const key of ['hostname','protocol','pathname','hash','method','headers','timeout']) {
+    const v = url.overrides.get(key);
+    if (v) props.set(key,v);
+  }
+  const port = url.overrides.get('port')?.text;
+  if (port) props.set('port',integer(Number(port)));
+  const path = props.get('pathname')?.text, search = urlRead(url.urlObject,'search');
+  props.set('search',search).set('href',urlRead(url.urlObject,'href'));
+  props.set('path',path && search.text !== undefined ? literal(path+search.text) : search);
+  return { truth:true, properties:props, shape:{ complete:true } };
 }
 
 export function parameterProperty(v: Value, key: string): Value {

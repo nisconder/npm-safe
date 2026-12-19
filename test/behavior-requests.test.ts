@@ -73,6 +73,25 @@ describe('one Node HTTP request at a time', () => {
     ]) assert.ok(check(src).flow,src);
   });
 
+  it('distinguishes enumerable Node options on a URL from changes to its authority', () => {
+    const prefix = 'const u=new URL(url);u.method="POST";u.headers={"X-Example":a};';
+    for (const src of [
+      'api.request(u).end(b)', 'api.request(u,()=>{}).end(b)',
+      'api.request(require("url").urlToHttpOptions(u)).end(b)',
+      'delete u.headers;api.request(u).end(a+b)',
+      'const req=api.request(u);u.headers={};req.end(b)',
+      'if(unknown)u.timeout=123;api.request(u).end(b)',
+    ]) assert.ok(check(prefix+src).flow,src);
+    for (const src of [
+      'u.hostname="localhost";api.request(u).end(a+b)',
+      'if(flag)u.host="localhost";api.request(u).end(a+b)',
+      'delete u.headers;api.request(u).end(b)',
+      'u.headers={};api.request(u).end(b)',
+      'api.request(u,{headers:{}}).end(b)',
+      'fetch(u,{method:"POST",body:b})',
+    ]) assert.equal(check(prefix+src).flow,undefined,src);
+  });
+
   it('never mixes handles, local targets, overwritten fields, aborted or detached writes', () => {
     for (const src of [
       'r.write(a);api.request(url,opts).end(b)', 'r.write(a);r.destroy();alias.end(b)',

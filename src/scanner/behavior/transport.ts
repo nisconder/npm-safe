@@ -53,7 +53,8 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text :
     first.urlObject?.valid === false ? undefined : first.text ?? first.urlPrefix;
   const endpoint = node && host !== undefined ? destination(host, true) : destination(url, false);
-  const headers = field(options, 'headers');
+  const headers = node && first.urlObject?.valid && !options.properties?.has('headers')
+    ? field(first,'headers') : field(options, 'headers');
   const pending = node && name.endsWith('.request'), initial = node ? requestHeaders(headers) : undefined;
   const data: Value[] = pending ? [] : [initial ? headerData(initial) :
     fetch && headers.headers ? parameterData(headers.headers) : headers];

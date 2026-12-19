@@ -4,7 +4,7 @@ import { identity, normalizedIdentity } from './query-values.js';
 import { openRequest, outgoing } from './request.js';
 import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
-import { parameterCall, parameters, urlRead, urlValue } from './parameters.js';
+import { httpOptions, parameterCall, parameters, urlRead, urlValue } from './parameters.js';
 import { processCall } from './subprocess.js';
 import { axiosClient } from './axios.js';
 import { executablePath, type EmbeddedActivation, type ImageWrite } from './embedded.js';
@@ -189,6 +189,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
         return normalizedIdentity(bound, false) ?? combine([bound]);
       return combine([bound ?? empty]);
     case 'URL': return direct ? empty : urlValue(args);
+    case 'node-url.urlToHttpOptions': return direct && count === 1 ? httpOptions(first) : empty;
     case 'response.text': case 'response.json': case 'response.arrayBuffer': {
       const body = bound?.fetchBody, data = combine([bound ?? empty]);
       if (body?.consumed) return empty;
