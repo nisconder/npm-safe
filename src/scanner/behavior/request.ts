@@ -122,6 +122,7 @@ export function outgoing(request: Value, name: string, args: Value[], calls: Cal
   if (flush && (args.length || p.flushed) || name === 'write' && !count || count > 2) return empty;
   const body = count ? first : empty, to = request.destination ?? 'unresolved';
   const previous = p.flushed ? p.payload.inputs?.length ?? 0 : 0;
+  const truncated = p.flushed ? p.payload.truncated : undefined;
   if (!p.flushed) {
     p.payload = combine([headerData(p.headers),p.payload]);
     p.flushed = true;
@@ -131,7 +132,7 @@ export function outgoing(request: Value, name: string, args: Value[], calls: Cal
   const file = p.client && (count === 1 || count === 2 && /^utf-?8$/i.test(second.text ?? '')) && filePayload(body);
   const covered = p.client && file && calls.sendFile?.(file,p.client,p.token) &&
     p.payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
-  if (!covered && to !== 'local' && (p.payload.inputs?.length ?? 0) > previous)
+  if (!covered && to !== 'local' && ((p.payload.inputs?.length ?? 0) > previous || p.payload.truncated !== truncated))
     calls.emit(p.payload,'http',to,undefined,p.token);
   if (callback) listen(p,callback,false,calls);
   if (name === 'end') {

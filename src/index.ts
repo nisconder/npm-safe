@@ -523,6 +523,6 @@ export { readProjectDependencies, type ProjectDependency } from './project-depen
 export { shouldFailCi, SECURITY_LEVEL_RANK } from './scanner/security-policy.js';
 export { planEvidenceReview, summarizeReviewCandidate, type EvidenceCandidate, type EvidenceLimits, type EvidenceQueue,
   type EvidenceSelection } from './scanner/review-queue.js';
-export type { BrowserCookie, DnsQuery, EmbeddedCode, FileBody, ShellTransfer, StartupActivity, StartupOperation,
+export type { BrowserCookie, ChunkTransfer, DnsQuery, EmbeddedCode, FileBody, ShellTransfer, TruncatedPayload, StartupActivity, StartupOperation,
   StartupAnalysis, StartupFlow, StartupPhase, StartupReview, ReviewReason } from './scanner/behavior/types.js';
 export { diffReleaseManifests, RELEASE_MANIFEST_FIELDS, type ManifestChange, type StartupActivityComparison } from './release-diff.js';

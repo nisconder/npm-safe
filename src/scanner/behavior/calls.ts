@@ -9,6 +9,7 @@ import { transfer } from './transport.js';
 import { jsonString, queryString, stringResult, stringSources } from './serialization.js';
 import { httpOptions, parameterCall, parameters, urlRead, urlValue } from './parameters.js';
 import { processCall } from './subprocess.js';
+import { prefix } from './outbound.js';
 import { axiosClient } from './axios.js';
 import { executablePath, type EmbeddedActivation, type ImageWrite } from './embedded.js';
 import { collection, entries, intrinsic, keyed, iterable, queryIteration } from './operations.js';
@@ -86,7 +87,8 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
     // A linked file body accounts for its host identifier. Keep independent evidence such as credentials.
     const covered = client && file && sendFile?.(file, client) &&
       payload.inputs?.every(x => x.kind === 'hostname' || x.kind === 'account');
-    if (!covered && destination !== 'local' && payload.inputs?.length) calls.emit(payload, channel.kind, destination);
+    if (!covered && destination !== 'local' && (payload.inputs?.length || payload.truncated))
+      calls.emit(payload, channel.kind, destination);
     if (mode === 'promise') return promise(response);
     if (mode === 'callback' || mode === 'request') schedule?.(callback, mode === 'request' ? [response] : [empty,response,bytes]);
     return empty;
@@ -175,6 +177,7 @@ export function builtin(callee: Value, args: Value[], loc: Location, calls: Call
       return filePayload ? { ...value, filePayload } : value;
     }
     case 'querystring.stringify': case 'querystring.encode': return direct ? queryString(args) : empty;
+    case 'string.prefix': return bound && direct ? prefix(bound,args,loc) : empty;
     case 'String': {
       const key = keyOfValue(first);
       return direct && (!count || key !== undefined) ? literal(key ?? '') : stringResult(stringSources([first]));

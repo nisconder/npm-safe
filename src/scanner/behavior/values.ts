@@ -1,7 +1,7 @@
 import type { Function as FunctionNode } from 'acorn';
 import type { WriteStream } from './async-files.js';
 import type { Outgoing } from './request.js';
-import type { InputKind, Location, Origin } from './types.js';
+import type { InputKind, Location, Origin, TruncatedPayload } from './types.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { AnalysisLimit } from './program.js';
 import type { ConfigValue } from './config-flow.js';
@@ -21,6 +21,7 @@ export type Value = Readonly<{
   symbol?: string; integer?: number; decimal?: number; text?: string; boolean?: boolean; truth?: boolean; nil?: 'null' | 'undefined';
   chunks?: { valid: boolean; split: Location; inputs: readonly Origin[] };
   stringData?: true; urlPrefix?: string; beforeFragment?: Value;
+  leading?: number; truncated?: TruncatedPayload;
   searchParams?: ParameterList; headers?: ParameterList; urlObject?: URLState;
   // Body identity survives only text-preserving transformations.
   responseText?: symbol; fetchBody?: { consumed: boolean }; fileText?: FileText; filePayload?: FilePayload;
@@ -96,6 +97,7 @@ export function items(v?: Value, sparse = false): Value[] | undefined {
 
 export function combine(values: readonly Value[], include?: (value: Value) => boolean): Value {
   const origins = new Map<InputKind, Origin>();
+  let truncated: TruncatedPayload | undefined;
   // Read at the sink so writes through aliases supersede earlier inputs.
   const seen = new Set<Value>(), pending = [...values].reverse();
   let visits = 0;
@@ -105,6 +107,7 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     if (seen.has(value)) continue;
     seen.add(value);
     if (include && !include(value)) continue;
+    truncated ??= value.truncated;
     for (const origin of value.inputs ?? []) if (!origins.has(origin.kind)) origins.set(origin.kind, origin);
     if (value.urlObject?.valid) pending.push(value.urlObject.params);
     if (value.searchParams?.valid) {
@@ -114,7 +117,8 @@ export function combine(values: readonly Value[], include?: (value: Value) => bo
     }
     if (value.properties) pending.push(...[...value.properties.values()].reverse());
   }
-  return origins.size ? { inputs: [...origins.values()] } : empty;
+  const result = origins.size ? { inputs: [...origins.values()] } : empty;
+  return truncated ? { ...result, truncated } : result;
 }
 
 export const mutatesArray = /^(?:pop|push|shift|unshift|splice|reverse|sort|fill|copyWithin)$/;
@@ -175,6 +179,7 @@ export function property(v: Value, key: string, loc: Location): Value {
   if (name === 'global') return globals(key);
   if (v.chunks) return method('chunks.use');
   if (v.stringData && key === 'match') return method('string.match');
+  if (v.stringData && /^(?:slice|substring|substr)$/.test(key)) return method('string.prefix');
   if (v.searchParams || v.headers) return parameterProperty(v,key);
   if (v.urlObject) {
     if (key === 'href' || key === 'search') return urlRead(v.urlObject,key);

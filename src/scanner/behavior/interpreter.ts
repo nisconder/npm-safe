@@ -3,6 +3,7 @@ import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, 
 import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
 import { urlOption } from './parameters.js';
+import { outbound } from './outbound.js';
 import type { NodeCommand } from './node-command.js';
 import { chunkTransfer, partition } from './chunk-transfer.js';
 import { StartupLoaders } from './loaders.js';
@@ -44,7 +45,8 @@ function concatenate(values: Value[]): Value {
   const hash = values.findIndex(v => v.beforeFragment || v.text?.includes('#'));
   const before = hash < 0 ? undefined : stringSources([...values.slice(0,hash), values[hash].beforeFragment ?? empty]);
   const inputs: Value = { ...combined, ...(before ? { beforeFragment: before } : {}), ...(queryParts ? { queryParts } : {}),
-    ...(combined.inputs && values.some(v => v.text !== undefined || v.stringData) ? { stringData: true } : {}) };
+    ...((combined.inputs || combined.truncated) && values.some(v => v.text !== undefined || v.stringData)
+      ? { stringData:true, leading:values[0]?.text?.length ?? values[0]?.leading ?? 0 } : {}) };
   let text = '';
   for (const v of values) {
     if (v.text === undefined || text.length + v.text.length > 2048) {
@@ -1104,6 +1106,11 @@ export class StartupInterpreter {
           if (flow) this.evidence.recordShell(this.phase, f.path, loc, flow);
         },
         emit: (value, kind, destination, write, request) => {
+          if (!this.target && kind === 'http' && destination === 'external' && value.truncated &&
+              outbound(value.inputs ?? []) !== 'sensitive') {
+            this.evidence.review({ phase:this.phase, reason:'truncated-payload', location:loc, truncated:value.truncated },request);
+            return;
+          }
           if (value.config?.kind === 'text' && !this.target) {
             this.evidence.record({
               phase: this.phase, startupPath: f.path, destination, sink: { ...loc, kind },

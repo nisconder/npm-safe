@@ -47,11 +47,14 @@ export interface StartupFlow {
   readonly destination: 'external' | 'unresolved' | 'runtime';
 }
 
-export type ReviewReason = 'unresolved-destination' | 'single-identifier'
+/** Sources belong to the original string. Their presence in the prefix is uncertain. */
+export interface TruncatedPayload { readonly cut: Location; readonly sources: readonly Origin[] }
+export type ReviewReason = 'unresolved-destination' | 'single-identifier' | 'truncated-payload'
   | 'analysis-limit' | 'unparsed-entry' | 'missing-entry';
 
 export interface StartupReview {
   readonly phase: StartupPhase; readonly reason: ReviewReason; readonly location: Location; readonly flow?: StartupFlow;
+  readonly truncated?: TruncatedPayload;
 }
 
 /** A reachable operation alone is evidence for comparison, never an alert. */

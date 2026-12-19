@@ -198,6 +198,15 @@ function replacer, custom serializer or active cycle. The built-in
 accepts simple fields and primitive array elements. A nested object alone
 does not supply its inner fields to that encoder.
 
+When an external HTTP request uses a fixed, positive-length prefix of
+an otherwise sensitive string, the scanner can return a
+`truncated-payload` review. The original sources, the cut and the send
+location are available under `startupAnalysis.reviews`. The review
+contains no payload text. Sources from a partial value cannot complete
+an alert with a separate identifier. A negative scan with this gap is
+inconclusive. If later writes on the same request independently establish
+a full flow, that flow replaces its provisional review.
+
 For a string split by a recognized global all-character pattern with
 a lower bound of one, `startupFlow.chunks` can describe a complete
 `for...of` traversal. The analyzer matches pattern syntax without executing

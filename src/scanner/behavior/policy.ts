@@ -1,5 +1,6 @@
 import { rule, violation, Kind, Level, type ScanFinding } from '../content-rule.js';
 import type { ShellFlow } from './shell-flow.js';
+import { outbound } from './outbound.js';
 import type { Location, StartupActivity, StartupFlow, StartupOperation, StartupPhase, StartupReview } from './types.js';
 
 const suspect = Kind.SuspiciousDep;
@@ -79,10 +80,9 @@ export function decideStartupFlow(flow: StartupFlow): Disposition {
     if (kind === 'script-file') return write && has('remote-response') ? 'alert' : 'ignore';
     return has('remote-response') || has('request-input') ? 'alert' : 'ignore';
   }
-  const identifiers = (['hostname', 'account', 'interfaces'] as const).filter(has).length;
-  if (has('credential') || has('environment') || identifiers >= 2 || identifiers && has('directory'))
-    return external ? 'alert' : 'unresolved-destination';
-  return identifiers && external ? 'single-identifier' : 'ignore';
+  const risk = outbound(inputs);
+  if (risk === 'sensitive') return external ? 'alert' : 'unresolved-destination';
+  return risk === 'single' && external ? 'single-identifier' : 'ignore';
 }
 
 export class StartupEvidence {
@@ -110,9 +110,15 @@ export class StartupEvidence {
     this.record({ phase, startupPath, inputs: kinds.map(kind => ({ ...loc, kind })), shell,
       sink: { ...loc, kind: shell.client === 'nslookup' ? 'dns' : 'http' }, destination: 'external' });
   }
-  review(item: StartupReview): void {
+  review(item: StartupReview, request?: symbol): void {
+    if (request && (item.truncated || item.reason === 'single-identifier') &&
+        (this.partial.has(request) || this.partial.size < 32)) {
+      if (!this.partial.has(request) || item.truncated) this.partial.set(request,item);
+      return;
+    }
     // Report optional path limits separately from unresolved transfers.
-    if ((item.phase === 'module' || item.phase === 'bin') && !item.flow) this.deferred.add(item.location.filePath);
+    if ((item.phase === 'module' || item.phase === 'bin') && !item.flow && !item.truncated)
+      this.deferred.add(item.location.filePath);
     else if (this.completed.length < 8 && !this.completed.some(r => r.phase === item.phase && r.reason === item.reason))
       this.completed.push(item);
   }
@@ -124,12 +130,8 @@ export class StartupEvidence {
     if (moduleLoad) flow = { ...flow, moduleLoad };
     // A later write can complete the same request without also creating
     // a single-identifier review. Unrelated requests keep their reviews.
-    if (request && decision === 'single-identifier' && (this.partial.has(request) || this.partial.size < 32)) {
-      if (!this.partial.has(request)) this.partial.set(request,{ phase, reason:decision, location:sink, flow });
-      return;
-    }
+    if (decision !== 'alert') return this.review({ phase, reason: decision, location: sink, flow },request);
     if (request) this.partial.delete(request);
-    if (decision !== 'alert') return this.review({ phase, reason: decision, location: sink, flow });
     const hit = finding(flow);
     if (!this.findings.has(hit.ruleId)) this.findings.set(hit.ruleId, { ...hit,
       filePath: sink.filePath, lineNumber: sink.line, startupPath, startupFlow: flow });

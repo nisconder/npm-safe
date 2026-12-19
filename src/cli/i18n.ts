@@ -35,6 +35,8 @@ const messages: Record<string, readonly [string, string]> = {
   "review.nonemptyFile": ["nonempty file text ({location})", "文件文本非空（{location}）"],
   "review.bodyJson": ["JSON body ({location})", "JSON 请求正文（{location}）"],
   "review.chunks": ["split at {split}, send each part at {loop}", "在 {split} 分段，在 {loop} 遍历发送"],
+  "review.truncated": ["Prefix at {cut} sent at {sink}. Included fields are uncertain.",
+    "在 {cut} 截取前缀，在 {sink} 发送。无法确认包含哪些字段。"],
   "review.bodyText": ["text body", "文本请求正文"],
   "review.decoded": ["decode {encoding} ({location})", "解码 {encoding}（{location}）"],
   "review.browserContext": ["browser context", "浏览器环境"],

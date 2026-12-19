@@ -4,7 +4,8 @@ import { combine, empty, fields, items, keyOfValue, literal, type Value } from '
 /** Capture a string at conversion time. Later mutations of an object or
  * repeated keys in a different request cannot change its provenance. */
 export function stringResult(v: Value): Value {
-  return v.inputs?.length ? { inputs: v.inputs, stringData: true } : empty;
+  return v.inputs?.length || v.truncated ? { ...(v.inputs ? { inputs:v.inputs } : {}),
+    ...(v.truncated ? { truncated:v.truncated } : {}), ...(v.leading ? { leading:v.leading } : {}), stringData:true } : empty;
 }
 
 /** Default string coercion of an object does not expose its properties.
@@ -52,6 +53,29 @@ function allowList(replacer: Value | undefined): Set<string> | null | undefined 
   return result;
 }
 
+// Count only public JSON syntax and known scalar fields before the first
+// possible input. Unknown properties can be omitted. A replacer array
+// determines the key order, including for integer-like keys.
+function jsonLeading(value: Value, keys: Set<string> | null): number {
+  const fieldsOf = fields(value);
+  if (!fieldsOf) return 1;
+  const names = keys ? [...keys] : Object.keys(Object.fromEntries(fieldsOf));
+  let count = 1, earliest = Infinity;
+  for (const name of names) {
+    const item = fieldsOf.get(name);
+    if (!item || item.nil === 'undefined' || item.closure || item.klass) continue;
+    const keyLength = JSON.stringify(name).length + 1;
+    if (item.text !== undefined) count += keyLength + JSON.stringify(item.text).length + 1;
+    else if (item.nil || item.integer !== undefined || item.boolean !== undefined)
+      count += keyLength + keyOfValue(item)!.length + 1;
+    else {
+      const string = item.stringData || item.queryParts || item.localDirectory;
+      earliest = Math.min(earliest,count+keyLength+(string ? 1+(item.leading ?? 0) : 0));
+    }
+  }
+  return Number.isFinite(earliest) ? earliest : 1;
+}
+
 /** Only traverse JSON-visible fields. A replacer array filters object keys
  * at every level, not array positions. Cycles on the current path would
  * throw. A repeated reference in a different branch is perfectly legal. */
@@ -69,6 +93,7 @@ export function jsonString(value: Value, replacer?: Value): Value {
     if (props?.has('toJSON') || v.overrides?.has('toJSON')) return false;
     const environment = v.inputs?.some(x => x.kind === 'environment');
     if (v.inputs && (!keys || !environment || v.stringData || v.symbol === 'buffer')) sources.push({ inputs: v.inputs });
+    if (v.truncated) sources.push({truncated:v.truncated});
     if (props) {
       active.add(v);
       if (v.sequence || v.oversizedArray) {
@@ -85,7 +110,10 @@ export function jsonString(value: Value, replacer?: Value): Value {
     done.add(v);
     return true;
   };
-  return visit(value, 0) ? stringResult(combine(sources)) : empty;
+  if (!visit(value,0)) return empty;
+  const result = stringResult(combine(sources));
+  if (!result.stringData) return empty;
+  return { ...result, leading:jsonLeading(value,keys) };
 }
 
 /** node:querystring encodes primitive fields and one array level. Nested
@@ -100,8 +128,8 @@ export function queryString(args: Value[]): Value {
   const result: Value[] = [];
   for (const field of props.values()) {
     for (const part of items(field) ?? [field]) {
-      if (part.inputs && !part.properties && (!part.symbol || part.symbol === 'local-path') && !part.urlObject &&
-          (part.stringData || !part.inputs.some(x => x.kind === 'interfaces'))) result.push(part);
+      if ((part.inputs || part.truncated) && !part.properties && (!part.symbol || part.symbol === 'local-path') &&
+          !part.urlObject && (part.stringData || !part.inputs?.some(x => x.kind === 'interfaces'))) result.push(part);
     }
   }
   return stringResult(combine(result));
