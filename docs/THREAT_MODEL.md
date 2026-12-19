@@ -51,7 +51,11 @@ Other text formats retain their broader same-file heuristic.
 `content-socket-shell` reports a local flow linking a TCP connection to both
 input and output of the same spawned shell. It checks the Node module bindings
 and the identity of each stream endpoint. The rule covers direct lexical forms
-within one file.
+within one file. The [TCP port and host](https://nodejs.org/api/net.html#socketconnectport-host-connectlistener)
+can be literals or references through up to six visible `const` initializers.
+Loopback addresses and unresolved endpoints are excluded. Private network
+peers can be distinct machines. The finding describes published code and
+does not establish that the connection was attempted during installation.
 
 `content-install-stream-launch` follows a direct CommonJS install hook through
 an HTTP response, the file stream receiving that response, and the stream's

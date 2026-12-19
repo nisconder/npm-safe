@@ -1,5 +1,7 @@
 import { candidate, rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
-import { inspect, type Tokens } from './source-inspection.js';
+import { isIP } from 'node:net';
+import { inspect, type Inspection, type Range, type Tokens } from './source-inspection.js';
+import { domainLabel } from './behavior/transport.js';
 import { findProcessCommand } from './content-network-signals.js';
 
 export const SOCKET_SHELL_RULE = rule('socket-shell', 'Remote socket connected to shell input and output',
@@ -7,7 +9,34 @@ export const SOCKET_SHELL_RULE = rule('socket-shell', 'Remote socket connected t
   'A local flow connects the same Node TCP socket to both input and output of a spawned shell.');
 
 const SHELL = /^(?:sh|bash|dash|zsh|cmd|powershell|pwsh)(?:\.exe)?$/i;
-const LOOPBACK = /^(?:localhost\.?|.*\.localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[?::(?:1)?\]?)$/i;
+
+/** Resolve only a literal or a short chain of preceding const initializers.
+ * Parameters, computed values and writes do not establish a fixed peer. */
+function constant(s: Inspection, range?: Range): Range | undefined {
+  for (let depth=0; range && depth<=6; depth++) {
+    if (range.end !== range.start + 1) return;
+    if (!s.id(range.start)) return range;
+    const r = s.init(range.start);
+    if (!r || r.end > range.start || s.id(r.start-3) !== 'const' ||
+        s.id(r.start-2) !== s.id(range.start) || s.v(r.start-1) !== '=') return;
+    range = r;
+  }
+}
+
+export function fixedSocketPeer(s: Inspection, args: Range[]): boolean {
+  const port = constant(s,args[0]), host = s.one(constant(s,args[1]));
+  if (!port || s.tokens[port.start]?.kind !== 'number' || !host || host.length > 254) return false;
+  const n = s.v(port.start);
+  if (!/^[1-9]\d{0,4}$/.test(n) || Number(n)>65535) return false;
+  const ipv6 = isIP(host) === 6;
+  if (!ipv6 && !host.replace(/\.$/,'').split('.').every(part=>domainLabel.test(part))) return false;
+  // A private network peer can still be a different machine. Keep this
+  // rule's loopback exclusion separate from the HTTP exposure policy.
+  try {
+    const name = new URL('http://'+(ipv6 ? '['+host+']' : host)).hostname.replace(/\.$/,'');
+    return !/(?:^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::(?:1|ffff:(?:7f[0-9a-f]{2}:[0-9a-f]+|0:0))?\]$/.test(name);
+  } catch { return false; }
+}
 
 export const hasSocketShellCandidate = candidate('child_process', 'net', 'Socket', 'connect', 'pipe', 'stdin', /stdout|stderr/);
 
@@ -26,9 +55,7 @@ export function findSocketShell(source: string, filePath: string, tokens: Tokens
     const net = stable(a + 1, 'Socket');
     if (!net || net.end !== net.start + 4 || !is(net.start, 'require', '(') || !s.global(net.start, 'require') ||
         !/^(?:node:)?net$/.test(s.str(net.start + 2) ?? '') || v(net.start + 3) !== ')') continue;
-    const [port, addr] = s.args(i + 3), host = s.one(addr), n = v(port.start);
-    if (port.end === port.start + 1 && tokens[port.start].kind === 'number' && /^\d+$/.test(n) &&
-        Number(n) >= 1 && Number(n) <= 65535 && host && !LOOPBACK.test(host)) sockets.add(a);
+    if (fixedSocketPeer(s,s.args(i+3))) sockets.add(a);
   }
   if (!sockets.size) return;
   findProcessCommand(source, tokens, ({ args, method, firstToken: i, end, constant }) => {
