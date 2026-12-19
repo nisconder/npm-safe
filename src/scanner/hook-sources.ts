@@ -7,6 +7,7 @@ export class HookSources {
   readonly builds = new Map<string, string>();
   readonly credentials = new Map<string, string>();
   readonly probes = new Map<string, string>();
+  readonly privileged = new Map<string, string>();
   readonly encoded = new Map<string, string>();
   readonly launchers = new Map<string, string>();
   readonly helpers = new Map<string, string>();
@@ -43,7 +44,10 @@ export class HookSources {
         text.includes('class') && text.includes('exports') && text.includes('get'));
       const launcher = path.length <= 512 && text.includes('child_process') && text.includes('.py') &&
         text.includes('python') && text.includes('__dirname') && !example.test(path);
-      if (!(credential || probe || encoded || launcher) || !this.reserve(text)) return;
+      const elevated = text.includes('sudo') && text.includes('wget') && text.includes('chmod') &&
+        text.includes('execSync') && !example.test(path);
+      if (!(credential || probe || encoded || launcher || elevated) || !this.reserve(text)) return;
+      if (elevated) this.privileged.set(path, text);
       if (credential) this.credentials.set(path, text);
       if (probe) this.probes.set(path, text);
       if (encoded) this.encoded.set(path, text);

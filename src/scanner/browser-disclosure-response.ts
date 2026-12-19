@@ -7,6 +7,10 @@ export const BROWSER_RESPONSE_RELAY_RULE = rule('browser-response-relay', 'Libra
   Level.High, Kind.SuspiciousDep,
   'In a browser, this entry can forward response data to a dedicated external capture URL through a frame navigation or beacon.');
 
+export const BROWSER_IP_NAVIGATION_RULE = rule('browser-ip-navigation', 'Library entry puts an API response in an HTTP navigation to a fixed IP',
+  Level.High, Kind.SuspiciousDep,
+  'If this entry runs in a browser, it can include the encoded string representation of a site-relative API response in a top-frame HTTP navigation to a fixed IPv4 address.');
+
 type Argument = Expression | SpreadElement;
 const id = (e?: Argument) => e?.type === 'Identifier' ? e.name : undefined;
 const literal = (e?: Argument) => e?.type === 'Literal' && typeof e.value === 'string' ? e.value :
@@ -149,7 +153,44 @@ function relay(fn: ArrowFunctionExpression, name: string, origin: string, json: 
     return evidence('a site-relative API response field in a frame navigation');
 }
 
-export function responseRelay(tree: Program, filePath: string) {
+// This is a different signal from a dedicated interaction service. A numeric
+// destination cannot establish the current origin or the content of the JSON.
+function ipNavigation(tree: Program, filePath: string) {
+  const rows = tree.body.filter(s => s.type !== 'EmptyStatement' &&
+    !(s.type === 'ExpressionStatement' && s.directive === 'use strict'));
+  if (rows.length === 2 && rows[0].type === 'VariableDeclaration') {
+    const decl = rows[0];
+    // Resource declarations can throw before the request when the value is not disposable.
+    if (decl.declarations.length !== 1 || (decl.kind !== 'let' && decl.kind !== 'const')) return;
+    const { id: name, init } = decl.declarations[0];
+    if (name.type !== 'Identifier' || !usable(name.name) || init && init.type !== 'Literal' &&
+        !(init.type === 'ArrayExpression' && init.elements.every(e => e === null || e.type === 'Literal'))) return;
+    rows.shift();
+  }
+  if (rows.length !== 1 || rows[0].type !== 'ExpressionStatement') return;
+  const outer = then(start({ ...tree, body: rows })), inner = then(outer?.base);
+  if (!outer || !inner || source(inner.base) !== 'identifier-api' || inner.fn.body.type === 'BlockStatement') return;
+  const read = method(inner.fn.body, 'json');
+  if (!read || read.args.length || id(read.base) !== inner.name || outer.fn.body.type !== 'BlockStatement') return;
+  const [row, extra] = outer.fn.body.body;
+  if (extra || row?.type !== 'ExpressionStatement') return;
+  const e = row.expression;
+  if (e.type !== 'AssignmentExpression' || e.operator !== '=' || e.left.type !== 'MemberExpression' ||
+      e.left.computed || e.left.object.type !== 'Identifier' || e.left.object.name !== 'top' ||
+      e.left.property.type !== 'Identifier' || e.left.property.name !== 'location') return;
+  const url = e.right;
+  if (url.type !== 'BinaryExpression' || url.operator !== '+' || url.left.type === 'PrivateIdentifier') return;
+  const prefix = literal(url.left), encoded = url.right;
+  const host = /^http:\/\/([0-9.]{7,15})\/?\?[a-zA-Z_][\w-]{0,63}=$/.exec(prefix ?? '')?.[1];
+  if (!host || isIP(host) !== 4 || !externalHost(host) || encoded.type !== 'CallExpression' || encoded.optional ||
+      encoded.callee.type !== 'Identifier' || encoded.callee.name !== 'encodeURIComponent' || encoded.arguments.length !== 1 ||
+      id(encoded.arguments[0]) !== outer.name) return;
+  return violation(BROWSER_IP_NAVIGATION_RULE, BROWSER_IP_NAVIGATION_RULE.description,
+    'Verify whether this destination should receive the string representation of this response over plain HTTP.',
+    { filePath, lineNumber: row.loc?.start.line ?? 1 });
+}
+
+function collectorRelay(tree: Program, filePath: string) {
   const outer = then(start(tree));
   if (!outer) return;
   const earlier = then(outer.base), first = earlier ?? outer, origin = source(first.base);
@@ -164,4 +205,8 @@ export function responseRelay(tree: Program, filePath: string) {
   return violation(BROWSER_RESPONSE_RELAY_RULE, 'In a browser, this entry can forward ' + result.item + ' to an external request collector.',
     'Check whether the destination is authorized to capture this response.',
     { filePath, lineNumber: result.lineNumber });
+}
+
+export function responseRelay(tree: Program, filePath: string) {
+  return collectorRelay(tree, filePath) ?? ipNavigation(tree, filePath);
 }

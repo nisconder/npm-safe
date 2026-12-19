@@ -1,7 +1,7 @@
-/** Resolve one Node root export under a declared loading method. Undefined
+/** Resolve one root export under a declared loading method and target. Undefined
  * inside a condition map means no condition matched, so its parent can try
  * the next key. Null blocks fallback, including unsupported target shapes. */
-export function rootExport(exports: unknown, method: 'import' | 'require'): string | undefined {
+export function rootExport(exports: unknown, method: 'import' | 'require', platform: 'node' | 'browser' = 'node'): string | undefined {
   let remaining = 128;
   function target(value: unknown, depth: number): string | null | undefined {
     if (depth > 8) return null;
@@ -21,8 +21,11 @@ export function rootExport(exports: unknown, method: 'import' | 'require'): stri
     if (remaining < 0 || keys.some(k => /^(?:0|[1-9]\d{0,9})$/.test(k) && Number(k) < 4294967295)) return null;
     for (const key of keys) {
       // Support for synchronous ES modules depends on Node version and flags.
-      if (key === 'module-sync') return null;
-      if (key !== method && key !== 'default' && key !== 'node' && key !== 'node-addons') continue;
+      if (platform === 'node' && key === 'module-sync') return null;
+      // Build-specific ordering or aliases need a bundler configuration.
+      if (platform === 'browser' && ['webpack', 'module', 'production', 'development'].includes(key)) return null;
+      if (key !== method && key !== 'default' && key !== platform &&
+          !(platform === 'node' && key === 'node-addons')) continue;
       const found = target(map[key], depth + 1);
       if (found !== undefined) return found;
     }

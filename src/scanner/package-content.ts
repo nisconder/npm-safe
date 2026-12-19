@@ -4,7 +4,8 @@ import { TarNames, extendedHeader, tarSize, checksum, integrityResult } from './
 import { addAbortSignal } from 'node:stream';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
-import { BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, findBrowserDisclosure, hasBrowserDisclosureCandidate } from './content-browser-disclosure.js';
+import { BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, findBrowserEvidence, hasBrowserDisclosureCandidate } from './content-browser-disclosure.js';
+import { BROWSER_IP_NAVIGATION_RULE } from './browser-disclosure-response.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
 import { findInstallEnvironmentStream, hasEnvironmentStreamCandidate, INSTALL_ENVIRONMENT_STREAM_RULE } from './content-install-environment-stream.js';
@@ -29,6 +30,7 @@ import { EXPORT_OUTPUT_RULE, findExportOutput, hasExportOutputCandidate } from '
 import { INSTALL_CREDENTIAL_WRITE_RULE } from './content-install-credential-write.js';
 import { COMPANION_CHANNEL_RULE } from './content-companion-channel.js';
 import { INSTALL_PROBE_RULE } from './content-install-probe.js';
+import { PRIVILEGED_INSTALL_RULE } from './content-privileged-install.js';
 import { BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE } from './content-script-transfer.js';
 import { PRIVATE_PUBLICATION_RULE, findPrivatePublication, hasPrivatePublicationCandidate } from './content-private-publication.js';
 import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN } from './content-remote-shell.js';
@@ -48,7 +50,8 @@ import { findWrittenTransfer, hasWrittenTransferCandidate, SELF_REMOVING_TRANSFE
 import { findSourceReference, SOURCE_REFERENCE_RULE } from './content-source-reference.js';
 import { findSdkSubscriptionReference, SDK_SUBSCRIPTION_RULE } from './content-sdk-subscription.js';
 import { ReportedSessionFiles, REPORTED_SESSION_RULE } from './content-reported-session.js';
-import { DependencyPaddingCheck, DEPENDENCY_PADDING_RULE } from './content-dependency-padding.js';
+import { DependencyPaddingCheck, DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE,
+  METADATA_COLLECTOR_RULE } from './content-dependency-padding.js';
 import { DEPENDENCY_PROBE_RULE, findDependencyProbe, hasDependencyProbeCandidate } from './content-dependency-probe.js';
 import { findSshAuthorization, hasSshAuthorizationCandidate, SSH_AUTHORIZATION_RULE } from './content-ssh-authorization.js';
 import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_REQUEST_RULE, LOAD_SENSITIVE_REQUEST_RULE } from './content-install-sensitive-request.js';
@@ -76,10 +79,11 @@ export interface PackageContentScanResult {
 }
 
 export const CONTENT_SCAN_RULES = [
-  DEPENDENCY_PADDING_RULE, BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
+  DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE, METADATA_COLLECTOR_RULE,
+  BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, BROWSER_IP_NAVIGATION_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
   ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE, INSTALL_CREDENTIAL_WRITE_RULE,
   PRIVATE_PUBLICATION_RULE, COMPANION_CHANNEL_RULE,
-  INSTALL_PROBE_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
+  INSTALL_PROBE_RULE, PRIVILEGED_INSTALL_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
   SOURCE_REFERENCE_RULE, SDK_SUBSCRIPTION_RULE, REPORTED_SESSION_RULE, DEPENDENCY_PROBE_RULE, SSH_AUTHORIZATION_RULE,
   PLUGIN_HOST_RESPONSE_RULE, STARTUP_HOST_QUERY_RULE, SCHEDULED_PUBLICATION_RULE, STANDALONE_PUBLICATION_RULE,
@@ -400,7 +404,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         if (candidate(text) && !(lexical ??= tokenize()).truncated) return find(text, file, lexical.tokens);
       }
       const startup = (f?: ScanFinding) => hooks.addStartupFinding(path, f);
-      hooks.addBrowserFinding(path, check(hasBrowserDisclosureCandidate, (s, p, t) => findBrowserDisclosure(s, p, t, limit)));
+      hooks.addBrowserFinding(path, check(hasBrowserDisclosureCandidate, (s, p, t) => findBrowserEvidence(s, p, t, limit)));
       hooks.addExportOutput(path, check(hasExportOutputCandidate, (s, p, t) => findExportOutput(s, p, t, limit)));
       hooks.addPrivatePublication(path, check(hasPrivatePublicationCandidate, (s, p, t) => findPrivatePublication(s, p, t, limit)));
       startup(check(hasScheduledPublicationCandidate, findScheduledPublication));

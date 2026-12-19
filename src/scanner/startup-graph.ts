@@ -11,17 +11,18 @@ const MAX_DEPTH = 6, MAX_VISITS = 48, MAX_IMPORTS = 64, MAX_TOKENS = 8192;
 // The syntax graph rejects any collision. The interpreter can inspect unrelated paths.
 export function archiveIndex(root: string, entries: ReadonlyMap<string, string>) {
   const prefix = root + '/', files = new Set<string>(), names = new Map<string, string>();
-  let unique = true, safe = true;
+  let unique = true, safe = true, protocolTree = false;
   for (const [path, kind] of entries) {
     if (!path.startsWith(prefix)) continue;
     const relative = path.slice(prefix.length), key = relative.toLowerCase(), collision = names.has(key);
+    if (/^https?:(?:\/|$)/.test(key)) protocolTree = true;
     if (kind !== 'directory') files.add(relative);
     if (collision) unique = false;
     if (collision || kind === 'unusable') safe = false;
     names.set(key, collision || kind === 'unusable' ? '' : relative);
   }
   const ambiguous = (name: string) => (names.get(name.toLowerCase()) ?? name) !== name;
-  return { prefix, files, names, ambiguous, unique, safe };
+  return { prefix, files, names, ambiguous, unique, safe, protocolTree };
 }
 
 function ordinary(path: string): boolean {

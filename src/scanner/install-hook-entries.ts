@@ -10,10 +10,12 @@ import { InstallCredentialWriteCheck } from './content-install-credential-write.
 import { CompanionChannelCheck } from './content-companion-channel.js';
 import { BuildEnvironmentCheck, findHookTransfer } from './content-script-transfer.js';
 import { InstallProbeCheck } from './content-install-probe.js';
+import { findPrivilegedInstall } from './content-privileged-install.js';
 import { SESSION_RELAY_RULE, sessionClientAvailable, sessionClientShadowed } from './content-session-relay.js';
 import { PROFILE_TABLE_RULE } from './content-profile-table.js';
 import { sensitiveRequestFinding } from './content-install-sensitive-request.js';
 import type { PluginResponseEvidence } from './content-plugin-response.js';
+import type { BrowserEvidence } from './content-browser-disclosure.js';
 import { shellTokens } from './readme-shell-signals.js';
 import { archiveIndex, StartupGraph, implicitMain } from './startup-graph.js';
 import { StartupSources, type BehaviorReport, type ManifestTransfer } from './behavior/archive.js';
@@ -26,7 +28,7 @@ import type { ArchiveLifecycleFacts } from './github-api-maintenance-auth.js';
 import type { Format } from './behavior/program.js';
 import { nodeCommand, type NodeCommand } from './behavior/node-command.js';
 type FileEvidence = {
-  browser?: ScanFinding; exportedOutput?: ScanFinding; privatePublication?: ScanFinding;
+  browser?: BrowserEvidence; exportedOutput?: ScanFinding; privatePublication?: ScanFinding;
   request?: number; transfer?: number; plugin?: PluginResponseEvidence[]; startup?: ScanFinding[];
   install?: { finding: ScanFinding; required?: string; format: Format }[];
 };
@@ -99,14 +101,16 @@ export class InstallHookEntries {
   private readonly files = new Map<string, FileEvidence>();
   private sessionClient = false;
   private sessionDependency = false;
+  private libraryPreinstall?: string;
   private readonly compatibleClientScopes = new Set<string>();
   private unshadowedSessionClient?: boolean;
   private readonly meta: {
+    browser?: (string | undefined)[];
     root?: string; main?: string; implicit?: string; esm?: string; name?: string; preSession?: string[]; first?: StartupPhase;
     exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean;
   } = {};
 
-  constructor(limit?: number) {
+  constructor(private readonly limit?: number) {
     const { encoded, credentials, launchers, helpers, builds, probes } = this.hookSources;
     this.encodedHost = new EncodedHostCheck(encoded, limit);
     this.credentialWrite = new InstallCredentialWriteCheck(credentials, limit);
@@ -158,6 +162,14 @@ export class InstallHookEntries {
     m.main = local(m.exports ? rootExport(pkg.exports, 'require') : pkg.main ?? 'index.js');
     m.implicit = !m.exports && !m.main && typeof pkg.main === 'string' ? pkg.main : undefined;
     if (m.exports) m.esm = local(rootExport(pkg.exports, 'import'));
+    // An explicit browser map may replace or disable the entry. Leave aliases
+    // unresolved. Do not fall back to Node when a browser choice is blocked.
+    if (m.exports) {
+      m.browser = Object.hasOwn(pkg, 'browser') ? [] : [
+        local(rootExport(pkg.exports, 'require', 'browser')), local(rootExport(pkg.exports, 'import', 'browser')),
+      ];
+    } else if (Object.hasOwn(pkg, 'browser')) m.browser = [local(pkg.browser)];
+    else if (Object.hasOwn(pkg, 'module')) m.browser = [local(pkg.module)];
     for (const v of record(pkg.bin) ? Object.values(pkg.bin) : [pkg.bin]) {
       if (this.bins.size >= 8) break;
       const bin = typeof v === 'string' && v.length <= 512 && local(v);
@@ -165,6 +177,13 @@ export class InstallHookEntries {
     }
     if (!record(pkg.scripts)) return;
     this.build.read(pkg.scripts, posix.dirname(path));
+    const pre = pkg.scripts.preinstall;
+    if (typeof pre === 'string' && pre.length <= 512 && m.main && !m.exports &&
+        (!Object.hasOwn(pkg, 'directories') || record(pkg.directories) && !Object.hasOwn(pkg.directories, 'bin')) &&
+        !['os', 'cpu', 'libc', 'bin', 'gypfile', 'browser', 'module'].some(k => Object.hasOwn(pkg, k))) {
+      const target = /^[ \t]*node[ \t]+((?:\.\/)?(?:[\w-]+\/)*[\w][\w.-]*\.c?js)[ \t]*$/.exec(pre)?.[1];
+      if (target && !target.startsWith('-') && local(target) === m.main) this.libraryPreinstall = m.main;
+    }
     let first = true;
     for (const phase of ['preinstall', 'install', 'postinstall'] as const) {
       const cmd = pkg.scripts[phase];
@@ -273,7 +292,7 @@ export class InstallHookEntries {
     if (request !== undefined) this.evidence(file).request = request;
   }
   addStartupFinding(file: string, f?: ScanFinding) { if (f) (this.evidence(file).startup ??= []).push(f); }
-  addBrowserFinding(file: string, f?: ScanFinding) { if (f) this.evidence(file).browser = f; }
+  addBrowserFinding(file: string, f?: BrowserEvidence) { if (f) this.evidence(file).browser = f; }
   addExportOutput(file: string, f?: ScanFinding) { if (f) this.evidence(file).exportedOutput = f; }
   addPrivatePublication(file: string, f?: ScanFinding) { if (f) this.evidence(file).privatePublication = f; }
   addPluginResponses(file: string, matches?: PluginResponseEvidence[]) {
@@ -367,6 +386,13 @@ export class InstallHookEntries {
     const probe = this.probe.candidate && !this.meta.irregular && this.directory.unique &&
       this.probe.finding(path => this.ownsRegularFile(path) && this.format(path) === 'commonjs');
     if (probe) yield probe;
+    const lib = this.libraryPreinstall;
+    if (lib && !this.meta.irregular && this.directory.safe && this.ownsRegularFile(lib) &&
+        !this.directory.names.has('binding.gyp') && this.format(lib) === 'commonjs') {
+      const source = this.hookSources.privileged.get(lib);
+      const finding = source && findPrivilegedInstall(source, lib, this.limit);
+      if (finding) yield finding;
+    }
     const build = !this.meta.irregular && this.build.finding(path => this.ownsRegularFile(path) && this.directory.unique);
     if (build) yield build;
     const entry = this.companion.candidate && !this.meta.irregular && this.main;
@@ -381,14 +407,17 @@ export class InstallHookEntries {
     }
     // Browser globals only have meaning at an actual library entry. Do not promote
     // a fixture, a Node-only bin or an installation hook to a browser source.
-    for (const file of new Set([main, this.meta.esm])) {
+    const browserEntries = new Set(this.meta.browser ?? [main]);
+    for (const file of new Set([main, this.meta.esm, ...browserEntries])) {
       if (!file) continue;
       const evidence = this.files.get(file);
       if (!evidence?.browser && !evidence?.exportedOutput) continue;
       const format = this.ownsRegularFile(file) && this.format(file);
       if (!format || !this.directory.unique) continue;
-      if (evidence.browser) yield evidence.browser;
-      if (evidence.exportedOutput && format === 'commonjs') yield evidence.exportedOutput;
+      if (evidence.browser && browserEntries.has(file) && this.directory.safe &&
+          (!evidence.browser.requiresModule || format === 'module')) yield evidence.browser.finding;
+      if (evidence.exportedOutput && format === 'commonjs' && (file === main || file === this.meta.esm))
+        yield evidence.exportedOutput;
     }
     if (main) starts.add(main);
     for (const file of starts) yield* this.forEntry(file, this.hooks.has(file), false);

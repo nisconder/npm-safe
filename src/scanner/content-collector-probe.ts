@@ -17,7 +17,7 @@ export function hasCollectorProbeCandidate(s: string) {
 
 // Dedicated interaction services use an individual routing key. A string, link,
 // ordinary hostname or a subdomain of an unrelated site never establishes a probe.
-function interactionHost(host: string | undefined) {
+export function interactionHost(host: string | undefined) {
   if (!host || host.length > 253 || !/^[a-z0-9.-]+$/i.test(host)) return false;
   const m = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){0,4}([a-z0-9]{24,63})\.(?:oastify\.com|burpcollaborator\.net|oast\.(?:pro|fun|live|site|online|me))\.?$/i.exec(host);
   return !!m && /\d/.test(m[1]) && /[a-z]/i.test(m[1]) && new Set(m[1].toLowerCase()).size >= 8;

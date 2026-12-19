@@ -1166,7 +1166,12 @@ export class StartupInterpreter {
         command: text => {
           if (this.target || !/(?:curl|nslookup)/.test(text)) return;
           this.programs.chargeCommand(text.length);
-          const flow = shellTransfer(text);
+          const install = this.phase !== 'module' && this.phase !== 'bin';
+          // The line-address proof relies on the installer's inherited environment.
+          const inherited = name === 'child_process.exec' && (args.length === 1 || args.length === 2 && !!args[1].closure) ||
+            name === 'child_process.execSync' && args.length === 1;
+          const flow = shellTransfer(text, install && inherited && !this.environmentChanged &&
+            this.programs.archive.allowInstallAddress === true);
           if (flow) this.evidence.recordShell(this.phase, f.path, loc, flow);
         },
         emit: (value, kind, destination, write, request, fallback) => {

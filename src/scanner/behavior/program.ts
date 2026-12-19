@@ -6,6 +6,7 @@ export type Format = 'commonjs' | 'module';
 export interface Source { readonly text: string; readonly format: Format }
 
 export interface ArchiveView {
+  readonly allowInstallAddress?: boolean;
   readConfig?(relative: string): string | undefined;
   read(path: string): Source | undefined;
   resolve(from: string, specifier: string, format?: Format): string | undefined;

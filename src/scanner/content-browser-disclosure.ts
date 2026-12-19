@@ -2,6 +2,7 @@ import { parse, type Expression, type MemberExpression, type PrivateIdentifier, 
 import { externalHost } from './content-startup-host-disclosure.js';
 import { rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
 import { boundedSourceLimit, type Tokens } from './source-tokens.js';
+import { hasWrapperConflict } from './small-commonjs.js';
 import { responseRelay } from './browser-disclosure-response.js';
 export { BROWSER_RESPONSE_RELAY_RULE } from './browser-disclosure-response.js';
 
@@ -152,7 +153,7 @@ class BrowserValues {
     for (const statement of body) {
       if (statement.type === 'ExpressionStatement' && statement.expression.type === 'Literal' &&
           statement.expression.value === 'use strict') continue;
-      if (statement.type !== 'VariableDeclaration') return;
+      if (statement.type !== 'VariableDeclaration' || !['var', 'let', 'const'].includes(statement.kind)) return;
       for (const { id, init } of statement.declarations) {
         if (!init || id.type !== 'Identifier' || globals.has(id.name) || this.locals.has(id.name)) return;
         const v = this.read(init);
@@ -165,7 +166,11 @@ class BrowserValues {
   }
 }
 
-export function findBrowserDisclosure(text: string, filePath: string, tokens: Tokens, maxTokens?: number): ScanFinding | undefined {
+// The nearest manifest may appear later in the archive. Preserve the format
+// constraint separately from the public finding until entry resolution.
+export type BrowserEvidence = { finding: ScanFinding; requiresModule: boolean };
+
+export function findBrowserEvidence(text: string, filePath: string, tokens: Tokens, maxTokens?: number): BrowserEvidence | undefined {
   if (!hasBrowserDisclosureCandidate(text) || tokens.length > 1024 ||
       /(?:^|\/)(?:tests?|__tests__|fixtures?|examples?|demos?|docs?|node_modules)\/|\.(?:spec|test)\.[cm]?js$/i.test(filePath)) return;
   let left = boundedSourceLimit(maxTokens, 1024);
@@ -174,10 +179,16 @@ export function findBrowserDisclosure(text: string, filePath: string, tokens: To
     tree = parse(text, { ecmaVersion: 'latest', sourceType: 'module', locations: true,
       onToken(t) { if (t.type.label !== 'eof' && --left < 0) throw new RangeError(); } });
   } catch { return; }
+  const requiresModule = hasWrapperConflict(tree.body);
+  if (requiresModule && filePath.endsWith('.cjs')) return;
   const result = new BrowserValues().analyze(tree);
-  if (!result) return responseRelay(tree, filePath);
-  return violation(BROWSER_DISCLOSURE_RULE,
+  const finding = result ? violation(BROWSER_DISCLOSURE_RULE,
     'If this library entry runs in a browser, the ' + result.channel + ' can include readable cookies for a fixed HTTP(S) host.',
     'Verify the destination and why it should receive browser data before loading this module.',
-    { filePath, lineNumber: result.lineNumber });
+    { filePath, lineNumber: result.lineNumber }) : responseRelay(tree, filePath);
+  if (finding) return { finding, requiresModule };
+}
+
+export function findBrowserDisclosure(text: string, filePath: string, tokens: Tokens, maxTokens?: number): ScanFinding | undefined {
+  return findBrowserEvidence(text, filePath, tokens, maxTokens)?.finding;
 }

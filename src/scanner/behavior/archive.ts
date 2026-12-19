@@ -45,7 +45,7 @@ export class StartupSources {
   analyze(root: string, directory: ReadonlyMap<string, string>, entries: readonly (readonly [StartupPhase, string])[],
     formatOf: (file: string) => Format | undefined, scripts: readonly ManifestTransfer[] = [],
     configPhase?: StartupPhase, modes?: ReadonlyMap<string, 'import' | 'require'>,
-    { prefix, files, ambiguous } = archiveIndex(root, directory),
+    { prefix, files, ambiguous, safe, protocolTree } = archiveIndex(root, directory),
     commands?: ReadonlyMap<StartupPhase, NodeCommand>): BehaviorReport {
     const conflict = ambiguous('package.json');
     const format = (file: string) => {
@@ -54,6 +54,9 @@ export class StartupSources {
       return formatOf(file);
     };
     const programs = new Programs({
+      // An unquoted HTTP query delimiter can expand only under a directory
+      // named for the scheme. Never rely on its absence in an ambiguous TAR.
+      allowInstallAddress: safe && !protocolTree,
       readConfig: relative => {
         if (!configPhase || conflict || ambiguous(relative) || directory.get(prefix + relative) !== 'file') return;
         for (let dir = posix.dirname(relative); dir !== '.'; dir = posix.dirname(dir)) {
