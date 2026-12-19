@@ -16,17 +16,20 @@ function bindsWrapper(p: Pattern | null): boolean {
   }
 }
 
+export function hasWrapperConflict(body: readonly Entry[]): boolean {
+  return body.some(row => row.type === 'ClassDeclaration' && bindsWrapper(row.id) ||
+    row.type === 'VariableDeclaration' && row.kind !== 'var' && row.declarations.some(d => bindsWrapper(d.id)));
+}
+
 /** Restricted shape helpers for detectors that need to prove a complete, small program.
  * In particular, count tokens inside template expressions as well as the outer lexemes. */
-export function smallProgram(text: string, limit?: number, ceiling = 1024): Entry[] | undefined {
-  if (text.length > 16384) return;
+export function smallProgram(text: string, limit?: number, ceiling = 1024, maxChars = 16384): Entry[] | undefined {
+  if (text.length > Math.min(maxChars, 32768)) return;
   let left = boundedSourceLimit(limit, ceiling);
   try {
     const body = parse(text, { sourceType: 'commonjs', ecmaVersion: 'latest', locations: true,
       onToken(t) { if (t.type.label !== 'eof' && --left < 0) throw new RangeError(); } }).body;
-    if (body.some(row => row.type === 'ClassDeclaration' && bindsWrapper(row.id) ||
-        row.type === 'VariableDeclaration' && row.kind !== 'var' && row.declarations.some(d => bindsWrapper(d.id)))) return;
-    return body;
+    if (!hasWrapperConflict(body)) return body;
   } catch { return; }
 }
 

@@ -32,6 +32,12 @@ const call = 'pair(address, service);';
 const sample = [header, assign, wrapper, call].join('\n');
 
 describe('forwarded TCP endpoints', () => {
+  it('requires a valid CommonJS wrapper and permits inner parameter names', () => {
+    for (const prefix of ['const module = 0;', 'let { local: __filename } = {};', 'class __dirname {}'])
+      assert.equal(scan(prefix + '\n' + sample), undefined);
+    assert.equal(scan('function label(module) { return module; }\n' + sample)?.ruleId, 'content-socket-shell');
+  });
+
   it('joins both literals from one direct invocation to the same callback and two pipe directions', () => {
     for (const text of [sample, sample.replace('"10101"', '8080'),
       sample.replace(assign, '').replace(call, 'pair("peer.invalid", 65535);'),

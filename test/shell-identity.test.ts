@@ -19,6 +19,16 @@ const tar = (source: string, manifest: object = { main: 'start.js' }) => makeTar
 const flows = (archive: Buffer) => analyzePackageTarball(archive).findings.filter(f => f.startupFlow);
 
 describe('host and account in one shell DNS query', () => {
+  it('rejects special variables and non-shell spaces between commands', () => {
+    for (const name of ['BASHPID', 'BASH_VERSINFO', 'GROUPS', 'FUNCNAME', 'DIRSTACK', 'SRANDOM'])
+      assert.equal(shellTransfer(script.replaceAll('machine', name)), undefined, name);
+    for (const space of ['\u00a0', '\u2003', '\v', '\f']) {
+      assert.equal(shellTransfer(space + script), undefined);
+      assert.equal(shellTransfer(script.replace('; ', ';' + space)), undefined);
+    }
+    assert.deepEqual(shellTransfer('\t' + script), shellTransfer(script));
+  });
+
   it('tracks two independent producers through fixed substitutions and single-use variables', () => {
     const shell = { client: 'nslookup', encoding: 'plain', readLoop: false };
     for (const source of [

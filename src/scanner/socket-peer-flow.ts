@@ -1,5 +1,6 @@
 import { parse, type Program } from 'acorn';
 import type { Inspection, Range } from './source-inspection.js';
+import { hasWrapperConflict } from './small-commonjs.js';
 
 /** Only direct statements in the program, a named function and its callback
  * may supply evidence. In particular, an assignment in a condition or a call
@@ -34,8 +35,9 @@ function directPositions(source: string) {
   }
   let left = 8192;
   try {
-    collect(parse(source, { ecmaVersion: 'latest', sourceType: 'commonjs',
-      onToken() { if (--left < 0) throw new RangeError(); } }).body, 0);
+    const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'commonjs',
+      onToken() { if (--left < 0) throw new RangeError(); } });
+    if (!hasWrapperConflict(body)) collect(body, 0);
   } catch { direct.clear(); }
   return direct;
 }

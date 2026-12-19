@@ -133,6 +133,15 @@ function loop(commands: readonly Command[], input: Output): ShellFlow | undefine
 
 type Identity = 'hostname' | 'account';
 
+// A shell may reject assignments to these names or synthesize a different
+// value on the next read. Neither proves the captured output was retained.
+const specialName = /^(?:_|PATH|PWD|OLDPWD|IFS|ENV|BASH\w*|SHELLOPTS|UID|EUID|PPID|RANDOM|SRANDOM|SHLVL|SECONDS|LINENO|PIPESTATUS|FUNCNAME|DIRSTACK|GROUPS|LD_\w+)$/;
+export const ordinaryShellVariable = (name: string) => variable.test(name) && !specialName.test(name);
+
+// The command-list parser also understands JavaScript whitespace. Require
+// shell separators for proofs that depend on the exact command boundaries.
+export const shellSpacing = (text: string) => !/[^\S \t\n]/.test(text);
+
 function identityCapture(piece: Piece): Identity | undefined {
   if (typeof piece === 'string' || !('capture' in piece) || piece.capture.length !== 1) return;
   const [cmd] = piece.capture;
@@ -158,8 +167,7 @@ function pairedQuery(commands: readonly Command[]): ShellFlow | undefined {
   const bindings = new Map<string, Identity>();
   for (const { assignment: name, redirected, after, words } of commands.slice(0, -1)) {
     if (!name || redirected || after === '|' || bindings.has(name) || words.length !== 1 ||
-        words[0].pattern || words[0].pieces.length !== 1 ||
-        /^(?:PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|UID|EUID|PPID|RANDOM|SECONDS|LD_\w+)$/.test(name)) return;
+        words[0].pattern || words[0].pieces.length !== 1 || !ordinaryShellVariable(name)) return;
     const kind = identityCapture(words[0].pieces[0]);
     if (!kind) return;
     bindings.set(name, kind);
@@ -179,9 +187,10 @@ function pairedQuery(commands: readonly Command[]): ShellFlow | undefined {
 /** Resolve assignments and one transfer without invoking a shell. */
 export function shellTransfer(text: string): ShellFlow | undefined {
   if (text.length > 2048 || !/(?:curl|nslookup)/.test(text)) return;
+  const allowPair = text.includes('nslookup') && shellSpacing(text);
   const commands = parseCommands(text);
   if (!commands) return;
-  const paired = pairedQuery(commands);
+  const paired = allowPair && pairedQuery(commands);
   if (paired) return paired;
   const vars = new Map<string, Output>();
   let input: Output | undefined;
