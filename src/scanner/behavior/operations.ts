@@ -13,6 +13,9 @@ const key = (v: Value) => v.closure || v.properties || v.table || v.iterator || 
 export function equal(a: Value, b: Value, loose = false): boolean | undefined {
   const left = key(a), right = key(b);
   if (left === unknown || right === unknown) {
+    const pathAndFlag = (v: Value, arg: Value) => (v.symbol === 'node-executable' || v.symbol === 'main-path') &&
+      arg.text?.startsWith('-');
+    if (pathAndFlag(a,b) || pathAndFlag(b,a)) return false;
     if (a.nil && b.truth || b.nil && a.truth) return false;
     return;
   }

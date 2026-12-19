@@ -2,7 +2,8 @@ import type { ArchiveView } from './program.js';
 import type { StartupPromises } from './promises.js';
 import type { StartupPhase } from './types.js';
 import { axiosClient } from './axios.js';
-import { empty, object, symbol, type Value } from './values.js';
+import { array, empty, literal, missing, object, Scope, symbol, type Value } from './values.js';
+import type { NodeCommand } from './node-command.js';
 
 const builtins = new Set(['os','path','fs','fs/promises','child_process','dns','dns/promises',
   'http','https','vm','process','buffer','url','timers','module','util','querystring']);
@@ -19,6 +20,25 @@ export class StartupLoaders {
   private main = object(); // A consumer of the package is distinct from its root export.
 
   constructor(private readonly archive: ArchiveView, private readonly load: Load) {}
+
+  prepare(command: NodeCommand): void {
+    if (command.preloads.length) this.main = missing;
+    if (command.args) this.library('process').overrides!.set('argv',
+      array([symbol('node-executable'),symbol('main-path'),...command.args.map(literal)]));
+  }
+
+  scope(): Scope {
+    const root = this.library('global'), props = root.overrides!;
+    if (!this.initialized) {
+      this.initialized = true;
+      props.set('global',root).set('globalThis',root);
+      for (const name of ['process','Buffer','URL','URLSearchParams','Headers','JSON','encodeURIComponent',
+        'Object','Array','Reflect','Number','Math','Map','Set','Promise','fetch'])
+        props.set(name,this.library(name));
+    }
+    return new Scope(undefined,true,undefined,root);
+  }
+  private initialized = false;
 
   library(name: string): Value {
     const cached = this.libraries.get(name);

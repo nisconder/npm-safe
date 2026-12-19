@@ -218,12 +218,20 @@ export function globals(name: string): Value {
 }
 
 export class Scope extends Map<string, Value> {
-  constructor(private readonly parent?: Scope, private readonly boundary = false, init?: Scope) { super(init); }
+  constructor(private readonly parent?: Scope, private readonly boundary = false, init?: Scope,
+    private readonly root?: Value) { super(init); }
   vars(): Scope { return this.boundary || !this.parent ? this : this.parent.vars(); }
   iteration(): Scope { return new Scope(this.parent, false, this); }
-  lookup(name: string): Value { return this.get(name) ?? this.parent?.lookup(name) ?? globals(name); }
+  lookup(name: string): Value {
+    const local = this.get(name) ?? this.parent?.lookup(name);
+    if (local) return local;
+    const shared = this.root?.overrides;
+    return shared?.has(unknownMember) ? empty : shared?.get(name) ?? globals(name);
+  }
   assign(name: string, value: Value): void {
-    if (this.has(name) || !this.parent) this.set(name, value);
-    else this.parent.assign(name, value);
+    if (this.has(name)) this.set(name,value);
+    else if (this.parent) this.parent.assign(name,value);
+    else if (this.root && (this.root.overrides?.has(name) || globals(name) !== empty)) writeProperty(this.root,name,value);
+    else this.set(name,value);
   }
 }

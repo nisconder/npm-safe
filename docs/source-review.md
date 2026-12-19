@@ -98,6 +98,17 @@ The scanner can carry evidence through simple local collections and
 successful read callbacks when it can establish the relevant bindings.
 It never invokes a target module, lifecycle script or shell.
 
+A leading Node command can include a literal script path, a flag terminator,
+warning switches, `--enable-source-maps` and up to six explicit relative
+[preloads](https://nodejs.org/api/cli.html#--importmodule). The analysis
+runs CommonJS preloads first, followed by import preloads and the main
+script. These files share one module cache, global object and event queue.
+A missing or unparsed prerequisite stops the path. For up to 14 literal
+script arguments the scanner can follow `process.argv` without exposing
+their values. Flags after the script are arguments. A conditional fallback
+command, a bare external preloader or an unsupported option can leave a
+launch unmodeled. The scanner never reads the host's `NODE_OPTIONS`.
+
 Supported [dynamic imports](https://nodejs.org/api/esm.html#import-expressions)
 resolve on a deferred path. A local specifier must resolve to an unambiguous
 JavaScript file inside the archive. The pass follows explicit `.mjs` and

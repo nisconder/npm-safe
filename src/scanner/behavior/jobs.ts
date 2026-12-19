@@ -17,6 +17,14 @@ export class StartupJobs {
 
   start(module: boolean): void { this.drainingMicrotasks = module; }
 
+  // An ESM preload resumes in a promise reaction. Before the first ESM
+  // load, drain ticks and microtasks from synchronous CommonJS preloads.
+  checkpoint(imported: boolean): void {
+    if (!imported) return this.run(() => !this.ticks.length && !this.microtasks.length);
+    this.drainingMicrotasks = true;
+    while (this.microtasks.length) this.microtasks.shift()!();
+  }
+
   microtask(job: Job): void {
     if (--this.reactions < 0) throw new AnalysisLimit();
     this.microtasks.push(job);

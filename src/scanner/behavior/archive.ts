@@ -6,6 +6,7 @@ import { StartupEvidence } from './policy.js';
 import { AnalysisLimit, MAX_FILE, Programs, type Format } from './program.js';
 import type { ShellFlow } from './shell-flow.js';
 import type { StartupAnalysis, StartupPhase } from './types.js';
+import type { NodeCommand } from './node-command.js';
 
 export interface BehaviorReport { summary: StartupAnalysis; findings: Iterable<ScanFinding> }
 export type ManifestTransfer = Readonly<{ phase: StartupPhase; line: number; flow: ShellFlow }>;
@@ -43,7 +44,8 @@ export class StartupSources {
   analyze(root: string, directory: ReadonlyMap<string, string>, entries: readonly (readonly [StartupPhase, string])[],
     formatOf: (file: string) => Format | undefined, scripts: readonly ManifestTransfer[] = [],
     configPhase?: StartupPhase, modes?: ReadonlyMap<string, 'import' | 'require'>,
-    { prefix, files, ambiguous } = archiveIndex(root, directory)): BehaviorReport {
+    { prefix, files, ambiguous } = archiveIndex(root, directory),
+    commands?: ReadonlyMap<StartupPhase, NodeCommand>): BehaviorReport {
     const conflict = ambiguous('package.json');
     const format = (file: string) => {
       const relative = file.slice(prefix.length);
@@ -89,9 +91,10 @@ export class StartupSources {
     const inspect = (batch: typeof entries) => {
       const branches = batch.flatMap(([phase, file]) =>
         new StartupInterpreter(phase, programs, evidence, undefined, phase === configPhase ? 'installer' : 'ordinary')
-          .run(file).map(target => ({ phase, file, target })));
+          .run(file,commands?.get(phase)).map(target => ({ phase, file, target })));
       branches.sort((a, b) => Number(a.target.file) - Number(b.target.file));
-      for (const { phase, file, target } of branches) new StartupInterpreter(phase, programs, evidence, target).run(file);
+      for (const { phase, file, target } of branches)
+        new StartupInterpreter(phase, programs, evidence, target).run(file,commands?.get(phase));
       if (programs.browserHint || this.browserSource) for (const [phase, file] of batch)
         if (phase === 'module') StartupInterpreter.inspectBrowser(file, programs, evidence);
     };

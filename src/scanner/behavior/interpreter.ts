@@ -3,6 +3,7 @@ import type { AnyNode, AssignmentExpression, CallExpression, Class, Expression, 
 import { builtin, objectWrite, StartupFiles } from './calls.js';
 import { stringSources } from './serialization.js';
 import { urlOption } from './parameters.js';
+import type { NodeCommand } from './node-command.js';
 import { chunkTransfer, partition } from './chunk-transfer.js';
 import { StartupLoaders } from './loaders.js';
 import { BrowserContext, cookieQuery } from './browser-cookie.js';
@@ -112,9 +113,27 @@ export class StartupInterpreter {
     return empty;
   }
 
-  run(file: string): readonly Guard[] {
+  run(file: string, command?: NodeCommand): readonly Guard[] {
     try {
-      this.load([file], 0);
+      let imported = false;
+      if (command) {
+        this.loaders.prepare(command);
+        for (const preload of command.preloads) {
+          if (!imported && preload.mode === 'import') this.jobs.checkpoint(false);
+          imported = preload.mode === 'import';
+          const source = this.programs.archive.read(preload.file);
+          if (!source || !imported && source.format !== 'commonjs') {
+            this.gap(source ? 'unparsed-entry' : 'missing-entry',[preload.file]);
+            return this.branches;
+          }
+          this.load([preload.file],0,true,imported);
+          if (!this.modules.has(preload.file)) return this.branches;
+          if (imported) this.jobs.checkpoint(true);
+        }
+        if (!imported && command.preloads.length && this.programs.archive.read(file)?.format === 'module')
+          this.jobs.checkpoint(false);
+      }
+      this.load([file],0,false,imported);
       this.jobs.run();
     } catch (error) {
       if (error === branchComplete) return [];
@@ -143,7 +162,7 @@ export class StartupInterpreter {
     return condition.positive;
   }
 
-  private load(path: Path, depth: number): Value {
+  private load(path: Path, depth: number, preloading = false, imported = false): Value {
     this.programs.step(depth);
     const file = path.at(-1)!, loaded = this.modules.get(file);
     // A cache hit creates no frame. The cached bindings keep their original path.
@@ -156,18 +175,15 @@ export class StartupInterpreter {
     }
     const program = this.programs.read(file, source);
     if (!program) return this.gap('unparsed-entry', path);
-    if (path.length === 1) this.jobs.start(source.format === 'module');
-    const scope = new Scope(undefined, true);
-    // Keep mutations of global methods visible across linked local files.
-    for (const name of ['process','Buffer','URL','URLSearchParams','Headers','JSON','encodeURIComponent','Object','Array','Reflect','Number','Math','Map','Set','Promise'])
-      scope.set(name, this.loaders.library(name));
+    if (path.length === 1) this.jobs.start(imported || source.format === 'module');
+    const scope = this.loaders.scope();
     this.browser?.bind(scope);
     const module = object();
     this.modules.set(file, empty); // break cycles without trusting a partial export
     if (source.format === 'commonjs') {
       const exports = object(), directory = mark('directory', at(path));
       module.properties!.set('exports', exports);
-      scope.set('exports', exports).set('module', module).set('require', this.loaders.commonjs(path, module, this.phase))
+      scope.set('exports', exports).set('module', module).set('require', this.loaders.commonjs(path, module, preloading ? 'module' : this.phase))
         .set('__dirname', { ...directory, localDirectory: true }).set('__filename', directory);
     }
     const links = source.format === 'module' ? new StaticModule() : undefined;

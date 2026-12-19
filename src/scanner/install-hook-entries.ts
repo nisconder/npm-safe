@@ -15,6 +15,7 @@ import type { StartupPhase } from './behavior/types.js';
 import type { ScanFinding } from './types.js';
 import type { ArchiveLifecycleFacts } from './github-api-maintenance-auth.js';
 import type { Format } from './behavior/program.js';
+import { nodeCommand, type NodeCommand } from './behavior/node-command.js';
 type FileEvidence = {
   request?: number; transfer?: number; plugin?: PluginResponseEvidence[]; startup?: ScanFinding[];
   install?: { finding: ScanFinding; required?: string; format: Format }[];
@@ -70,6 +71,7 @@ export class InstallHookEntries {
   readonly graph: StartupGraph;
   private readonly sources: StartupSources;
   private readonly phases = new Map<StartupPhase, string>();
+  private readonly commands = new Map<StartupPhase, NodeCommand>();
   private readonly directTransfers: ManifestTransfer[] = [];
   private readonly bins = new Set<string>();
   private readonly entries = new Map<string, 'file' | 'directory' | 'unusable'>();
@@ -133,11 +135,13 @@ export class InstallHookEntries {
       const cmd = pkg.scripts[phase];
       if (typeof cmd !== 'string') continue;
       const hook = directHook(cmd), relative = hook?.target ?? leadingNodeCommand(cmd);
+      const invocation = nodeCommand(cmd,posix.dirname(path));
       if (first && hook) m.first = phase; // earlier hooks can replace configuration
       first = false;
-      if (relative) {
-        const target = posix.join(posix.dirname(path), relative);
+      if (relative || invocation) {
+        const target = invocation?.file ?? posix.join(posix.dirname(path), relative!);
         this.phases.set(phase, target);
+        if (invocation) this.commands.set(phase,invocation);
         if (hook) this.hooks.set(target, hook.removesEntry || !!this.hooks.get(target));
       } else {
         const flow = shellTransfer(cmd);
@@ -196,7 +200,8 @@ export class InstallHookEntries {
       if (esm && format(esm)) { starts.push(['module', esm]); modes.set(esm, 'import'); }
     }
     if (starts.length || this.directTransfers.length) return this.sources.analyze(root, this.entries, starts, format,
-      this.directTransfers, first === 'postinstall' && this.entries.has(root + '/binding.gyp') ? undefined : first, modes, this.directory);
+      this.directTransfers, first === 'postinstall' && this.entries.has(root + '/binding.gyp') ? undefined : first, modes,
+      this.directory, this.commands);
   }
 
   private evidence(file: string) {
