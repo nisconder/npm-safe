@@ -104,10 +104,12 @@ function allowedFile(path: string, data: Buffer): boolean {
   if (path === 'package.json' || /^(?:[\w-]+\/)*(?:[\w-]+(?:\.(?:test|spec))?\.[cm]?js|readme(?:\.(?:md|txt))?)$/i.test(path)) return true;
   // Spelling is unreliable for license files. Only tolerate recognizable MIT text,
   // never an arbitrary extensionless sibling, a shebang or an extra program.
-  if (!/^li[cs]en[cs]e(?:\.(?:md|txt))?$/i.test(path)) return false;
+  if (!/^(?:[\w-]+\/)*li[cs]en[cs]e(?:\.(?:md|txt))?$/i.test(path)) return false;
   const text = data.toString('utf8').trim().replace(/\s+/g, ' ');
   return /^MIT License Copyright .{1,180} Permission is hereby granted, free of charge,/i.test(text) &&
-    /other dealings in the software\.$/i.test(text) && !/[{}#\x00-\x1f]/.test(text);
+    /the above copyright notice and this permission notice/i.test(text) &&
+    /the software is provided ["']as is["']/i.test(text) && /other dealings in the software\.$/i.test(text) &&
+    !/[{}#\x00-\x1f]/.test(text);
 }
 
 function classify(pkg: Record<string, unknown>, scripts: Script[], readme: string): { shape: Shape; file: Script } | undefined {
@@ -177,12 +179,16 @@ export class DependencyPaddingCheck {
         ['assert', 'test', 'mocha', 'jest', 'vitest'].includes(name) ||
         typeof range !== 'string' || !/^[~^]?\d+\.\d+\.\d+$/.test(range))) return;
     const scripts: Script[] = [];
-    let readme: string | undefined;
+    let readme: string | undefined, license: string | undefined;
     for (const [path, data] of this.files) {
       if (/(?:^|\/)readme(?:\.|$)/i.test(path)) {
         if (readme !== undefined) return;
         readme = data.toString('utf8');
         if (instructional.test(readme)) return;
+      }
+      if (/(?:^|\/)li[cs]en[cs]e(?:\.|$)/i.test(path)) {
+        if (license !== undefined) return;
+        license = posix.dirname(path);
       }
       if (!/\.[cm]?js$/i.test(path)) continue;
       if (scripts.length >= 2 || data.length > 4096) return;
@@ -190,6 +196,7 @@ export class DependencyPaddingCheck {
       if (!body) return;
       scripts.push({ path, body });
     }
+    if (license && license !== '.' && !scripts.some(file => posix.dirname(file.path) === license)) return;
     const match = classify(pkg, scripts, readme ?? '');
     if (!match) return;
     const { shape, file } = match;

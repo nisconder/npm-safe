@@ -105,6 +105,19 @@ describe('dependency padding in complete, inert archives', () => {
     absent([manifest({ ...contract, main: 'src' }), unit('src/index.js', test.content)]);
   });
 
+  it('admits recognizable license text only at the root or next to a verified script', () => {
+    const notice = 'MIT License\nCopyright (c) Fixture\nPermission is hereby granted, free of charge, to read this example.\n' +
+      'The above copyright notice and this permission notice must be included.\n' +
+      'THE SOFTWARE IS PROVIDED "AS IS", including other dealings in the software.';
+    for (const path of ['LICENSE', 'test/LICENCE.md', 'src/License.txt']) {
+      assert.equal(find(analyze([unit(path, notice), ...entries()]))?.dependencyPadding?.shape, 'constant-export');
+    }
+    absent([unit('other/LICENSE', notice), ...entries()]);
+    absent([unit('src/LICENSE', notice), unit('LICENSE', notice), ...entries()]);
+    absent([unit('src/LICENSE', notice + '\nvoid 0'), ...entries()]);
+    absent([unit('src/LICENSE', 'not a license'), ...entries()]);
+  });
+
   it('declines ambiguous, non-text, additional or incomplete members even when they arrive last', async () => {
     for (const extra of [
       log, manifest(), unit('ENTRY.js', ''), unit('extra.js', ''), unit('README', 'two descriptions'),
