@@ -3,6 +3,7 @@ import { constantExpression, type ConstantContext } from './concealed-expression
 import { delimiterPairs } from './network-flow-expression.js';
 import { view } from './source-binding-patterns.js';
 import { secretSyntax, type SecretSyntax } from './secret-flow-syntax.js';
+import { readonlyLookupAliases } from './readonly-lookup-alias.js';
 import type { Tokens } from './source-tokens.js';
 
 interface Shape { name?: string; parameters: string[]; start: number; open: number; close: number }
@@ -34,17 +35,24 @@ export function concealedConstants(tokens: Tokens, content = '') {
   }
   for (const name of unstable) named.delete(name);
   for (let i = 1; i < tokens.length; i++) {
-    if (v(i - 1) === 'const' && id(i) && v(i + 1) === '=' && named.has(v(i + 2)) && [',', ';'].includes(v(i + 3))) aliases.add(v(i));
+    if ((id(i - 1) === 'const' || id(i - 1) === 'var') && id(i) && v(i + 1) === '=' &&
+        named.has(v(i + 2)) && [',', ';'].includes(v(i + 3))) aliases.add(v(i));
   }
   let syntax: SecretSyntax | undefined;
+  let readonly: ReadonlySet<number> | undefined;
   function lookup(name: string, at: number) {
-    if (lookups.has(name) || !aliases.has(name)) return lookups.get(name);
+    if (!lookups.size || lookups.has(name) || !aliases.has(name)) return lookups.get(name);
     syntax ??= secretSyntax(content, tokens);
     const b = syntax.binding(name, at);
     if (b?.values.length !== 1) return;
     const [r] = b.values, key = v(r.start), fn = named.get(key);
-    if (fn && r.at < at && r.end === r.start + 1 && v(r.at - 1) === 'const' &&
-        syntax.binding(key, r.start) === syntax.binding(key, fn.start)) return lookups.get(key);
+    if (!fn || r.at >= at || r.end !== r.start + 1 ||
+        syntax.binding(key, r.start) !== syntax.binding(key, fn.start)) return;
+    if (id(r.at - 1) === 'const') return lookups.get(key);
+    if (id(r.at - 1) === 'var' && lookups.has(key)) {
+      readonly ??= readonlyLookupAliases(content, tokens) ?? new Set();
+      if (readonly.has(tokens[r.at].start)) return lookups.get(key);
+    }
   }
   const ctx: ConstantContext = {
     tokens, pairs, remaining: 2_000_000,

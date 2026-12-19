@@ -4,7 +4,7 @@ import { scanConcealedContent, hasConcealedCodeCandidate } from '../src/scanner/
 import { concealedConstants } from '../src/scanner/concealed-string-table.js';
 import { hostFlowTokens } from '../src/scanner/host-flow-tokens.js';
 import { tokenizeSource } from '../src/scanner/source-tokens.js';
-import { analyzePackageTarball } from '../src/scanner/package-content.js';
+import { analyzePackageTarball, scanPackageTarball } from '../src/scanner/package-content.js';
 import { makeTarball } from './helpers/package-tarball.js';
 
 // Inert source strings: the test only tokenizes them, never imports or runs them.
@@ -33,6 +33,76 @@ const calls = `
 const scan = (source: string) => scanConcealedContent(source, 'index.js');
 
 describe('concealed capability combinations', () => {
+  const withAliases = (values = strings) => 'var pick = lookup;' + tableSource(values)
+    .replace('const array=factory()', 'var read=lookup,array=factory()')
+    .replace('parseInt(lookup(0x100))','parseInt(read(0x100))');
+  const palette = withAliases(['77','blue','green','red','yellow','gray','sand','peach']);
+  const color = (before: string, after = '') => {
+    const text = before + 'pick(257);' + after;
+    const tokens = tokenizeSource(text);
+    const at = tokens.findIndex(t => t.start === before.length);
+    return concealedConstants(tokens, text).value(at, at + 4);
+  };
+  it('requires complete syntax and a single stable alias before reading a palette', () => {
+    assert.equal(color(palette), 'blue');
+    assert.equal(color(palette + 'var display = pick;'), 'blue');
+    assert.equal(color(palette.replace('70+7', '70+8')), undefined);
+    assert.equal(color(palette.replace('green', '77')), undefined);
+    assert.equal(color(palette.replace('var read=', 'const read=')), 'blue');
+    assert.equal(color(palette, '{'), undefined);
+    assert.equal(color(palette, ' '.repeat(16384)), undefined);
+    assert.deepEqual(scan(palette + 'pick(257);'), []);
+    const text = palette + 'pick(257);', tokens = tokenizeSource(text);
+    assert.equal(concealedConstants(tokens.slice(0, -1), text).recovered, 0);
+    assert.equal(concealedConstants(tokens).recovered, 0);
+  });
+
+  it('rejects writes, ambiguous scopes and indirect uses of a writable lookup alias', () => {
+    for (const change of [
+      'pick = other;', '++pick;', 'pick += 2;', 'var pick;', 'function update(){ pick=other; }',
+      'const rename = (pick) => pick(1);', 'function later(pick){}', 'try {} catch (pick) {}',
+      '({pick} = display);', '[pick] = other;', 'for (pick of colors) {}', 'for (pick in colors) {}',
+      'switch (1){ case 1: let pick; }', 'Object.assign(pick, other);', 'pick(user);',
+      'eval(local);', 'with (colors) {}', 'const x = `label ${++pick}`;', 'lookup = display;',
+      '({lookup} = display);', '++lookup;', 'table().reverse();', 'const get = table;',
+      'function test(require){}', 'const parseInt = local;', 'pick?.(257);',
+    ]) assert.equal(color(palette, change), undefined, change);
+    for (const input of [
+      palette.replace('var pick = lookup;', 'if (false) { var pick = lookup; }'),
+      palette.replace('var read=', 'var read=lookup; read=local; var next='),
+      palette.replace('var read=', 'var read=lookup; ++read; var next='),
+      palette.replace('var read=', 'var read=lookup; [read]=other; var next='),
+      palette.replace('factory,target', 'factory,target=lookup'),
+      palette.replace('function lookup(', 'async function lookup('),
+    ]) assert.equal(color(input), undefined);
+  });
+
+  it('applies the existing import finding to a read-only alias without claiming a call', async () => {
+    // Only a declaration. No command string or launcher invocation.
+    const binding = 'const {exec: unused} = require(pick(257) + pick(258));';
+    const source = withAliases() + binding;
+    const archive = (content: string) => makeTarball([
+      { path: 'package/package.json', content: JSON.stringify({ main: 'index.cjs' }) },
+      { path: 'package/index.cjs', content },
+    ]);
+    const key = 'content-concealed-process-import';
+    const tgz = archive(source), result = analyzePackageTarball(tgz);
+    assert.deepEqual(await scanPackageTarball(tgz), result);
+    const hits = result.findings.filter(f => f.ruleId === key);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].filePath, 'package/index.cjs');
+    assert.equal(hits[0].lineNumber, source.split('\n').length);
+    assert.equal(hits[0].startupFlow, undefined);
+    assert.equal(result.findings.some(f => f.ruleId === 'content-concealed-capabilities'), false);
+    for (const inert of [
+      withAliases(), palette + binding, source.replace('exec:', 'display:'),
+      source.replace('pick(258)', 'pick(260)'), source.replace('70+7', '70+9'),
+      source + '({pick} = other);', source + 'function local(require){}',
+      source.replace('var read=lookup', 'var read=unrelated'), source + '0;'.repeat(4096),
+    ]) assert.equal(analyzePackageTarball(archive(inert)).findings.some(f => f.ruleId === key), false);
+    assert.equal(analyzePackageTarball(tgz, { maxTokensPerFile: 32 }).findings.some(f => f.ruleId === key), false);
+  });
+
   it('preserves offsets for resolved data keys and query prefixes without expanding arbitrary strings', () => {
     const values = ['77','displayKey','https://audit.invalid/?','random','field-name','not a URL','forEach','spare'];
     const text = tableSource(values) + [
