@@ -1,5 +1,5 @@
 import { destination, domainLabel } from './transport.js';
-import { parseCommands, plain, variable, type Command, type Word } from './shell-syntax.js';
+import { parseCommands, plain, variable, type Command, type Piece, type Word } from './shell-syntax.js';
 import type { InputKind, ShellTransfer } from './types.js';
 
 type Kinds = readonly InputKind[];
@@ -131,11 +131,58 @@ function loop(commands: readonly Command[], input: Output): ShellFlow | undefine
   return sink(words, new Map([[names[0], input]]), undefined, true);
 }
 
+type Identity = 'hostname' | 'account';
+
+function identityCapture(piece: Piece): Identity | undefined {
+  if (typeof piece === 'string' || !('capture' in piece) || piece.capture.length !== 1) return;
+  const [cmd] = piece.capture;
+  if (cmd.assignment || cmd.redirected || cmd.after !== 'end' || cmd.words.some(w => plain(w) === undefined)) return;
+  const kind = stage(cmd.words, new Map())?.kinds[0];
+  return kind === 'hostname' || kind === 'account' ? kind : undefined;
+}
+
+/** Two independently verified substitutions must reach a single DNS argument.
+ * Keep this separate from one-label and encoded transfer handling. */
+function pairedQuery(commands: readonly Command[]): ShellFlow | undefined {
+  const query = commands.at(-1);
+  if (!query || commands.length > 3 || query.assignment || query.redirected || query.words.length !== 2 ||
+      utility(query.words[0]) !== 'nslookup') return;
+  const { pieces, pattern } = query.words[1];
+  const [first, join, second, suffix] = pieces;
+  if (pattern || pieces.length !== 4 || (join !== '.' && join !== '-') ||
+      typeof suffix !== 'string' || !suffix.startsWith('.')) return;
+  const host = suffix.slice(1).replace(/\.$/, '').toLowerCase(), labels = host.split('.');
+  if (host.length + 4 > 253 || labels.length < 2 || !/^[a-z]{2,63}$/.test(labels.at(-1)!) ||
+      !labels.every(label => domainLabel.test(label)) || destination(host, true) !== 'external' ||
+      /(?:^|\.)(?:localdomain|internal|lan|home|corp|intranet|home\.arpa)$/.test(host)) return;
+  const bindings = new Map<string, Identity>();
+  for (const { assignment: name, redirected, after, words } of commands.slice(0, -1)) {
+    if (!name || redirected || after === '|' || bindings.has(name) || words.length !== 1 ||
+        words[0].pattern || words[0].pieces.length !== 1 ||
+        /^(?:PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|UID|EUID|PPID|RANDOM|SECONDS|LD_\w+)$/.test(name)) return;
+    const kind = identityCapture(words[0].pieces[0]);
+    if (!kind) return;
+    bindings.set(name, kind);
+  }
+  function take(piece: Piece) {
+    if (typeof piece === 'string') return;
+    if ('capture' in piece) return identityCapture(piece);
+    const kind = bindings.get(piece.variable);
+    bindings.delete(piece.variable);
+    return kind;
+  }
+  const a = take(first), b = take(second);
+  if (a && b && a !== b && !bindings.size)
+    return { kinds: [a, b], shell: { client: 'nslookup', encoding: 'plain', readLoop: false } };
+}
+
 /** Resolve assignments and one transfer without invoking a shell. */
 export function shellTransfer(text: string): ShellFlow | undefined {
   if (text.length > 2048 || !/(?:curl|nslookup)/.test(text)) return;
   const commands = parseCommands(text);
   if (!commands) return;
+  const paired = pairedQuery(commands);
+  if (paired) return paired;
   const vars = new Map<string, Output>();
   let input: Output | undefined;
   for (const [i, cmd] of commands.entries()) {

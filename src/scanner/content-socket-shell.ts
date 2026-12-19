@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { inspect, type Inspection, type Range, type Tokens } from './source-inspection.js';
 import { domainLabel } from './behavior/transport.js';
 import { findProcessCommand } from './content-network-signals.js';
+import { forwardedPeers } from './socket-peer-flow.js';
 
 export const SOCKET_SHELL_RULE = rule('socket-shell', 'Remote socket connected to shell input and output',
   Level.High, Kind.SuspiciousDep,
@@ -25,8 +26,11 @@ function constant(s: Inspection, range?: Range): Range | undefined {
 
 export function fixedSocketPeer(s: Inspection, args: Range[]): boolean {
   const port = constant(s,args[0]), host = s.one(constant(s,args[1]));
-  if (!port || s.tokens[port.start]?.kind !== 'number' || !host || host.length > 254) return false;
-  const n = s.v(port.start);
+  return !!port && s.tokens[port.start]?.kind === 'number' && remotePeer(s.v(port.start), host);
+}
+
+function remotePeer(n: string, host?: string): boolean {
+  if (!host || host.length > 254) return false;
   if (!/^[1-9]\d{0,4}$/.test(n) || Number(n)>65535) return false;
   const ipv6 = isIP(host) === 6;
   if (!ipv6 && !host.replace(/\.$/,'').split('.').every(part=>domainLabel.test(part))) return false;
@@ -43,19 +47,22 @@ export const hasSocketShellCandidate = candidate('child_process', 'net', 'Socket
 /** A stable initializer position uniquely identifies its binding even when the same name is shadowed. */
 export function findSocketShell(source: string, filePath: string, tokens: Tokens): ScanFinding | undefined {
   if (tokens.length > 8192) return;
-  const s = inspect(source, tokens), { id, v, is, pairs } = s;
-  const sockets = new Set<number>(), shells = new Set<number>();
+  const s = inspect(source, tokens, ['require'], true), { id, v, is, pairs } = s;
+  const sockets = new Map<number, (position: number, launch?: boolean) => boolean>(), shells = new Set<number>();
+  const forwarded = forwardedPeers(s, remotePeer);
   const stable = (i: number, method?: string) => !id(i) || ['.', '?'].includes(v(i - 1)) ||
     method && s.mutated(v(i), i, method) ? undefined : s.init(i);
   for (const i of s.calls('connect')) {
     const socket = stable(i, 'connect'), close = pairs.get(i + 3);
-    if (!socket || close === undefined || close - i > 512) continue;
+    if (!socket || close === undefined || close - i > 512 || !s.enabled(i) || !s.enabled(socket.start)) continue;
     const { start: a, end } = socket;
     if (v(a) !== 'new' || !is(a + 2, '.', 'Socket', '(') || pairs.get(a + 4) !== end - 1) continue;
     const net = stable(a + 1, 'Socket');
     if (!net || net.end !== net.start + 4 || !is(net.start, 'require', '(') || !s.global(net.start, 'require') ||
         !/^(?:node:)?net$/.test(s.str(net.start + 2) ?? '') || v(net.start + 3) !== ')') continue;
-    if (fixedSocketPeer(s,s.args(i+3))) sockets.add(a);
+    const args = s.args(i + 3);
+    const accepts = fixedSocketPeer(s, args) ? s.enabled : forwarded(a, i, args);
+    if (accepts) sockets.set(a, accepts);
   }
   if (!sockets.size) return;
   findProcessCommand(source, tokens, ({ args, method, firstToken: i, end, constant }) => {
@@ -73,7 +80,8 @@ export function findSocketShell(source: string, filePath: string, tokens: Tokens
         is(i + 3, '.', 'pipe', '(') && pairs.get(i + 5) === i + 7)) continue;
     const socket = inbound ? stable(i, 'pipe') : stable(i + 6);
     const shell = inbound ? stable(i + 4, 'stdin') : stable(i, v(i + 2));
-    if (!socket || !shell || !sockets.has(socket.start) || !shells.has(shell.start)) continue;
+    const accepts = socket && sockets.get(socket.start);
+    if (!socket || !shell || !accepts || !shells.has(shell.start) || !accepts(i) || !accepts(shell.start, true)) continue;
     const link = [socket.start, shell.start, s.owner(i)].join('/');
     if (inbound) input.set(i, link);
     else output.add(link);
