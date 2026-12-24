@@ -1594,6 +1594,7 @@ class CacheManager
 
 interface CacheManagerOptions {
   readonly cacheTtlMs?: number;
+  readonly registryUrl?: string;
 }
 ```
 
@@ -1606,14 +1607,18 @@ constructor(database: DatabaseManager, options?: CacheManagerOptions)
 ```
 
 `cacheTtlMs` defaults to `3_600_000` (1 hour). The constant `DEFAULT_CACHE_TTL_MS` is also exported.
+Use the same `registryUrl` as the registry client. It defaults to
+`https://registry.npmjs.org`. Metadata, reports, watches and new check
+history are scoped to that registry. Settings remain shared. See
+[existing databases](docs/usage.md#registry-isolation-and-old-databases).
 
 #### Methods
 
 ```ts
 getPackage(name: string): Promise<PackageMetadata | null>
 setPackage(meta: PackageMetadata): Promise<void>
-getSecurityReport(pkg: string, version: string): Promise<StaticScanReport | null>
-setSecurityReport(report: StaticScanReport): Promise<void>
+getSecurityReport(pkg: string, version: string, meta?: PackageMetadata): Promise<StaticScanReport | null>
+setSecurityReport(report: StaticScanReport, meta?: PackageMetadata): Promise<void>
 getWatchlist(): Promise<string[]>
 addToWatchlist(name: string): Promise<void>
 removeFromWatchlist(name: string): Promise<void>
@@ -1626,14 +1631,14 @@ getStalePackages(): Promise<string[]>
 |--------|-------------|
 | `getPackage` | Returns cached metadata if still fresh (TTL not elapsed), otherwise `null`. |
 | `setPackage` | Upserts a packument, stamping a fresh TTL. |
-| `getSecurityReport` | Returns the most recent static security report, or `null`. The `SecurityLevel` is reconstructed from the persisted numeric score. |
+| `getSecurityReport` | With no metadata argument, returns a matching report or `null`. When a caller supplies metadata, a stale report can supply previous coverage, but has no reusable scanner fingerprint. Compare fingerprints before reuse. The level incorporates findings, score and coverage. |
 | `setSecurityReport` | Upserts a static scan report (keyed by package_name + version + scan_type). |
-| `getWatchlist` | Returns all watched package names in insertion order. |
+| `getWatchlist` | Returns watched package names for the selected registry in insertion order. |
 | `addToWatchlist` | Adds a name (INSERT OR IGNORE, idempotent). |
 | `removeFromWatchlist` | Removes a name (no-op if absent). |
 | `getSetting` | Returns a setting value, or `null` if unset. |
 | `setSetting` | Upserts a setting (INSERT OR REPLACE). |
-| `getStalePackages` | Returns names of cached packages whose TTL has elapsed. |
+| `getStalePackages` | Returns stale package names eligible for refresh on this registry. |
 
 ### Rate Limiter (Token Bucket)
 

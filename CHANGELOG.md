@@ -3,7 +3,21 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
-## Unreleased
+## 2.2.0 - Unreleased
+
+### Upgrading from 2.1.0
+
+- Static reports are checked against the selected version, its metadata and
+  the current scanner rules. A refresh preserves valid deep evidence. A
+  changed manifest needs a new scan. An unavailable download can be retried
+  on the next explicit deep check.
+- The local database separates custom registries by URL, including the path.
+  Public settings and existing history are preserved. See
+  [registry isolation and old databases](docs/usage.md#registry-isolation-and-old-databases)
+  before upgrading a database used with a private registry.
+- CI checks the identity of an explicit npm lockfile archive before scanning
+  and keeps raw URLs out of diagnostics. Incomplete cached deep scans block
+  CI even when a later invocation omits `--deep`.
 
 ### Deep static inspection
 
@@ -20,10 +34,15 @@ semantic versioning for `@npm-safe/core`.
 - SDK findings can include `dependencyPadding`, `privatePublication` or
   `companionChannel`. See [how to interpret activation and evidence](API.md#interpret-entry-point-evidence).
   Scoring thresholds and the default CI gate are unchanged.
-
 - The startup analyzer follows bounded promise chains, async functions,
   local dynamic imports, Node preloads and literal script arguments. It
   keeps module, command and lifecycle entry points distinct.
+- Static local ES module imports are checked before initialization. Named
+  bindings survive compatible re-exports. Failed CommonJS initialization
+  can be retried. Promise combinators account for rejected iterators,
+  modified handlers and asynchronous ordering.
+- Unreadable text now produces partial coverage. Ordinary binary assets are
+  excluded as before. JavaScript strings and comments can contain NUL bytes.
 - Request evidence follows string form fields, URL parameters, headers,
   Fetch Request copies and writes on a single Node HTTP handle. The analysis
   accounts for replacements, listener removal, cancellation and body reuse.

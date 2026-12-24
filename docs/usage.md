@@ -18,8 +18,11 @@ It never extracts package files or executes package code.
 | Total text inspected | 8 MiB |
 
 Tarball URLs and redirects must remain on the configured registry origin.
-Reaching a limit produces a visible partial result; `ci --deep` fails closed
-when any requested deep scan is partial or unavailable.
+A limit or an unreadable text member produces partial coverage. A JavaScript
+literal or comment containing a NUL can still be inspected if the file can
+be tokenized within budget. Ordinary non-text assets are counted separately.
+CI rejects incomplete coverage even on a later metadata check that reuses
+an earlier deep result.
 
 ```bash
 npm-safe check lodash --deep
@@ -144,7 +147,10 @@ numerical score; unknown packages and incomplete deep scans fail closed.
 Lockfile scans check each distinct name at its exact locked version; production
 mode follows dependencies, optional dependencies, and installed peers through
 the locked tree. Unsupported local/Git/custom-registry archives stop the scan
-with an error instead of substituting the latest public package.
+with an error instead of substituting the latest public package. A lock may
+omit `resolved`. When present it must identify the locked npm tarball, including
+the real package name for an alias and its exact version. CI does not print
+the rejected URL.
 
 A ready-to-use workflow lives at
 [`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml).
@@ -260,3 +266,24 @@ Everything lives under `~/.npm-safe/`:
 Environment: `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`,
 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY`,
 `NPM_SAFE_COMMAND_LOG`.
+
+## Registry isolation and old databases
+
+Version 2.2 opens an existing SQLite database in place. Metadata, reports,
+watches and new check history are scoped to the registry URL, including its
+path. Settings are shared. History created by 2.1 has no origin field and
+stays in the original history table. Clearing a custom registry's history
+does not clear the original history.
+
+Before 2.2, the cache did not record the registry. An old entry is eligible
+for automatic public refresh only if its name matches and all its versions
+have public npm tarball URLs. These URLs cannot identify a mirror that
+served the same public archives. If you used a private registry, select
+that registry and check the intended package before adding it to the
+watchlist again. Unknown origins stay local. A subsequent public check of
+the same name does not adopt an old private watch.
+
+The first check can renew a previously deep scan when its rules or inputs
+changed. A routine background refresh checks metadata only. An unchanged
+deep result can be reused. A failed archive download is retried on the next
+explicit deep check. A failed integrity check remains evidence.
