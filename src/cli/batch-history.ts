@@ -25,7 +25,10 @@ export function batchInput(names: string[], opts: { file?: string; concurrency?:
     return failCommand(t(report ? "report.exportFailed" : "check.fileError", { path: file ?? "", message: errMsg(error) }));
   }
   if (!names.length) return failCommand(t(report ? "report.noPackages" : "check.noPackages"));
-  const concurrency = raw ? parseInt(raw, 10) : undefined;
-  if (concurrency !== undefined && !(concurrency >= 1)) return failCommand(t("check.invalidConcurrency", { value: raw ?? "" }));
+  if (raw === undefined) return { names, concurrency: undefined };
+  const concurrency = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(concurrency) || concurrency < 1) {
+    return failCommand(t("check.invalidConcurrency", { value: raw }));
+  }
   return { names, concurrency };
 }
