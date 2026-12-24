@@ -52,6 +52,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.7.0",
+    "@types/better-sqlite3": "7.6.13",
     "acorn": "8.19.2",
     "better-sqlite3": "^12.11.1",
     "commander": "^14.0.3",
@@ -61,7 +62,6 @@
     "undici": "^6.29.1"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.0",
     "@types/node": "^26.4.0",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"
@@ -71,6 +71,7 @@
     "build:cli": "tsc -p tsconfig.json",
     "test": "node scripts/run-tests.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:sdk-types": "node scripts/check-sdk-types.mjs",
     "verify": "pnpm typecheck && pnpm build && pnpm test",
     "pack:check": "npm pack --dry-run"
   },

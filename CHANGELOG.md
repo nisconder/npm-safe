@@ -7,6 +7,9 @@ semantic versioning for `@npm-safe/core`.
 
 ### Upgrading from 2.1.0
 
+- The SDK includes the SQLite types exposed by `DatabaseManager.getDb()`.
+  Strict TypeScript projects retain typed statements and transaction methods
+  without installing the repository's development dependencies.
 - Static reports are checked against the selected version, its metadata and
   the current scanner rules. A refresh preserves valid deep evidence. A
   changed manifest needs a new scan. An unavailable download can be retried

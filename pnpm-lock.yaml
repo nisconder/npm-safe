@@ -11,6 +11,9 @@ importers:
       '@clack/prompts':
         specifier: ^1.7.0
         version: 1.7.0
+      '@types/better-sqlite3':
+        specifier: 7.6.13
+        version: 7.6.13
       acorn:
         specifier: 8.19.2
         version: 8.19.2
@@ -33,9 +36,6 @@ importers:
         specifier: ^6.29.1
         version: 6.29.1
     devDependencies:
-      '@types/better-sqlite3':
-        specifier: ^7.6.0
-        version: 7.6.13
       '@types/node':
         specifier: ^26.4.0
         version: 26.4.0

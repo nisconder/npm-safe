@@ -70,6 +70,10 @@ reference for evidence matching, manifest fields and incomplete comparisons.
 pnpm add @npm-safe/core
 ```
 
+Version 2.2.0 includes the SQLite declarations used by
+`DatabaseManager.getDb()`. The production installation is checked with
+TypeScript in strict mode under both NodeNext and Bundler resolution.
+
 ## Import Notes
 
 All TypeScript enums in this package are **string enums**. They exist at runtime as values and must be imported with a value import, not a type-only import:
