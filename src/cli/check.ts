@@ -67,10 +67,9 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
   const { deep, localFirst, refresh, concurrency, json } = options, startedAt = Date.now();
   const single = names.length === 1 && !refresh, check = { deep, localFirst, reviewBudget: createReviewBudget(options) };
   await withEngine(options, async engine => {
-    if (refresh && !localFirst) for (const name of names) await engine.refreshPackage(name);
     const results: BatchPackageResult[] = single
       ? [{ name: names[0], ok: true, result: await engine.checkPackage(names[0], check) }]
-      : await engine.checkPackages(names, { ...check, concurrency, forceRefresh: localFirst && refresh });
+      : await engine.checkPackages(names, { ...check, concurrency, forceRefresh: refresh });
     if (!single) saveLastBatch(results);
     const levels: Record<string, number> = {};
     let errors = 0, failed = false;

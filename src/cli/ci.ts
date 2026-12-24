@@ -67,7 +67,7 @@ export function registerCiCommand(program: Command): void {
             sourceReview?.verdict === "malicious" ? sourceReview.findings : undefined,
           ].some(list => list?.some(f => f.severity === Severity.Critical));
           summary[level]++;
-          if (deep && deepScanStatus !== "complete") summary.deepIncomplete++;
+          if ((deep || content) && deepScanStatus !== "complete") summary.deepIncomplete++;
           if (!await saveHistory(engine, result)) summary.errors++;
           return { name: dep.name, exists, version, level, score, findingCount: totalFindingCount(security),
             deepScanStatus, startupAnalysis: content?.startupAnalysis, reviewRoute: security.reviewRoute,
