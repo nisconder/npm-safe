@@ -1,6 +1,7 @@
 import { errorMessage as describe } from '../json.js';
 /** Bounded in-memory TAR inspection. No archive member is extracted or executed. */
 import { TarNames, extendedHeader, tarSize, checksum, integrityResult } from './tar-headers.js';
+import { isUtf8 } from 'node:buffer';
 import { addAbortSignal } from 'node:stream';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
@@ -58,7 +59,7 @@ import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_R
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
 import { evaluateGitHubApiMaintenanceAuth } from './github-api-maintenance-auth.js';
 import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
-import { lineAt, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
+import { boundedSourceLimit, lineAt, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
 import { TarScanInput, type TarRead } from './tar-scan-input.js';
 import { FindingCategory as Kind, Severity as Level, type ContentScanSummary,
   type VerifiedSourceReference, type ScanFinding } from './types.js';
@@ -70,6 +71,7 @@ export const DEFAULT_MAX_SCANNED_BYTES = 8 * 1024 * 1024;
 
 export interface PackageContentScanOptions {
   readonly integrity?: string; readonly shasum?: string; readonly maxUnpackedBytes?: number;
+  /** Entry and text limits may only reduce the scanner's hard budgets. */
   readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxScannedBytes?: number;
   /** May lower the hard lexical token budget but cannot raise it. */
   readonly maxTokensPerFile?: number;
@@ -122,7 +124,7 @@ export const CONTENT_SCAN_RULES = [
   rule('browser-interception', 'Browser response interception with payment-address matching', Level.Critical, Kind.SuspiciousDep,
     'Source reconstructs fetch responses, replaces XMLHttpRequest methods, and matches multiple cryptocurrency address formats.'),
   rule('scan-incomplete', 'Incomplete package-content scan', Level.Medium, Kind.Informational,
-    'Configured safety limits prevented the entire archive from being inspected.'),
+    'A safety limit, incomplete archive or unreadable source prevented full inspection.'),
   rule('scan-unavailable', 'Package-content scan unavailable', Level.Medium, Kind.Informational,
     'The published tarball could not be downloaded or inspected.'),
 ] as const;
@@ -243,14 +245,15 @@ const nonzero = (byte: number) => byte !== 0;
 
 function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityResult>, options: PackageContentScanOptions):
   Generator<TarRead, PackageContentScanResult, Buffer> {
-  const maxEntries = options.maxEntries ?? DEFAULT_MAX_ARCHIVE_ENTRIES, limit = options.maxTokensPerFile;
-  const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES, maxScannedBytes = options.maxScannedBytes ?? DEFAULT_MAX_SCANNED_BYTES;
+  const maxEntries = boundedSourceLimit(options.maxEntries, DEFAULT_MAX_ARCHIVE_ENTRIES), limit = options.maxTokensPerFile;
+  const maxFileBytes = boundedSourceLimit(options.maxFileBytes, DEFAULT_MAX_FILE_BYTES);
+  const maxScannedBytes = boundedSourceLimit(options.maxScannedBytes, DEFAULT_MAX_SCANNED_BYTES);
   const hooks = new InstallHookEntries(limit), sessions = integrity.strong ? new ReportedSessionFiles() : undefined;
   const padding = new DependencyPaddingCheck(maxScannedBytes, limit);
   const filePaths: string[] = [], alerts = new Map<string, ScanFinding>(), deferred: [string, ScanFinding][] = [];
   const verifiedSourceReferences: VerifiedSourceReference[] = [];
   let unpackedBytes = 0, filesScanned = 0, filesSkipped = 0, scannedBytes = 0, count = 0;
-  let complete = false, ordinary = integrity.strong, partial: string | undefined;
+  let complete = false, unreadable = false, ordinary = integrity.strong, partial: string | undefined;
   const names = new TarNames();
   let review: { path: string; data: Buffer; other?: ScanFinding } | undefined;
   const emit = (f?: ScanFinding) => { if (f && !alerts.has(f.ruleId)) alerts.set(f.ruleId, f); };
@@ -323,8 +326,18 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         filesSkipped++;
         continue;
       }
-      if (!fits) partial ??= 'Text scanning stopped at the configured byte limit.';
-      if (!fits || data.includes(0)) { filesSkipped++; continue; }
+      if (!fits) {
+        partial ??= 'Text scanning stopped at the configured byte limit.';
+        filesSkipped++;
+        continue;
+      }
+      if (data.includes(0) || !isUtf8(data)) {
+        // The member still owns its archive path. Do not infer code from replacement characters.
+        unreadable = true;
+        ordinary = false;
+        filesSkipped++;
+        continue;
+      }
       filesScanned++;
       scannedBytes += data.length;
       const text = data.toString('utf8');
@@ -377,6 +390,8 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       });
     }
   }
+  // A skipped file must not discard independent evidence from fully inspected entry points.
+  if (unreadable) partial ??= 'A text member contains NUL bytes or invalid UTF-8 and could not be inspected.';
   if (partial) emit(alert('content-scan-incomplete', partial,
     'Inspect the remaining files in an isolated environment before installation.'));
   return result(undefined, behavior?.summary);
