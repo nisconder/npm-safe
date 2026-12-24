@@ -1,5 +1,5 @@
 import type { ArchiveView } from './program.js';
-import type { StartupPromises } from './promises.js';
+import type { Pending, StartupPromises } from './promises.js';
 import type { StartupPhase } from './types.js';
 import { axiosClient } from './axios.js';
 import { EnvironmentBindings } from './environment.js';
@@ -17,7 +17,7 @@ type Load = (path: Path, depth: number) => Value;
 export class StartupLoaders {
   private readonly libraries = new Map<string, Value>();
   private readonly namespaces = new Map<string, Value>();
-  private readonly imports = new Map<string, Value>();
+  private readonly imports = new Map<string, Pending>();
   private main = object(); // A consumer of the package is distinct from its root export.
 
   constructor(private readonly archive: ArchiveView, private readonly load: Load) {}
@@ -78,11 +78,10 @@ export class StartupLoaders {
 
   dynamic(spec: string, path: Path, depth: number, promises: StartupPromises): Value {
     const key = spec.startsWith('.') ? this.archive.resolve(path.at(-1)!, spec, 'module') : undefined;
-    const current = key && this.imports.get(key);
-    if (current) return promises.follow(current);
-    const promise = promises.import(() => this.resolve(spec, path, depth, 'dynamic'));
-    if (key) this.imports.set(key, promise);
-    return promise;
+    const evaluation = (key ? this.imports.get(key) : undefined) ??
+      promises.evaluateImport(() => this.resolve(spec, path, depth, 'dynamic'));
+    if (key) this.imports.set(key, evaluation);
+    return promises.importResult(evaluation);
   }
 
   resolve(spec: string, path: Path, depth: number, mode: 'require' | 'import' | 'dynamic' = 'require'): Value {

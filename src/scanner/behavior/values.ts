@@ -46,6 +46,7 @@ export type Value = Readonly<{
   closure?: { node: FunctionNode; scope: Scope; path: readonly string[]; prefix?: Value[]; receiver?: Value };
   destination?: Destination; result?: Value; bound?: Value;
   owner?: readonly string[]; builtin?: Value; namespace?: true;
+  exportBindings?: { namespace: symbol; names: ReadonlyMap<string, symbol | null>; incomplete: boolean };
   pending?: Outgoing; fetchRequest?: FetchRequest; fetchStream?: FetchRequest;
   output?: WriteStream; nodeResponse?: Incoming;
   promise?: Pending; settle?: { run(v: Value): void; invalidate(): void }; timer?: Timer;
@@ -58,6 +59,8 @@ export const bool = (truth?: boolean): Value => truth === undefined ? empty : { 
 export const keyOfValue = (v: Value) => v.text ?? (v.integer ?? v.decimal)?.toString() ?? v.boolean?.toString() ?? v.nil;
 export const symbol = (symbol: string): Value => ({ symbol, overrides: new Map() });
 const unknownMember = Symbol('unresolved property write');
+export const memberOverride = (value: Value, key: string): Value | undefined =>
+  value.overrides?.has(unknownMember) ? empty : value.overrides?.get(key);
 
 export function discardEmbedded(value: Value): void {
   if (value.embedded && 'valid' in value.embedded) value.embedded.valid = false;
@@ -180,10 +183,11 @@ export const needsReceiver = (v?: Value) => v && (v.promise || v.config || v.fet
   v.fileText || v.chunks || v.stringData || mutableReceiver(v) || v.embedded || v.stream);
 export const paramWrite = /^(?:set|delete|append)$/;
 export function property(v: Value, key: string, loc: Location): Value {
-  const { overrides, properties, symbol: name, sequence: seq, table, config, text } = v;
+  const { properties, symbol: name, sequence: seq, table, config, text } = v;
   const method = (symbol: string): Value => ({ symbol, bound: v });
-  if (overrides?.has(unknownMember) || v.urlObject?.valid === false) return empty;
-  if (overrides?.has(key)) return overrides.get(key)!;
+  if (v.urlObject?.valid === false) return empty;
+  const override = memberOverride(v, key);
+  if (override) return override;
   if (name === 'browser-document' && key === 'cookie') return { cookieText: { read: loc, encoding: 'plain' } };
   if (v.resolvers?.valid && key === '0') return { queryParts: [{ list: v.resolvers }] };
   if (config?.kind === 'parsed' && config.valid && key.length <= 128)

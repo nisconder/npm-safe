@@ -1,7 +1,7 @@
 import { type Invoke, type StartupJobs } from './jobs.js';
 import { iterable } from './operations.js';
 import { AnalysisLimit } from './program.js';
-import { array, empty, literal, missing, symbol, type Value } from './values.js';
+import { array, empty, literal, memberOverride, missing, symbol, type Value } from './values.js';
 
 /** Only throws in the input language become rejections. Limits, process
  * exits and interpreter errors must always escape the simulated promise. */
@@ -21,23 +21,29 @@ export function synchronous<T>(code: Evaluation<T>): T {
 
 const record = (fields: [string, Value][]): Value =>
   ({ properties: new Map(fields), truth: true, shape: { complete: true } });
+const typeError = () => record([['name', literal('TypeError')]]);
 const pending = (): PromiseValue => ({ ...symbol('promise'), truth: true, promise: { listeners: [] } });
-
-function sequence(input: Value): Value[] | undefined {
-  if (input.oversizedArray) throw new AnalysisLimit();
-  const source = iterable(input);
-  if (!source) return;
-  const values: Value[] = [];
-  for (const v of source) {
-    if (values.length === 16) throw new AnalysisLimit();
-    values.push(v);
-  }
-  return values;
-}
+const resolver = (run: (value: Value) => void, invalidate: () => void): Value =>
+  ({ truth: true, settle: { run, invalidate } });
 
 const nonCallable = (x: Value) => x.nil || x.boolean !== undefined || x.text !== undefined ||
   x.integer !== undefined || x.decimal !== undefined || x.promise || x.table || x.iterator ||
   x.properties && !x.closure && !x.klass;
+
+function thenMember(value: Value): Value | undefined {
+  for (let item: Value | undefined = value; item; item = item.parent) {
+    const method = memberOverride(item, 'then') ?? item.properties?.get('then');
+    if (method) return method;
+  }
+}
+
+// Invoke(receiver, "then", ...) throws before returning a value if a
+// replacement is known to be non-callable. Await uses the internal state.
+function replacedThen(value: Value): Value | undefined {
+  const method = memberOverride(value, 'then');
+  if (method && nonCallable(method)) throw new Thrown(typeError());
+  return method;
+}
 
 export class StartupPromises {
   private registrations = 128;
@@ -56,17 +62,24 @@ export class StartupPromises {
     target.listeners.length = 0;
   }
 
+  private adopt(target: Pending, parent: Pending): void {
+    this.jobs.microtask(() => this.listen(parent, r => this.finish(target, r.value, r.rejected)));
+  }
+
   private resolve(target: Pending, value: Value): void {
     if (target === value.promise) return this.finish(target, empty, true);
-    if (value.promise) {
-      const parent = value.promise;
-      this.jobs.microtask(() => this.listen(parent, r => this.finish(target, r.value, r.rejected)));
-    } else {
-      const then = value.properties?.get('then');
-      if (then?.closure) this.jobs.microtask(() => this.executor(target, then, this.invoke, value));
-      else if (!then || nonCallable(then)) this.finish(target, value, false);
-      // An unresolved then method does not justify either outcome.
+    let then = thenMember(value);
+    if (then?.accessor) {
+      try { then = then.accessor.get ? this.invoke(then.accessor.get, [], value) : missing; }
+      catch (error) {
+        if (!(error instanceof Thrown)) throw error;
+        return this.finish(target, error.value, true);
+      }
     }
+    if (then?.closure) this.jobs.microtask(() => this.executor(target, then, this.invoke, value));
+    else if (!then && value.promise) this.adopt(target, value.promise);
+    else if (!then || nonCallable(then)) this.finish(target, value, false);
+    // An unresolved then method does not justify either outcome.
   }
 
   wrap(value: Value, rejected = false): PromiseValue {
@@ -85,24 +98,30 @@ export class StartupPromises {
     return result;
   }
 
-  import(load: () => Value): Value {
-    const result = pending();
+  // Cache the raw namespace or its evaluation error. A callable export
+  // named then belongs to each import resolution, not module evaluation.
+  evaluateImport(load: () => Value): Pending {
+    const result: Pending = { listeners: [] };
     this.jobs.schedule(() => {
       try {
         const ns = load();
-        if (ns !== empty) this.resolve(result.promise, ns);
+        if (ns !== empty) this.finish(result, ns, false);
       } catch (e) {
         if (!(e instanceof Thrown)) throw e;
-        this.finish(result.promise, e.value, true);
+        this.finish(result, e.value, true);
       }
     });
     return result;
   }
 
-  // Each import returns a distinct promise even if evaluation is already under way.
-  follow(source: Value): Value {
+  // Only the underlying evaluation is shared. Changes to an earlier
+  // import promise's public methods do not affect a subsequent import.
+  importResult(source: Pending): Value {
     const result = pending();
-    this.resolve(result.promise, source);
+    this.listen(source, ({ value, rejected }) => {
+      if (rejected) this.finish(result.promise, value, true);
+      else this.resolve(result.promise, value);
+    });
     return result;
   }
 
@@ -127,8 +146,7 @@ export class StartupPromises {
     };
     const reject = settle(true);
     const invalidate = () => { used = true; };
-    const resolver = (fn: (v: Value) => void): Value => ({ truth: true, settle: { run: fn, invalidate } });
-    try { invoke(executor, [resolver(settle(false)), resolver(reject)], receiver); }
+    try { invoke(executor, [resolver(settle(false), invalidate), resolver(reject, invalidate)], receiver); }
     catch (e) {
       if (!(e instanceof Thrown)) throw e;
       reject(e.value);
@@ -146,6 +164,7 @@ export class StartupPromises {
       this.capture(p.promise, () => {
         if (!last) return invoke(handler, [value]);
         const cleanup = this.wrap(invoke(handler, [])), pass = pending();
+        if (replacedThen(cleanup)) return;
         this.listen(cleanup.promise, r => {
           if (r.rejected) this.finish(pass.promise, r.value, true);
           else this.finish(pass.promise, value, rejected);
@@ -156,24 +175,63 @@ export class StartupPromises {
     return p;
   }
 
-  private group(name: string, list: Value[] | undefined): Value {
-    if (!list) return empty;
-    const p = pending(), values = new Array<Value>(list.length);
-    let remaining = list.length;
-    const done = () => {
-      if (name === 'Promise.any') this.finish(p.promise,
-        record([['name', literal('AggregateError')], ['errors', array(values)]]), true);
-      else if (name !== 'Promise.race') this.finish(p.promise, array(values), false);
+  private group(name: string, input: Value, resolve?: Value): Value {
+    const invalid = () => this.wrap(typeError(), true);
+    if (resolve && nonCallable(resolve)) return invalid();
+    if (input.oversizedArray) throw new AnalysisLimit();
+    const source = iterable(input);
+    if (!source) {
+      if (input.nil || input.integer !== undefined || input.decimal !== undefined || input.boolean !== undefined ||
+          input.shape?.complete && !input.shape.env && !input.parent)
+        return invalid();
+      return pending();
+    }
+    const p = pending(), values: Value[] = [];
+    // Reserve one slot until iteration finishes. A replacement then may
+    // invoke a handler synchronously and even call it more than once.
+    let count = 0, remaining = 1, locked = false;
+    const lock = () => { locked = true; };
+    const settle = (value: Value, rejected: boolean) => {
+      if (locked) return;
+      lock();
+      if (rejected) this.finish(p.promise, value, true);
+      else this.resolve(p.promise, value);
     };
-    if (!remaining) done();
-    list.forEach((v, i) => this.listen(this.wrap(v).promise, ({ value, rejected }) => {
-      if (p.promise.outcome) return;
-      if (name === 'Promise.race' || name === 'Promise.all' && rejected || name === 'Promise.any' && !rejected)
-        return this.finish(p.promise, value, rejected);
-      values[i] = name === 'Promise.allSettled'
-        ? record([['status', literal(rejected ? 'rejected' : 'fulfilled')], [rejected ? 'reason' : 'value', value]]) : value;
+    const done = () => {
+      if (name === 'Promise.any') settle(record([['name', literal('AggregateError')], ['errors', array(values)]]), true);
+      else if (name !== 'Promise.race') settle(array(values), false);
+    };
+    const collect = (i: number): Reaction => {
+      let counted = false;
+      return ({ value, rejected }) => {
+        if (locked) return;
+        if (name === 'Promise.race' || name === 'Promise.all' && rejected || name === 'Promise.any' && !rejected)
+          return settle(value, rejected);
+        if (counted) return;
+        counted = true;
+        values[i] = name === 'Promise.allSettled'
+          ? record([['status', literal(rejected ? 'rejected' : 'fulfilled')], [rejected ? 'reason' : 'value', value]]) : value;
+        if (!--remaining) done();
+      };
+    };
+    try {
+      // Resolution reads then synchronously, before the next iterator step.
+      for (const v of source) {
+        if (count === 16) throw new AnalysisLimit();
+        if (resolve) return pending();
+        const item = this.wrap(v), then = replacedThen(item), notify = collect(count++);
+        remaining++;
+        if (!then) this.listen(item.promise, notify);
+        else if (then.closure) {
+          const handler = (rejected: boolean) => resolver(value => notify({ value, rejected }), lock);
+          this.invoke(then, [handler(false), handler(true)], item);
+        } else return locked ? p : pending();
+      }
       if (!--remaining) done();
-    }));
+    } catch (error) {
+      if (!(error instanceof Thrown)) throw error;
+      settle(error.value, true);
+    }
     return p;
   }
 
@@ -187,9 +245,12 @@ export class StartupPromises {
     }
     if (!direct) return empty;
     if (name === 'Promise.resolve' || name === 'Promise.reject') return this.wrap(first, name === 'Promise.reject');
-    if (/^Promise\.(?:all|allSettled|any|race)$/.test(name)) return this.group(name, sequence(first));
-    if (callee.bound?.promise && /^promise\.(?:then|catch|finally)$/.test(name))
+    if (/^Promise\.(?:all|allSettled|any|race)$/.test(name))
+      return this.group(name, first, callee.bound && memberOverride(callee.bound, 'resolve'));
+    if (callee.bound?.promise && /^promise\.(?:then|catch|finally)$/.test(name)) {
+      if (name !== 'promise.then' && replacedThen(callee.bound)) return empty;
       return this.chain(callee.bound.promise, name, args, invoke);
+    }
     return empty;
   }
 

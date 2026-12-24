@@ -75,7 +75,7 @@ function nonempty(value: Value): Value['nonemptyTest'] {
 
 /** Each activation gets an independent module cache, file history and lexical environment. */
 export class StartupInterpreter {
-  private readonly modules = new Map<string, Value>();
+  private readonly modules = new Map<string, Value | Thrown>();
   private readonly loaders: StartupLoaders;
   private readonly files = new StartupFiles();
   private readonly configs?: ConfigFlow;
@@ -176,6 +176,7 @@ export class StartupInterpreter {
     this.programs.step(depth);
     const file = path.at(-1)!, loaded = this.modules.get(file);
     // A cache hit creates no frame. The cached bindings keep their original path.
+    if (loaded instanceof Thrown) throw loaded;
     if (loaded) return loaded;
     if (path.length > MAX_DEPTH) throw new AnalysisLimit();
     const source = this.programs.archive.read(file);
@@ -197,7 +198,18 @@ export class StartupInterpreter {
         .set('__dirname', { ...directory, localDirectory: true }).set('__filename', directory);
     }
     const links = source.format === 'module' ? new StaticModule() : undefined;
-    const interrupted = this.promises.module(this.statements(program.body, { scope, path, depth: depth + 1 }, true, links));
+    let interrupted: Value | undefined;
+    try {
+      interrupted = this.promises.module(this.statements(program.body, { scope, path, depth: depth + 1 }, true, links));
+    } catch (error) {
+      // CommonJS retries a failed initializer. ESM importers share its
+      // rejection, including a failure after a top-level await.
+      if (error instanceof Thrown) {
+        if (links) this.modules.set(file, error);
+        else this.modules.delete(file);
+      }
+      throw error;
+    }
     const result = links ? (interrupted === undefined ? links.finish(scope) : empty)
       : module.properties!.get('exports') ?? empty;
     this.modules.set(file, result);
@@ -342,8 +354,13 @@ export class StartupInterpreter {
       if (!n) continue;
       if (n.type === 'ExportDefaultDeclaration') {
         const d = n.declaration;
-        if (d.type === 'FunctionDeclaration') links?.add('default', closure(d, f));
-        else links?.add('default', d.type === 'ClassDeclaration' ? yield* this.classValue(d, f) : yield* this.expression(d, descend(f)));
+        if (d.type === 'FunctionDeclaration') {
+          // A named declaration already has its hoisted local binding.
+          if (!d.id) links?.add('default', closure(d, f));
+        } else if (d.type === 'ClassDeclaration') {
+          const value = yield* this.classValue(d, f);
+          if (!d.id) links?.add('default', value);
+        } else links?.add('default', yield* this.expression(d, descend(f)));
         continue;
       }
       const result = yield* this.statement(n, f);
