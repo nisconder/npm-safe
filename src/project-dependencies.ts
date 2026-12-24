@@ -15,6 +15,32 @@ function section(e: Entry, field: string, file = 'package-lock.json'): Entry {
 }
 const names = (entry: Entry, ...keys: string[]) => new Set(keys.flatMap(k => Object.keys(section(entry, k))));
 
+// Dependency keys come from the project as well. Only display validated package names in CI errors.
+function lockedName(name: string): boolean {
+  // Older lockfiles can contain mixed-case names. Preserve their spelling in the identity.
+  return validatePackageName(name.replace(/[A-Z]/g, letter => letter.toLowerCase())).valid;
+}
+
+function checkLockedName(name: string): void {
+  if (!lockedName(name)) throw new Error('Cannot scan locked dependency: invalid package name.');
+}
+
+const registry = 'https://registry.npmjs.org/';
+
+function checkArchive(installName: string, name: string, version: string, resolved: unknown): void {
+  // npm can omit the resolved field. An explicit source must describe the identity we will scan.
+  if (resolved === undefined) return;
+  if (typeof resolved !== 'string' || !resolved.startsWith(registry)) {
+    throw new Error(`Cannot scan locked dependency ${installName}: non-npm registry archive (redacted).`);
+  }
+  const leaf = name.slice(name.lastIndexOf('/') + 1);
+  // Use the original path, before URL normalization, and never surface a decoder error or the URL.
+  try {
+    if (decodeURIComponent(resolved.slice(registry.length)) === `${name}/-/${leaf}-${version}.tgz`) return;
+  } catch { /* Invalid percent encoding is not a registry identity. */ }
+  throw new Error(`Cannot scan locked dependency ${installName}: registry archive does not match the locked identity.`);
+}
+
 function readJson(dir: string, name: string): Entry {
   try {
     const parsed: unknown = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -27,6 +53,7 @@ function manifestDependencies(manifest: Entry, prod: boolean): ProjectDependency
   const declarations = Object.create(null) as Entry;
   for (const field of ['peerDependencies', ...(!prod ? ['devDependencies'] : []), 'dependencies', 'optionalDependencies']) {
     for (const [name, spec] of Object.entries(section(manifest, field, 'package.json'))) {
+      if (!validatePackageName(name).valid) throw new Error('Cannot scan dependency: invalid package name.');
       if (Object.hasOwn(declarations, name) && declarations[name] !== spec) {
         throw new Error(`Conflicting manifest selectors for dependency ${name}; use --lockfile to scan the resolved identity.`);
       }
@@ -34,7 +61,7 @@ function manifestDependencies(manifest: Entry, prod: boolean): ProjectDependency
     }
   }
   return Object.entries(declarations).map(([installName, spec]) => {
-    if (typeof spec !== 'string' || !validatePackageName(installName).valid) {
+    if (typeof spec !== 'string') {
       throw new Error(`Cannot scan dependency ${installName}: invalid package name or version selector.`);
     }
     let name = installName, version = spec.trim();
@@ -64,21 +91,20 @@ export function readProjectDependencies(dir: string, { prod = false, lockfile = 
   if (!prod) {
     const optional = section(root, 'optionalDependencies');
     for (const name of names(root, 'dependencies', 'devDependencies')) {
+      checkLockedName(name);
       if (!Object.hasOwn(optional, name) && !Object.hasOwn(tree, legacy ? name : `node_modules/${name}`))
         throw new Error(`Missing locked dependency ${name} required by root.`);
     }
   }
   const result = new Map<string, ProjectDependency>();
   const add = (installName: string, entry: Entry): void => {
-    const name = typeof entry.name === 'string' ? entry.name : installName;
+    checkLockedName(installName);
+    const name = entry.name === undefined ? installName : entry.name;
     const version = typeof entry.version === 'string' ? entry.version : '';
-    const resolved = typeof entry.resolved === 'string' ? entry.resolved : '';
-    if (entry.link || !semver.valid(version) || (resolved && !/^https?:\/\//.test(resolved))) {
-      throw new Error(`Cannot scan locked dependency ${installName}: unsupported source or missing exact version.`);
+    if (typeof name !== 'string' || !lockedName(name) || entry.link || !semver.valid(version)) {
+      throw new Error(`Cannot scan locked dependency ${installName}: unsupported source or invalid locked identity.`);
     }
-    if (resolved && !/^https:\/\/registry\.npmjs\.org\//.test(resolved)) {
-      throw new Error(`Cannot scan locked dependency ${installName}: non-npm registry archive ${resolved}.`);
-    }
+    checkArchive(installName, name, version, entry.resolved);
     result.set(`${name}@${version}`, { name, version });
   };
   if (!prod && !legacy) {
@@ -97,6 +123,7 @@ export function readProjectDependencies(dir: string, { prod = false, lockfile = 
       : legacy && from !== top ? Object.keys(section(entry, 'requires'))
       : names(entry, 'dependencies', 'optionalDependencies', 'peerDependencies');
     for (const name of edges) {
+      checkLockedName(name);
       let parent: Scope | undefined = from;
       while (parent) {
         const key: string = legacy ? name : (parent.key ? parent.key + '/' : '') + 'node_modules/' + name;

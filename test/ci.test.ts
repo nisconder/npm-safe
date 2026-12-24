@@ -317,7 +317,8 @@ describe('CLI ci (offline registry fixtures)', () => {
       const result = runCi(dir, ['--lockfile', '--json']);
       assert.equal(result.status, 1);
       assert.match(result.stderr, /non-npm registry archive/);
+      assert.doesNotMatch(result.stdout + result.stderr, /private-marker|mirror\.invalid/);
       assert.deepEqual(result.requests, []);
-    }, { lockfileVersion: 3, packages: { '': {}, 'node_modules/a': { version: '1.0.0', resolved: 'https://mirror.invalid/a.tgz' } } });
+    }, { lockfileVersion: 3, packages: { '': {}, 'node_modules/a': { version: '1.0.0', resolved: 'https://reader:private-marker@mirror.invalid/a.tgz?sig=private-marker' } } });
   });
 });
