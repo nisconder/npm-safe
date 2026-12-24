@@ -1,6 +1,7 @@
 import { errorMessage as describe } from '../json.js';
 /** Bounded in-memory TAR inspection. No archive member is extracted or executed. */
 import { TarNames, extendedHeader, tarSize, checksum, integrityResult } from './tar-headers.js';
+import { tokenizer, tokTypes } from 'acorn';
 import { isUtf8 } from 'node:buffer';
 import { addAbortSignal } from 'node:stream';
 import { createGunzip, gunzipSync } from 'node:zlib';
@@ -59,7 +60,7 @@ import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_R
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
 import { evaluateGitHubApiMaintenanceAuth } from './github-api-maintenance-auth.js';
 import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
-import { boundedSourceLimit, lineAt, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
+import { boundedSourceLimit, lineAt, MAX_SOURCE_TOKENS, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
 import { TarScanInput, type TarRead } from './tar-scan-input.js';
 import { FindingCategory as Kind, Severity as Level, type ContentScanSummary,
   type VerifiedSourceReference, type ScanFinding } from './types.js';
@@ -138,6 +139,21 @@ const JS = new Set('.js .cjs .mjs .jsx .ts .cts .mts .tsx'.split(' '));
 const TEXT = new Set([...JS, ...'.json .sh .bash .zsh .fish .ps1 .cmd .bat .py .rb .pl .node-gyp .gyp .html'.split(' ')]);
 const NATIVE = new Set('.node .dll .so .dylib .exe .wasm .bin'.split(' '));
 const EMPTY_FILE = Buffer.alloc(0);
+
+// A literal or a comment can legally contain a NUL. Only the rare NUL-bearing
+// JS members need this extra lexical pass. Never build an unbounded syntax tree.
+function readableText(data: Buffer, extension: string, limit?: number): string | undefined {
+  if (!isUtf8(data)) return;
+  if (!data.includes(0)) return data.toString('utf8');
+  if (!JS.has(extension)) return;
+  const text = data.toString('utf8');
+  let left = boundedSourceLimit(limit, MAX_SOURCE_TOKENS);
+  try {
+    const tokens = tokenizer(text, { ecmaVersion: 'latest', sourceType: 'module' });
+    while (tokens.getToken().type !== tokTypes.eof) if (--left < 0) return;
+    return text;
+  } catch { return; }
+}
 const PROCESS_EXEC_PATTERN =
   /(?:require\s*\(\s*['"](?:node:)?child_process['"]\s*\)|from\s+['"](?:node:)?child_process['"]|\bchild_process\s*\.\s*(?:exec|execFile|spawn|fork|execSync|spawnSync)\s*\()/i;
 const NETWORK_PATTERN =
@@ -331,7 +347,9 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         filesSkipped++;
         continue;
       }
-      if (data.includes(0) || !isUtf8(data)) {
+      scannedBytes += data.length;
+      const text = readableText(data, ext, limit);
+      if (text === undefined) {
         // The member still owns its archive path. Do not infer code from replacement characters.
         unreadable = true;
         ordinary = false;
@@ -339,8 +357,6 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         continue;
       }
       filesScanned++;
-      scannedBytes += data.length;
-      const text = data.toString('utf8');
       if (ext === '.json') {
         hooks.readManifest(filePath, text);
         if (manifest) sessions?.readRootManifest(path, text);
