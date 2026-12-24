@@ -1,5 +1,5 @@
 import type { AnyNode, ModuleDeclaration, Pattern, Statement } from 'acorn';
-import { AnalysisLimit } from './program.js';
+import { AnalysisLimit, at, MAX_DEPTH, type Programs } from './program.js';
 import { Thrown } from './promises.js';
 import { empty, literal, object, property, type Scope, type Value } from './values.js';
 import type { Location } from './types.js';
@@ -28,7 +28,7 @@ export class StaticModule {
     this.namespace.properties!.set(name, value);
     this.bindings.set(name, binding);
   }
-  link(n: Entry, scope: Scope, resolve: (id: string) => Value, loc: Location): void {
+  link(n: Entry, scope: Scope | undefined, resolve: (id: string) => Value, loc: Location): void {
     const local = (name: string, field = name) => {
       if (this.local.size >= 128) throw new AnalysisLimit();
       this.local.set(name, field);
@@ -55,6 +55,8 @@ export class StaticModule {
       declare(d.id);
       if (n.type === 'ExportDefaultDeclaration') local('default', d.id.name);
     }
+    // The linking pass needs the name even when the default expression has no local identifier.
+    if (!scope && n.type === 'ExportDefaultDeclaration' && !this.local.has('default')) this.add('default', empty);
     if (n.type !== 'ImportDeclaration' && n.type !== 'ExportNamedDeclaration' && n.type !== 'ExportAllDeclaration') return;
     const lib = n.source && resolve(String(n.source.value));
     const origin = (lib: Value, field?: string) => {
@@ -72,13 +74,13 @@ export class StaticModule {
       const field = item.type === 'ImportSpecifier' ? keyOf(item.imported) :
         item.type === 'ImportDefaultSpecifier' ? 'default' : undefined;
       this.declared.set(item.local.name, { binding: origin(lib, field), stable: true });
-      scope.set(item.local.name, lib.symbol !== 'axios' || field === 'default' ? read(lib, field)
+      scope?.set(item.local.name, lib.symbol !== 'axios' || field === 'default' ? read(lib, field)
         : field === undefined ? { truth: true, properties: new Map([['default', lib]]) } : empty);
     }
     if (n.type === 'ExportNamedDeclaration') for (const item of n.specifiers) {
       const name = keyOf(item.exported), field = keyOf(item.local);
       if (name === undefined || field === undefined) continue;
-      if (lib) this.add(name, read(lib, field), origin(lib, field));
+      if (lib) this.add(name, scope ? read(lib, field) : empty, origin(lib, field));
       else local(name, field);
     }
     if (n.type !== 'ExportAllDeclaration' || !lib) return;
@@ -106,10 +108,10 @@ export class StaticModule {
       else this.stars.set(key, { owner: lib, binding });
     }
   }
-  finish(scope: Scope): Value {
+  finish(scope?: Scope): Value {
     for (const [name, field] of this.local) {
       const declaration = this.declared.get(field);
-      this.add(name, declaration?.stable ? scope.lookup(field) : empty, declaration?.binding);
+      this.add(name, declaration?.stable && scope ? scope.lookup(field) : empty, declaration?.binding);
     }
     if (!this.incomplete) for (const [name, star] of this.stars) {
       if (this.namespace.properties!.has(name)) continue;
@@ -119,5 +121,41 @@ export class StaticModule {
     return { ...this.namespace, exportBindings: {
       namespace: Symbol(), names: this.bindings, incomplete: this.incomplete,
     } };
+  }
+}
+
+/** ESM checks static imports before any initializer runs. Validate known local
+ * bindings without populating the evaluated module cache or invoking code.
+ * External, CommonJS and cyclic edges may have unknown exports. */
+export class ModuleLinker {
+  private readonly checked = new Map<string, Value | Thrown>();
+  constructor(private readonly programs: Programs) {}
+
+  check(path: readonly string[]): Value {
+    const file = path.at(-1)!, cached = this.checked.get(file);
+    if (cached instanceof Thrown) throw cached;
+    if (cached) return cached;
+    if (path.length > MAX_DEPTH) throw new AnalysisLimit();
+    const { archive } = this.programs, source = archive.read(file);
+    if (source?.format !== 'module') return empty;
+    const tree = this.programs.read(file, source);
+    if (!tree) return empty;
+    const links = new StaticModule();
+    const resolve = (spec: string): Value => {
+      if (!spec.startsWith('.')) return empty;
+      this.programs.step(path.length);
+      const target = archive.resolve(file, spec, 'module');
+      return target ? this.check([...path, target]) : empty;
+    };
+    this.checked.set(file, empty);
+    try {
+      for (const entry of tree.body) links.link(entry, undefined, resolve, at(path, entry));
+      const result = links.finish();
+      this.checked.set(file, result);
+      return result;
+    } catch (error) {
+      if (error instanceof Thrown) this.checked.set(file, error);
+      throw error;
+    }
   }
 }

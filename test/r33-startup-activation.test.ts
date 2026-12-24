@@ -25,6 +25,37 @@ function check(expected: boolean, source: string, files: Files = {}, main = 'mai
 
 describe('R33 startup activation through static module bindings', () => {
   const use = 'import {run} from "./lib.mjs";run()';
+  it('links a whole static graph before recording activity in an earlier dependency', () => {
+    const files = {
+      'first.mjs': moduleMarker + ';mark();export const ok=true',
+      'other.mjs': 'export const ok=0',
+      'broken.mjs': 'export {missing} from "./other.mjs"',
+      'ambiguous.mjs': 'export * from "./first.mjs";export * from "./other.mjs"',
+    };
+    for (const tail of [
+      'import {missing} from "./other.mjs"',
+      'import {ok} from "./ambiguous.mjs"',
+      'export {missing} from "./other.mjs"',
+      'import "./broken.mjs"',
+    ]) {
+      for (const install of [false, true]) check(false, 'import "./first.mjs";' + tail, files, 'main.mjs', install);
+    }
+    check(true, 'import "./first.mjs";import {ok} from "./other.mjs"', files);
+    check(true, 'import "./first.mjs";import "./other.mjs"', { ...files, 'other.mjs': 'throw Error()' });
+  });
+
+  it('rechecks valid dependencies after an unrelated dynamic graph fails to link', () => {
+    const files = {
+      'good.mjs': moduleMarker + ';mark();export default 1',
+      'bad.mjs': 'import {missing} from "./good.mjs"',
+    };
+    check(false, 'import("./bad.mjs").catch(()=>{})', files);
+    check(true, 'import("./bad.mjs").catch(()=>import("./good.mjs"))', files);
+    for (const value of ['0', 'function(){}', 'class {}']) {
+      check(true, moduleMarker + ';import value from "./value.mjs";mark()', { 'value.mjs': 'export default ' + value });
+    }
+  });
+
   it('uses bound identifiers in nested const patterns, including aliases, defaults and rest', async () => {
     for (const source of [
       'export const {hostname:run}=os',

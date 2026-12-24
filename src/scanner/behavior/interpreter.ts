@@ -17,7 +17,7 @@ import { ConfigFlow } from './config-flow.js';
 import type { FilePayload, FileText } from './file-transfer.js';
 import { QueryBatch, queryCall } from './dns-query.js';
 import { joinParts, maskedIdentity, normalizedLabel, resolverChoice } from './query-values.js';
-import { StaticModule, keyOf, declarationOf, type Entry } from './modules.js';
+import { ModuleLinker, StaticModule, keyOf, declarationOf, type Entry } from './modules.js';
 import { StartupJobs } from './jobs.js';
 import { StartupPromises, Thrown, synchronous, type Evaluation } from './promises.js';
 import { StartupEvidence } from './policy.js';
@@ -77,6 +77,7 @@ function nonempty(value: Value): Value['nonemptyTest'] {
 export class StartupInterpreter {
   private readonly modules = new Map<string, Value | Thrown>();
   private readonly loaders: StartupLoaders;
+  private readonly linker: ModuleLinker;
   private readonly files = new StartupFiles();
   private readonly configs?: ConfigFlow;
   private readonly embedded?: EmbeddedActivation;
@@ -100,6 +101,7 @@ export class StartupInterpreter {
     private readonly evidence: StartupEvidence, private readonly target?: Guard,
     mode: 'ordinary' | 'installer' | 'browser' = 'ordinary', private readonly replay?: Expression | ResponseChecks) {
     this.checks = replay instanceof ResponseChecks ? replay : new ResponseChecks();
+    this.linker = new ModuleLinker(programs);
     this.loaders = new StartupLoaders(programs.archive, (path, depth) => this.load(path, depth));
     if (mode === 'installer' || target?.file) this.configs = new ConfigFlow(programs);
     if (mode === 'browser') this.browser = new BrowserContext();
@@ -186,6 +188,7 @@ export class StartupInterpreter {
     }
     const program = this.programs.read(file, source);
     if (!program) return this.gap('unparsed-entry', path);
+    if (source.format === 'module') this.linker.check(path);
     if (path.length === 1) this.jobs.start(imported || source.format === 'module');
     const scope = this.loaders.scope();
     this.browser?.bind(scope);
