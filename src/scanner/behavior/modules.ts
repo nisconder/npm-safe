@@ -135,9 +135,11 @@ export class ModuleLinker {
     const file = path.at(-1)!, cached = this.checked.get(file);
     if (cached instanceof Thrown) throw cached;
     if (cached) return cached;
-    if (path.length > MAX_DEPTH) throw new AnalysisLimit();
     const { archive } = this.programs, source = archive.read(file);
+    // CommonJS has no ESM link frame. The interpreter checks its depth
+    // after consulting the initialized module cache, including require().
     if (source?.format !== 'module') return empty;
+    if (path.length > MAX_DEPTH) throw new AnalysisLimit();
     const tree = this.programs.read(file, source);
     if (!tree) return empty;
     const links = new StaticModule();

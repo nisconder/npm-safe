@@ -7,6 +7,11 @@ import { makeTarball } from './helpers/package-tarball.js';
 // indicates which path the abstract interpreter reached.
 const moduleMarker = 'import os from "node:os"; function mark(){os.hostname()}';
 type Files = Record<string, string>;
+function moduleChain(): Files {
+  const files: Files = {};
+  for (let i = 0; i < 4; i++) files[`level${i}.mjs`] = `import "./level${i + 1}.mjs"`;
+  return files;
+}
 function archive(source: string, files: Files = {}, main = 'main.mjs', install = false) {
   const manifest = install ? { scripts: { install: 'node ' + main } } : { main };
   return makeTarball(Object.entries({ 'package.json': JSON.stringify(manifest), [main]: source, ...files })
@@ -54,6 +59,42 @@ describe('R33 startup activation through static module bindings', () => {
     for (const value of ['0', 'function(){}', 'class {}']) {
       check(true, moduleMarker + ';import value from "./value.mjs";mark()', { 'value.mjs': 'export default ' + value });
     }
+  });
+
+  it('reuses initialized CommonJS and ESM targets at depth six but never opens a seventh frame', () => {
+    for (const ext of ['cjs', 'mjs']) {
+      const shared = 'shared.' + ext;
+      const files: Files = {
+        ...moduleChain(),
+        [shared]: ext === 'cjs' ? 'module.exports=1' : 'export default 1',
+        'level4.mjs': moduleMarker + ';import value from "./' + shared + '";if(value===1)mark()',
+      };
+
+      for (const install of [false, true]) {
+        const root = 'import "./level0.mjs"';
+        const fresh = analyzePackageTarball(archive(root, files, 'main.mjs', install)).summary.startupAnalysis!;
+        assert.equal(fresh.parsedFiles, 6);
+        assert.deepEqual(fresh.activities, []);
+        assert.equal(fresh.deferredRuntimePaths, install ? 0 : 1);
+        assert.deepEqual(fresh.reviews.map(r => r.reason), install ? ['analysis-limit'] : []);
+        for (const loaded of [
+          'import "./' + shared + '";' + root,
+          'await import("./' + shared + '");await import("./level0.mjs")',
+        ]) assert.equal(check(true, loaded, files, 'main.mjs', install).parsedFiles, 7);
+      }
+    }
+  });
+
+  it('preserves a nested CommonJS cycle when a deep ESM import reuses its initialized root', () => {
+    const files: Files = {
+      ...moduleChain(),
+      'setup.mjs': 'import "./shared.cjs"',
+      'shared.cjs': 'require("./sibling.cjs");module.exports=1',
+      'sibling.cjs': 'require("./shared.cjs")',
+      'level4.mjs': moduleMarker + ';import value from "./shared.cjs";if(value===1)mark()',
+    };
+
+    assert.equal(check(true, 'import "./setup.mjs";import "./level0.mjs"', files).parsedFiles, 9);
   });
 
   it('uses bound identifiers in nested const patterns, including aliases, defaults and rest', async () => {
