@@ -92,8 +92,11 @@ test('a numeric tag cannot redirect a pin or replace an unavailable build with a
 test('SDK batch, pinned checks and desktop preflight use the same selector rules', async t => {
   const engine = new NpmSafeEngine({ dbPath: ':memory:' });
   t.after(() => engine.close());
-  t.mock.method(globalThis, 'fetch', async (url: string) =>
-    decodeURIComponent(new URL(url).pathname.slice(1)) === name ? Response.json(metadata) : new Response(null, { status: 404 }));
+  // Node 20.12 exposes fetch through an accessor, which mock.method cannot replace.
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async input => decodeURIComponent(new URL(input instanceof Request ? input.url : input).pathname.slice(1)) === name
+    ? Response.json(metadata) : new Response(null, { status: 404 });
   const rows = await engine.checkPackages(specs);
   assert.deepEqual(rows.map(r => r.result?.latestVersion), ['1.0.0', '1.2.0', '2.0.0', '1.0.0']);
   await assert.rejects(engine.checkPackage(specs[0], { version: '2.0.0' }), /selector/i);
