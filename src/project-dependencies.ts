@@ -3,9 +3,10 @@ import path from 'node:path';
 import { semver } from './registry/package-version.js';
 import { validatePackageName } from './registry/validator.js';
 import { asRecord as object, isRecord, type JsonObject as Entry } from './json.js';
+import { propertyLines, type PropertyLine } from './project-locations.js';
 
 /** `version` is a requested selector for manifests and an exact version for locks. */
-export interface ProjectDependency { readonly name: string; readonly version?: string }
+export interface ProjectDependency { readonly name: string; readonly version?: string; readonly line?: number }
 
 function section(e: Entry, field: string, file = 'package-lock.json'): Entry {
   const map = e[field];
@@ -41,26 +42,28 @@ function checkArchive(installName: string, name: string, version: string, resolv
   throw new Error(`Cannot scan locked dependency ${installName}: registry archive does not match the locked identity.`);
 }
 
-function readJson(dir: string, name: string): Entry {
+function readJson(dir: string, name: string, locations = false) {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed)) throw new Error('Expected an object');
-    return parsed;
+    return { parsed, locate: locations ? propertyLines(text, parsed) : undefined };
   } catch { throw new Error(`Cannot read ${name} in ${dir}.`); }
 }
 
-function manifestDependencies(manifest: Entry, prod: boolean): ProjectDependency[] {
-  const declarations = Object.create(null) as Entry;
+function manifestDependencies(manifest: Entry, prod: boolean, locate?: PropertyLine): ProjectDependency[] {
+  const declarations = new Map<string, { spec: unknown; line?: number }>();
   for (const field of ['peerDependencies', ...(!prod ? ['devDependencies'] : []), 'dependencies', 'optionalDependencies']) {
-    for (const [name, spec] of Object.entries(section(manifest, field, 'package.json'))) {
+    const group = section(manifest, field, 'package.json');
+    for (const [name, spec] of Object.entries(group)) {
       if (!validatePackageName(name).valid) throw new Error('Cannot scan dependency: invalid package name.');
-      if (Object.hasOwn(declarations, name) && declarations[name] !== spec) {
+      if (declarations.has(name) && declarations.get(name)!.spec !== spec) {
         throw new Error(`Conflicting manifest selectors for dependency ${name}; use --lockfile to scan the resolved identity.`);
       }
-      declarations[name] = spec;
+      declarations.set(name, { spec, line: locate?.(group, name) });
     }
   }
-  return Object.entries(declarations).map(([installName, spec]) => {
+  return Array.from(declarations, ([installName, { spec, line }]) => {
     if (typeof spec !== 'string') {
       throw new Error(`Cannot scan dependency ${installName}: invalid package name or version selector.`);
     }
@@ -74,19 +77,20 @@ function manifestDependencies(manifest: Entry, prod: boolean): ProjectDependency
       (semver.validRange(version) === null && !/^[A-Za-z][A-Za-z0-9._-]*$/.test(version))) {
       throw new Error(`Cannot scan dependency ${installName}: unsupported source or invalid registry version selector.`);
     }
-    return { name, version: semver.valid(version) ?? version };
+    return { name, version: semver.valid(version) ? version.replace(/^v/, '') : version, ...(line && { line }) };
   });
 }
 
 /** Read requested manifest identities or exact locked identities. Unsupported sources fail closed. */
-export function readProjectDependencies(dir: string, { prod = false, lockfile = false } = {}): ProjectDependency[] {
-  if (!lockfile) return manifestDependencies(readJson(dir, 'package.json'), prod);
-  const lock = readJson(dir, 'package-lock.json'), legacy = lock.lockfileVersion === 1;
+export function readProjectDependencies(dir: string, { prod = false, lockfile = false, locations = false } = {}): ProjectDependency[] {
+  const { parsed: lock, locate } = readJson(dir, lockfile ? 'package-lock.json' : 'package.json', locations);
+  if (!lockfile) return manifestDependencies(lock, prod, locate);
+  const legacy = lock.lockfileVersion === 1;
   if (!legacy && lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3)
     throw new Error('Unsupported package-lock.json format: expected lockfileVersion 1, 2 or 3.');
   const tree = legacy ? section(lock, 'dependencies') : lock.packages;
   if (!isRecord(tree)) throw new Error('Invalid package-lock.json dependency map.');
-  const manifest = fs.existsSync(path.join(dir, 'package.json')) ? readJson(dir, 'package.json') : undefined;
+  const manifest = fs.existsSync(path.join(dir, 'package.json')) ? readJson(dir, 'package.json').parsed : undefined;
   const root = manifest ?? (legacy ? {} : object(tree['']));
   if (!prod) {
     const optional = section(root, 'optionalDependencies');
@@ -97,7 +101,7 @@ export function readProjectDependencies(dir: string, { prod = false, lockfile = 
     }
   }
   const result = new Map<string, ProjectDependency>();
-  const add = (installName: string, entry: Entry): void => {
+  const add = (installName: string, entry: Entry, line?: number): void => {
     checkLockedName(installName);
     const name = entry.name === undefined ? installName : entry.name;
     const version = typeof entry.version === 'string' ? entry.version : '';
@@ -105,11 +109,12 @@ export function readProjectDependencies(dir: string, { prod = false, lockfile = 
       throw new Error(`Cannot scan locked dependency ${installName}: unsupported source or invalid locked identity.`);
     }
     checkArchive(installName, name, version, entry.resolved);
-    result.set(`${name}@${version}`, { name, version });
+    const id = `${name}@${version}`;
+    if (!result.has(id)) result.set(id, { name, version, ...(line && { line }) });
   };
   if (!prod && !legacy) {
     for (const [key, raw] of Object.entries(tree)) {
-      if (/(^|\/)node_modules\//.test(key)) add(key.slice(key.lastIndexOf('node_modules/') + 13), object(raw));
+      if (/(^|\/)node_modules\//.test(key)) add(key.slice(key.lastIndexOf('node_modules/') + 13), object(raw), locate?.(tree, key));
     }
     return [...result.values()];
   }
@@ -131,7 +136,7 @@ export function readProjectDependencies(dir: string, { prod = false, lockfile = 
           const child = object(parent.modules[key]);
           if (!visited.has(child)) {
             visited.add(child);
-            add(name, child);
+            add(name, child, locate?.(parent.modules, key));
             yield { entry: child, parent, key, modules: legacy ? section(child, 'dependencies') : top.modules };
           }
           break;
