@@ -2,13 +2,13 @@ import { Command } from "commander";
 import type { BatchPackageResult, CheckResult } from "../index.js";
 import { shouldFailCi } from "../scanner/security-policy.js";
 import type { ScanFinding } from "../scanner/types.js";
-import { batchInput, loadLastBatch, saveLastBatch } from "./batch-history.js";
+import { batchInput, loadLastBatch, saveLastBatch, validRegistryTargets } from "./batch-history.js";
 import { t } from "./i18n.js";
 import {
   addReviewOptions, localFirstHelp, createReviewBudget, formatReviewDecision, formatStartupFlow, invalidReviewFlags,
   printPackageSummary, recordCommandTelemetry, saveHistory, totalFindingCount, type ReviewOptions,
 } from "./review-options.js";
-import { withEngine, failCommand, formatMalwareAdvisories, type GlobalCliOptions } from "./shared.js";
+import { withEngine, failCommand, errMsg, formatMalwareAdvisories, type GlobalCliOptions } from "./shared.js";
 import { formatSourceReview } from "./source-review-format.js";
 
 export interface RunCheckOptions extends ReviewOptions, GlobalCliOptions {
@@ -31,7 +31,11 @@ function checkFailed(result: CheckResult): boolean {
 
 /** Print the detailed single-package report. */
 function printSingleResult(result: CheckResult, packageName: string): void {
-  if (!result.exists) return console.error(t("check.notFound", { name: packageName }));
+  if (!result.exists) {
+    console.error(t("check.notFound", { name: packageName }));
+    if (result.security.malwareAdvisories) console.log(formatMalwareAdvisories(result.security.malwareAdvisories));
+    return;
+  }
   const { staticScan: report, reviewRoute, malwareAdvisories, sourceReview } = result.security, findingCount = report?.findings.length ?? 0;
   const lines = [
     `${t("check.label.package")}: ${result.packageName}`, `${t("check.label.latestVersion")}: ${result.latestVersion}`,
@@ -63,14 +67,15 @@ function emitSingle(result: CheckResult, name: string, json?: boolean): void {
 
 export async function runCheck(packageNames: string[], options: RunCheckOptions): Promise<void> {
   const names = [...new Set(packageNames)].filter(n => n.trim());
-  if (!names.length) return;
+  if (!names.length || !validRegistryTargets(names)) return;
   const { deep, localFirst, refresh, concurrency, json } = options, startedAt = Date.now();
   const single = names.length === 1 && !refresh, check = { deep, localFirst, reviewBudget: createReviewBudget(options) };
   await withEngine(options, async engine => {
-    if (refresh && !localFirst) for (const name of names) await engine.refreshPackage(name);
-    const results: BatchPackageResult[] = single
-      ? [{ name: names[0], ok: true, result: await engine.checkPackage(names[0], check) }]
-      : await engine.checkPackages(names, { ...check, concurrency, forceRefresh: localFirst && refresh });
+    let results: BatchPackageResult[];
+    if (single) {
+      try { results = [{ name: names[0], ok: true, result: await engine.checkPackage(names[0], check) }]; }
+      catch (error) { return failCommand(errMsg(error)); }
+    } else results = await engine.checkPackages(names, { ...check, concurrency, forceRefresh: refresh });
     if (!single) saveLastBatch(results);
     const levels: Record<string, number> = {};
     let errors = 0, failed = false;
@@ -90,7 +95,7 @@ export async function runCheck(packageNames: string[], options: RunCheckOptions)
     if (json) return console.log(JSON.stringify(results, null, 2));
     for (const { ok, result, name, error } of results) {
       if (!ok) printPackageSummary(`  [error] ${name} — ${error}`);
-      else if (!result?.exists) printPackageSummary(`  [${t("check.notFoundShort")}] ${name}`);
+      else if (!result?.exists) printPackageSummary(`  [${t("check.notFoundShort")}] ${name}`, result?.security);
       else {
         const { packageName, latestVersion, security } = result;
         const score = `${security.overallScore}/100 (${totalFindingCount(security)} ${t("check.findings")})`;
@@ -115,7 +120,7 @@ export async function runDetail(index: number, options: RunCheckOptions): Promis
 
 export function registerCheckCommand(program: Command): void {
   const cmd = program.command("check [package-name...]")
-    .description("Check one or more packages' security posture from the npm registry")
+    .description("Check npm packages by name, name@version, name@range or name@tag")
     .option("-j, --json", "Output raw JSON")
     .option("-r, --refresh", "Force a fresh registry fetch")
     .option("-f, --file <path>", "Read package names from a file (one per line)")

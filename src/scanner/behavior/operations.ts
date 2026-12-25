@@ -1,16 +1,22 @@
 import { AnalysisLimit } from './program.js';
-import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutatesArray, numeric, type Value } from './values.js';
+import { array, bool, empty, integer, items, keyOfValue, literal, missing, mutableReceiver, mutatesArray, numeric, type Value } from './values.js';
+import { joinText } from './serialization.js';
+import { parameterEntries } from './parameters.js';
 import type { Calls } from './calls.js';
 
 // Keep an unknown value distinct from the primitive undefined, including as a Map key.
 const unknown = Symbol();
 const primitive = (v: Value) => v.nil ? v.nil === 'null' ? null : undefined
   : v.integer ?? v.decimal ?? v.boolean ?? v.text ?? unknown;
-const key = (v: Value) => v.closure || v.properties || v.table || v.iterator ? v : primitive(v);
+const key = (v: Value) => v.closure || v.properties || v.table || v.iterator || v.promise || v.timer || v.settle || mutableReceiver(v)
+  ? v : primitive(v);
 
 export function equal(a: Value, b: Value, loose = false): boolean | undefined {
   const left = key(a), right = key(b);
   if (left === unknown || right === unknown) {
+    const pathAndFlag = (v: Value, arg: Value) => (v.symbol === 'node-executable' || v.symbol === 'main-path') &&
+      arg.text?.startsWith('-');
+    if (pathAndFlag(a,b) || pathAndFlag(b,a)) return false;
     if (a.nil && b.truth || b.nil && a.truth) return false;
     return;
   }
@@ -89,6 +95,15 @@ function* iterate(v: Value, kind?: string): Steps {
       if (!table.valid) throw new AnalysisLimit();
       yield !kind && table.kind === 'Map' ? array([k, x]) : project(k, x);
     }
+  } else if (v.searchParams || v.headers || v.formData) {
+    // Appending and deleting through aliases changes a live cursor.
+    for (let i=0; ; i++) {
+      const row = parameterEntries(v)?.[i];
+      if (!row) return missing;
+      if (i >= 128) throw new AnalysisLimit();
+      const [key, value] = row;
+      yield kind ? project(literal(key),value) : array([literal(key),value]);
+    }
   } else if (sequence) {
     for (let i = 0; i < sequence.length; i++) {
       if (!sequence.valid) throw new AnalysisLimit();
@@ -98,8 +113,21 @@ function* iterate(v: Value, kind?: string): Steps {
   return missing;
 }
 export const iterable = (v: Value) =>
-  v.iterator?.valid || v.table?.valid || v.sequence?.valid && !v.sequence.partial || v.text !== undefined && v.text.length <= 128
+  v.iterator?.valid || v.table?.valid || v.sequence?.valid && !v.sequence.partial ||
+    parameterEntries(v) || v.text !== undefined && v.text.length <= 128
     ? iterate(v) : undefined;
+
+export function queryIteration(name: string, owner: Value, args: Value[], invoke: Calls['invoke']): Value {
+  if (!parameterEntries(owner)) return empty;
+  if (name !== 'forEach') return iterator(iterate(owner,name));
+  const [fn,thisArg] = args;
+  if (!fn?.closure) return empty;
+  for (const entry of iterate(owner)) {
+    const [key,value] = items(entry)!;
+    invoke(fn,[value,key,owner],thisArg);
+  }
+  return missing;
+}
 
 export function keyed(name: string, owner: Value, args: Value[], invoke: Calls['invoke']): Value {
   const t = owner.table!, [k = missing, v = missing] = args, id = key(k);
@@ -108,7 +136,7 @@ export function keyed(name: string, owner: Value, args: Value[], invoke: Calls['
   if (name === 'forEach') {
     for (const [x, y] of t.data.values()) {
       if (!t.valid) return empty;
-      invoke(k, [y, x, owner], undefined, v);
+      invoke(k, [y, x, owner], v);
     }
     return missing;
   }
@@ -191,6 +219,7 @@ export function collection(name: string, value: Value, args: Value[], invoke: Ca
   if (mutatesArray.test(name)) return change(name, value, args, list);
   if (!list) return empty;
   if (['keys','entries','values'].includes(name)) return iterator(iterate(value, name));
+  if (name === 'join') return joinText(value,args);
   if (name === 'at') return fn.integer === undefined ? empty : list.at(fn.integer) ?? missing;
   if (name === 'slice') return args.every(v => v.integer !== undefined || v.nil === 'undefined')
     ? array(list.slice(fn.integer, start?.integer)) : empty;
@@ -222,7 +251,7 @@ export function collection(name: string, value: Value, args: Value[], invoke: Ca
       result = result ? invoke(fn, [result, ...params]) : item;
       continue;
     }
-    const mapped = fn.symbol === 'Boolean' ? bool(item.truth) : invoke(fn, params, undefined, start);
+    const mapped = fn.symbol === 'Boolean' ? bool(item.truth) : invoke(fn, params, start);
     if (name === 'forEach') continue;
     if (name === 'map') output[i] = mapped;
     else if (name === 'flatMap') output.push(...spread(mapped).flat());

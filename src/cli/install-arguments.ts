@@ -1,14 +1,13 @@
 import { errorMessage } from '../json.js';
-import { semver } from '../registry/package-version.js';
+import { parseRegistrySpec, semver, tagPattern, type RegistryTarget } from '../registry/package-version.js';
 import { publicRegistry } from "./install-registry.js";
-import { validatePackageName } from "../registry/validator.js";
 
 export type PackageManager = "npm" | "pnpm" | "yarn";
 export const NPM_INSTALL_ALIASES = ["in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall"] as const;
 export type InstallVerb = "install" | "add" | "i" | "ci" | typeof NPM_INSTALL_ALIASES[number];
 export type PackageManagerOptionKind = "value" | "boolean" | "unknown";
 
-export interface RegistryInstallTarget { readonly name: string; readonly version?: string }
+export type RegistryInstallTarget = RegistryTarget;
 export interface UnsupportedInstallTarget { readonly spec: string; readonly reason: string }
 export interface ParsedInstallArguments {
   readonly yes: boolean; readonly dryRun: boolean; readonly json: boolean; readonly deep: boolean;
@@ -21,22 +20,12 @@ export interface ParsedInstallArguments {
 
 export class InstallArgumentError extends Error { override name = "InstallArgumentError"; }
 function invalid(message: string): never { throw new InstallArgumentError(message); }
-const tagPattern = /^[A-Za-z][A-Za-z0-9._-]*$/;
 const isManager = (v: string): v is PackageManager => v === "npm" || v === "pnpm" || v === "yarn";
 const verbs = new Set<string>(["install", "add", "i", "ci", ...NPM_INSTALL_ALIASES]);
 
 export function parseRegistryTarget(spec: string): RegistryInstallTarget {
-  if (!spec || typeof spec !== "string") invalid("An install target must not be empty.");
-  if (/\.(?:tgz|tar\.gz)$/i.test(spec)) invalid("Local archives cannot be checked by the registry install gate.");
-  const at = spec.lastIndexOf("@"), name = at > 0 ? spec.slice(0, at) : spec;
-  if (!validatePackageName(name).valid) invalid("Only npm registry package names, versions, ranges, and dist-tags can be checked; " +
-    "local paths, URLs, git sources, and aliases are unsupported.");
-  if (at <= 0) return { name };
-  const version = spec.slice(at + 1);
-  if (!version || (!tagPattern.test(version) && semver.validRange(version) === null)) {
-    invalid("Invalid registry version, range, or dist-tag. Non-registry sources cannot be checked.");
-  }
-  return { name, version };
+  try { return parseRegistrySpec(spec); }
+  catch (error) { invalid(errorMessage(error)); }
 }
 
 // A foreign value-taking option can otherwise hide a real target from npm.

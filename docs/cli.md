@@ -15,6 +15,7 @@ Global options:
 npm-safe <package>                  # shorthand for check
 npm-safe check <package>            # check a package's security posture
 npm-safe check <pkg1> <pkg2> ...    # batch check
+npm-safe check lodash@4.17.21 "express@^5" typescript@next
 npm-safe check --file deps.txt      # read package names from a file
 npm-safe check -r <package>         # force re-fetch from registry (ignore cache)
 npm-safe check --deep <package>     # verify and inspect the published tarball
@@ -102,6 +103,7 @@ npm-safe ci --lockfile --deep       # also inspect each tarball; fail closed if 
 npm-safe ci --fail-level suspicious # stricter gate (default: dangerous)
 npm-safe ci --prod                  # skip devDependencies
 npm-safe ci --json                  # machine-readable report
+npm-safe ci --sarif > scan.sarif    # code scanning, one result per flagged dependency
 npm-safe ci --rate-limit 50         # registry requests per second
 ```
 
@@ -115,7 +117,8 @@ incomplete deep scans fail closed.
 npm-safe report lodash express      # export security reports (JSON to stdout)
 npm-safe report --format csv lodash express
 npm-safe report --file deps.txt --format csv --output report.csv
-npm-safe report --batch             # export the last batch check
+npm-safe report --batch             # offline snapshot, output options only
+npm-safe report "express@^5" --deep # fresh check with content inspection
 npm-safe telemetry status           # show telemetry status (opt-in, local only)
 npm-safe telemetry enable|disable|export|reset
 ```

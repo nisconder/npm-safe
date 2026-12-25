@@ -1,14 +1,12 @@
 # Scanner Rules Reference
 
-This document describes every built-in static analysis rule implemented in
-`@npm-safe/core`. The default analyzer runs pure regex and string analysis
-against a package's README and `package.json`. Opt-in deep mode supplements
-that report with bounded inspection of the published package tarball. Neither
-mode uses LLM inference or executes package code.
+The default static analyzer checks the README and package manifest with
+12 metadata rules. Opt-in deep mode adds 68 content rules for the published
+archive. These checks run locally without model inference or package execution.
 
-The 10 metadata rules are defined in `src/scanner/static-rules.ts` and exported
-via `BUILTIN_RULES`. Twenty content rule descriptors are exported from
-`src/scanner/package-content.ts` via `CONTENT_SCAN_RULES`.
+The metadata catalog is [`BUILTIN_RULES`](src/scanner/static-rules.ts).
+The SDK exports [`CONTENT_SCAN_RULES`](src/scanner/package-content.ts).
+Use `engine.listRules()` to include local plugins and overrides.
 
 ---
 
@@ -17,10 +15,10 @@ via `BUILTIN_RULES`. Twenty content rule descriptors are exported from
 The analyzer produces a numeric score and an overall security level for each
 package.
 
-**Scoring formula:**
+### Scoring formula
 
 - Base score: 100
-- Per-finding penalty subtracted by severity weight:
+- Each finding reduces the score by its effective severity weight.
 
 | Severity | Weight |
 |----------|--------|
@@ -29,23 +27,27 @@ package.
 | Medium | 8 |
 | Low | 3 |
 
-- Final score is clamped to `[0, 100]`.
+The final score is clamped to `[0, 100]`. Two dependency source checks,
+`mutable-git-dependency` and `remote-archive-dependency`, have zero penalty
+at Low severity. They can still leave the verdict unknown.
 
-**Security levels:**
+### Security levels
 
 | Condition, evaluated in order | Level |
 |-------------------------------|-------|
 | Any Critical finding, or score below 50 | Dangerous |
-| Otherwise, incomplete content inspection or a non-finite score | Unknown |
-| Otherwise, any High finding | Suspicious |
-| Otherwise, score 80 or above | Safe |
-| Otherwise, score 50–79 | Suspicious |
+| Non-finite score | Unknown |
+| Partial inspection with verified archive integrity and a matching High source reference receipt | Suspicious |
+| Any other partial or failed inspection | Unknown |
+| Any High finding or score below 80 | Suspicious |
+| Unresolved startup reviews or unverified dependency sources | Unknown |
+| All remaining cases | Safe |
 
 `classifySecurity` in `src/scanner/security-policy.ts` is shared by live scans,
-cached reports, the engine and CI. Established danger takes precedence over
-incompleteness: a Critical finding remains Dangerous even in a partial scan.
-An inconclusive result fails CI closed. Historical evaluation reports retain
-the policy and scanner identity recorded when they were produced.
+cached reports, the engine and CI. A Critical finding remains Dangerous
+even in a partial scan. The default CI gate blocks Dangerous and Unknown
+results and all partial or failed scans. A complete Suspicious result
+also blocks CI with `--fail-level suspicious`.
 
 ---
 
@@ -62,7 +64,9 @@ the policy and scanner identity recorded when they were produced.
 | 7 | `child-process-browser` | `suspicious-dependency` | High | package.json and README | `browser` field present in package.json OR name hints at frontend (react/vue/angular/svelte/solid/frontend/client/browser/dom/ui) AND `CHILD_PROCESS_PATTERN` found in README or scripts |
 | 8 | `suspicious-build-metadata` | `informational` | Low | `packageJson` keys | Underscore-prefixed keys not in the known set of npm metadata fields |
 | 9 | `homograph-attack` | `homograph-attack` | Critical | `packageJson.name` | Non-ASCII characters in the unscoped portion of the package name; allowed character set is `[a-z0-9._-]` |
-| 10 | `registry-mismatch` | `registry-mismatch` | Medium | `publishConfig.registry` | Does not match or start with `https://registry.npmjs.org/` |
+| 10 | `registry-mismatch` | `registry-mismatch` | Medium | `publishConfig.registry` | A nonempty value differs from the npm registry URL with or without its trailing slash. |
+| 11 | `mutable-git-dependency` | `suspicious-dependency` | Low | Direct runtime dependencies | A Git source lacks a full commit ID. |
+| 12 | `remote-archive-dependency` | `suspicious-dependency` | Low | Direct runtime dependencies | An HTTP(S) archive has separate contents to verify. |
 
 ---
 
@@ -71,59 +75,138 @@ the policy and scanner identity recorded when they were produced.
 Run these rules with `npm-safe check <package> --deep`, `npm-safe ci --deep`,
 or `engine.checkPackage(name, { deep: true })`.
 
-| Rule ID | Severity | Signal |
-|---|---:|---|
+The tables describe the development branch. Check `npm-safe rules list`
+for the identifiers and severity overrides active in your installed CLI.
+A finding can describe a published file, a possible trigger or a linked
+flow. See [entry and publication evidence](docs/source-review.md#entry-and-publication-evidence)
+and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
+
+### Archive integrity and inspection limits
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
 | `content-integrity-mismatch` | Critical | Downloaded bytes do not match the strongest published SRI digest or legacy shasum. |
 | `content-archive-invalid` | High | Gzip/TAR decompression, checksum, bounds, or trailing-block validation fails. |
 | `content-archive-path` | Critical | An absolute, drive-qualified, or `..` archive path can escape the package root. |
 | `content-archive-link` | High | A symbolic or hard link, including PAX/GNU long links, targets an escaping path. |
 | `content-native-binary` | Low | The archive contains `.node`, `.dll`, `.so`, `.dylib`, `.exe`, `.wasm`, or `.bin` content. |
+| `content-scan-incomplete` | Medium | A resource limit prevents complete content inspection. |
+| `content-scan-unavailable` | Medium | The tarball is missing, refused by origin policy, or cannot be downloaded. |
+
+### Package structure and publication
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-dependency-padding` | High | A complete, narrowly constrained archive matches a dependency-padding pattern with no corresponding runtime use. |
+| `content-invalid-dependency-entry` | High | The only entry copies every unpinned dependency into a declaration, repeatedly using invalid JavaScript bindings. |
+| `content-metadata-collector` | High | A package with no implementation repeats a collector lookup in its metadata, documentation and only development dependency. |
+| `content-private-publication` | High | A bundled routine can remove private:true, generate a version and name, and attempt public npm publication. Its activation is unverified. |
+| `content-scheduled-publication` | High | A startup timer reaches a generated name, a manifest write and a publication attempt in the same routine. |
+| `content-standalone-publication` | High | A standalone module schedules publication after writing a randomized package name. Its package entry path is unconfirmed. |
+
+### Installation and build commands
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-install-command-output` | High | An npm installation entry passes the output of multiple host queries into one external HTTP request body. |
+| `content-hook-socket` | High | An interactive shell in an install hook redirects both output streams to a fixed TCP device and copies that descriptor to standard input. |
+| `content-encoded-host` | High | A direct install script passes a hex-encoded hostname or home directory to a local client that issues an external HTTP(S) GET. |
+| `content-install-credential-write` | High | An install entry sets the Node TLS verification switch to zero before writing an external HTTPS response to a file named for credentials in a user configuration directory. |
+| `content-install-probe` | High | An explicit dependency-confusion test has an installation entry that can report runtime metadata to an external service. |
+| `content-privileged-install` | High | The same library entry is also a preinstall script. A privileged download, executable permission change and launch refer to one file without an intervening verification step. |
+| `content-build-environment` | High | The declared build command runs a bundled shell file that can send an environment listing in an external HTTP request. |
+| `content-hook-dns-identity` | High | A Windows-style ping command inserts a machine or user variable into a per-recipient DNS logging hostname. |
+| `content-hook-public-script` | High | A hook references a shell script above the package root and redirects its output to the same directory tree named for web content. |
 | `content-install-background-worker` | High | A direct Node install hook starts a bundled Node script detached, ignores its standard streams and releases the same child process handle. |
+| `content-install-shell-history` | High | An npm lifecycle entry reaches a filesystem read of a shell history file under the current user home. |
+| `content-install-stream-launch` | High | An installer pipes an HTTP response into a file and starts that file directly from its finish handler. |
+| `content-install-self-removing-transfer` | High | The installation entry writes a shell script containing an HTTP transfer command. Its npm hook then requests deletion of that same installation entry. |
+| `content-install-environment-stream` | High | A package lifecycle script routes bulk or credential-filtered environment output to a socket client. |
+| `content-install-sensitive-request` | High | An npm lifecycle entry passes the environment or multiple system identifiers into a Node HTTP request body. |
 | `content-install-user-service` | High | A direct Node install hook writes an embedded, base64-decoded program and a user service unit that references its path, then requests enablement of that unit. |
+
+### Startup paths and data flow
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-startup-data-flow` | High | A startup path sends credentials, the environment or linked host identifiers to an external destination. |
+| `content-startup-code-flow` | Critical | Network input flows into a code or command interpreter reached from a package entry point. |
+| `content-startup-remote-script` | High | An entry point writes network data to a local file and supplies that file to a script runtime. |
+| `content-startup-decoded-config` | High | An install entry decodes text from a bundled JSON field and passes it to a command or code interpreter. |
+| `content-startup-file-transfer` | High | An install hook submits credential text or includes host file text with a machine or account identifier in an external HTTP request. |
+| `content-startup-embedded-code` | High | An entry point imports a decoded JavaScript module or an installer launches a decoded Windows image. |
+| `content-dependency-probe` | High | A package entry reaches an HTTP POST to a named host using a relative manifest’s package name in an explicit dependency-confusion route. |
+| `content-startup-host-query` | High | A startup entry serializes the hostname and local account or directory into query parameters sent to a fixed HTTP(S) host. |
+| `content-startup-host-disclosure` | High | A startup path inserts the machine hostname into a DNS name or sends it in both an HTTP path and a header. |
+| `content-startup-stream-command` | High | A package entry collects chunks from a remote HTTP response and passes the resulting text to a shell at end of stream. |
+| `content-load-sensitive-request` | High | The root CommonJS entry passes the environment or multiple system identifiers into a Node HTTP request body during load. |
+
+### Browser and application entries
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-browser-disclosure` | High | If this library entry runs in a browser, it can include readable cookies in a URL for a fixed HTTP(S) host. |
+| `content-browser-response-relay` | High | In a browser, this entry can forward response data to a dedicated external capture URL through a frame navigation or beacon. |
+| `content-browser-ip-navigation` | High | If this entry runs in a browser, it can include the encoded string representation of a site-relative API response in a top-frame HTTP navigation to a fixed IPv4 address. |
+| `content-session-relay` | High | A startup entry enumerates several application storage folders and uses a match from a file as an external Authorization header. |
+| `content-profile-collector-table` | High | A startup file combines application storage paths, file access names and a fixed webhook in one string table alongside a three-part matching pattern. This does not prove that profile data is sent. |
+| `content-exported-environment-output` | High | An exported method, if invoked, starts an environment listing and appends its output to an external HTTP(S) URL. |
+| `content-startup-browser-cookie` | High | A module passes the complete script-readable cookie string to a fixed HTTP endpoint in a browser context. |
+| `content-plugin-host-response` | High | An Etherpad server hook registers a route that returns the server hostname, operating-system account and local directory before built-in authentication. |
+| `content-browser-interception` | Critical | Source replaces global fetch with response reconstruction, replaces XHR methods, and contains executable Ethereum and Bitcoin address-matching regexes. |
+
+### Network, process and credential evidence
+
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-collector-probe` | High | An entry point can signal its activation to a per-recipient interaction service. This may be an intentional security test. |
+| `content-companion-channel` | High | A conditional command in the package entry targets a bundled helper that connects the same socket to shell input and output. |
+| `content-ssh-authorization` | High | A Node filesystem write places a bundled public key in the current user’s SSH authorization file. |
+| `content-dynamic-input` | High | A response body or a decrypted embedded string flows into eval or an immediately invoked Function. |
+| `content-credential-check` | Low | The code tests whether credentials are present and returns a fixed error when missing. |
+| `content-concealed-process-import` | High | A checksum-verified string table decodes the module name in a destructured import of a Node process launcher. The finding identifies the import site. |
+| `content-socket-shell` | High | A local flow connects the same Node TCP socket to both input and output of a spawned shell. |
 | `content-remote-shell` | Critical | Remote content is piped or passed directly to a shell/interpreter. |
-| `content-obfuscated-exec` | High | For JavaScript, encoded quoted literals or recognized decoder calls occur in `eval`'s first argument or `Function`'s body argument (up to 256 call tokens). Unrelated same-file encoding, comments and quoted call examples do not establish this signal; arbitrary variable/data flow is not followed. Other text formats retain the broader same-file check. |
+| `content-obfuscated-exec` | High | In JavaScript, encoded literals or recognized decoder calls occur inside a dynamic code argument. The lexical check examines up to 256 call tokens. Other text formats retain a broader same-file check. |
 | `content-network-exec` | High | A bounded local flow connects fetch response text to a child-process command or explicit shell `-c` input. |
 | `content-secret-exfiltration` | Critical | Bounded local flows connect private keys, wallet seeds or mnemonics to fetch headers/body sent to a literal HTTP(S) endpoint, including recognized reversible encodings and named helper calls. |
 | `content-download-exec` | High | Local helpers connect an HTTP response to a written file, optional archive extraction, and a detached child process with ignored stdio. |
 | `content-concealed-capabilities` | High | Bounded constant string-table recovery reveals actual process, file and network calls together. Obfuscation alone is insufficient. |
-| `content-concealed-process-import` | High | A checksum-verified string table decodes the module name in a destructured import of a Node process launcher. The finding identifies the import site. |
 | `content-process-exec` | Medium | Non-test runtime source imports or invokes Node child-process functionality. |
 | `content-sensitive-network` | High | One file reads a recognized environment variable alongside network access. Deep inspection also traces a whole environment object or a concealed credential field into a fetch or Axios request body or a Logtail logging context. |
 | `content-concealed-native-exec` | High | Quoted string concatenation or escapes conceal a child-process native-loader call with a DLL entry point. |
-| `content-browser-interception` | Critical | Source replaces global fetch with response reconstruction, replaces XHR methods, and contains executable Ethereum and Bitcoin address-matching regexes. |
-| `content-scan-incomplete` | Medium | A resource limit prevents complete content inspection. |
-| `content-scan-unavailable` | Medium | The tarball is missing, refused by origin policy, or cannot be downloaded. |
 
-To bound decompression bombs and parser abuse, default limits are 20 MiB
-compressed (download layer), 50 MiB unpacked, 5,000 TAR entries, 4 MiB per
-text file, and 8 MiB total inspected text. Archives stay in memory and are
-never extracted. Findings are deduplicated by rule ID per archive to keep one
-large package from overwhelming the score. A `ContentScanSummary` records
-`complete`, `partial`, or `failed`, sizes, file counts, integrity status, and
-the partial/failure reason.
+### Reference matches
 
-Deep rules honor the same enable/disable and severity overrides as metadata
-rules and appear in `npm-safe rules list`. The content scanner uses regular
-expressions, bounded lexical inspection and narrow local flow shapes;
-full AST and general interprocedural data-flow analysis remain future work.
-The lexical checks do not execute JavaScript or resolve arbitrary
-values. They fold adjacent quoted string literals
-(including static escapes), with a 4,096-character literal/fold limit, and
-skip template expressions. The concealed-capabilities rule also interprets
-a restricted grammar of constant string tables and checksum-based rotations;
-it never evaluates the package's JavaScript. Lexical inspection is limited to
-4 MiB of source and 1,600,000 tokens per file; reaching either budget makes
-inspection partial.
-Files whose necessary lexical signals are absent retain the other rules but
-avoid token allocation. These prefilters do not use package names or lower
-resource budgets. Tokenization uses character-code classification and folds
-strings during the scan, preserving raw-token accounting and source positions.
+| Rule ID | Default severity | Signal |
+|---|---|---|
+| `content-source-reference` | High | Distinct token windows from a verified reference snippet occur close together in a published source file. |
+| `content-sdk-subscription-reference` | High | An account-operation site and nearby code match a published advisory reference in windows absent from upstream comparison releases. |
+| `content-reported-session-subscription` | High | The public ESM entry and its complete chain of source files match a reviewed advisory about automatic channel subscriptions. |
 
-The two install-hook rules require a complete scan of an archive with a single
-top-level directory. The root manifest must name the CommonJS entry directly
-in `preinstall`, `install`, or `postinstall`. The detached-worker rule also
-requires the launched script to exist as a regular file in that archive.
-The findings identify source patterns. Runtime success is unverified.
+### Limits and interpretation
+
+The engine accepts up to 32 MiB compressed and 96 MiB unpacked for deep
+static scans, with 5,000 TAR entries, 4 MiB per text file and 8 MiB of
+inspected text in total. Optional source review uses [separate limits](docs/usage.md#deep-scan).
+The archive stays in memory. The scanner keeps at most one finding per
+content rule ID per archive, so the count does not measure occurrences.
+`ContentScanSummary` reports status, sizes, file counts and integrity checks.
+
+Deep rules support the same enablement and severity controls as metadata
+rules. The scanner combines lexical checks, bounded JavaScript parsing
+and limited data flow across local files. It does not execute the target.
+Some checks require a complete archive. The detached-worker and user-service
+checks also require a direct CommonJS install entry under a single root.
+A complete archive read can still leave unresolved startup paths.
+
+The lexical scanner folds adjacent quoted strings up to 4,096 characters
+and treats template expressions as opaque. It limits tokenization to
+4,194,304 source characters and 1,600,000 raw tokens per file. Files without
+the necessary lexical signals can skip this step. Separate startup analysis
+has its own [parsing and traversal limits](docs/source-review.md#startup-evidence-and-review-limits).
+The concealed-capabilities check can interpret a restricted grammar for
+constant string tables and checksum-based rotations.
 
 `content-obfuscated-exec` also recognizes runs of at least 32 consecutive
 Unicode variation selectors inside a quoted string in a dynamic code argument.
@@ -592,16 +675,9 @@ to a private registry, a mirror, or an attacker-controlled registry.
 
 **Detection Logic**
 
-The rule reads the `publishConfig` object from `package.json` and extracts its
-`registry` field (if present). It then compares the registry URL against the
-standard registry:
-
-- `STANDARD_REGISTRY` = `https://registry.npmjs.org/`
-
-A finding is emitted when the registry value does not strictly equal and does
-not start with the standard registry URL. Both conditions are checked to
-accommodate registry URLs that include trailing path segments beyond the base
-URL.
+The rule accepts the exact string `https://registry.npmjs.org` with an
+optional trailing slash. Additional path segments, query parameters or
+another host trigger a finding. Missing or empty values are ignored.
 
 **Example Scenario**
 
@@ -623,6 +699,21 @@ Packages pointing to unknown registries should be treated with caution.
 
 ---
 
+### 11. `mutable-git-dependency`
+
+The scanner examines direct `dependencies` and `optionalDependencies`.
+An optional declaration takes precedence for the same name. Git references
+without a full 40- or 64-digit hexadecimal commit ID, including Git ranges,
+leave the resolved revision unverified. Check the installed revision before
+pinning it. A full ID alone makes no claim about the code at that revision.
+
+### 12. `remote-archive-dependency`
+
+An HTTP(S) archive in the same runtime dependency fields points to another
+download. Inspect its integrity and contents separately. A successful check
+of the parent package cannot authenticate the dependency archive. Both
+source checks group affected dependency names into one finding per rule.
+
 ## Finding Categories
 
 Each finding carries a `category` field from the `FindingCategory` enum. The
@@ -635,9 +726,10 @@ following categories are used by the built-in rules:
 | `BinaryDownload` | `binary-download` | binary-links |
 | `SensitiveExposure` | `sensitive-exposure` | secret-exposure |
 | `Typosquatting` | `typosquatting` | typosquatting |
-| `SuspiciousDep` | `suspicious-dependency` | child-process-browser |
+| `SuspiciousDep` | `suspicious-dependency` | child-process-browser, mutable-git-dependency, remote-archive-dependency |
 | `HomographAttack` | `homograph-attack` | homograph-attack |
 | `RegistryMismatch` | `registry-mismatch` | registry-mismatch |
+| `KnownMalicious` | `known-malicious` | content-integrity-mismatch, content-archive-path, content-archive-link |
 | `Informational` | `informational` | suspicious-build-metadata |
 
 ---
@@ -657,7 +749,8 @@ Findings use the `Severity` enum with four levels:
 
 ## ScanFinding Interface
 
-Each finding conforms to the `ScanFinding` interface:
+The following excerpt shows shared fields. Some findings also carry
+[rule-specific evidence](API.md#interpret-entry-point-evidence).
 
 ```typescript
 interface ScanFinding {
@@ -665,6 +758,7 @@ interface ScanFinding {
   readonly ruleName: string;
   readonly severity: Severity;
   readonly message: string;
+  readonly filePath?: string;
   readonly codeSnippet?: string;
   readonly lineNumber?: number;
   readonly recommendation?: string;
@@ -676,7 +770,6 @@ interface ScanFinding {
 
 ## Source Reference
 
-All types, enums, and interfaces are defined in `src/scanner/types.ts`. All
-rule implementations, regex patterns, and the `StaticAnalyzer` class are in
-`src/scanner/static-rules.ts`. The `BUILTIN_RULES` array is exported from
-`src/scanner/static-rules.ts` at line 650.
+See the [finding types](src/scanner/types.ts), [startup evidence types](src/scanner/behavior/types.ts),
+[metadata analyzer](src/scanner/static-rules.ts), [archive scanner](src/scanner/package-content.ts)
+and [classification and CI policy](src/scanner/security-policy.ts).

@@ -1,5 +1,5 @@
 import { asRecord, stringEntries } from '../json.js';
-import { semver, type SemverParsed } from '../registry/package-version.js';
+import { registrySelector, semver, type SemverParsed } from '../registry/package-version.js';
 import type { AbbreviatedVersion } from '../registry/types.js';
 import { runtimeDependencySources } from '../dependency-sources.js';
 import { Severity, type ScanFinding, type StaticScanReport } from '../scanner/types.js';
@@ -107,10 +107,10 @@ export function parsePluginSource(input: string): ParsedPluginSource {
   }
   const splitAt = raw.lastIndexOf('@');
   const packageName = splitAt > 0 ? raw.slice(0, splitAt) : raw;
-  const requestedVersion = splitAt > 0 ? raw.slice(splitAt + 1) || undefined : undefined;
   if (!/^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i.test(packageName)) {
     throw new Error('无法识别该地址。请输入 npm 包名、owner/repo 或 github.com 仓库地址。');
   }
+  const requestedVersion = splitAt > 0 ? registrySelector(raw.slice(splitAt + 1)) : undefined;
   return { kind: 'npm', raw, packageName, requestedVersion };
 }
 

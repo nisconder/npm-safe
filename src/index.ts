@@ -5,10 +5,10 @@ import { dataPath } from './local-config.js';
 import { errorMessage, isRecord as isJsonObject } from './json.js';
 import { lookupMalwareIndex, type MalwareAdvisoryResult } from './scanner/malware-index.js';
 import { DatabaseManager } from './store/database.js';
-import { CacheManager } from './store/cache-manager.js';
+import { CacheManager, type HistoryEntry } from './store/cache-manager.js';
 import { discard } from './http.js';
 import { NpmRegistryClient, readLimitedBody } from './registry/client.js';
-import { resolvePackageVersion } from './registry/package-version.js';
+import { parseRegistrySpec, resolvePackageVersion, selectedManifest } from './registry/package-version.js';
 import { NpmRegistryError, repositoryToString, type AbbreviatedVersion, type SearchResult } from './registry/types.js';
 import { TokenBucket } from './scheduler/rate-limiter.js';
 import { StaticAnalyzer, type RuleDescriptor } from './scanner/static-rules.js';
@@ -76,8 +76,8 @@ export interface BatchPackageResult {
   readonly result?: CheckResult; readonly error?: string;
 }
 
-type HistoryEntry = Parameters<CacheManager['addHistoryEntry']>[0];
 type InstallSource = InstallManifestRiskInput & { readme: string; content?: PackageContentScanResult };
+const DOWNLOAD_UNAVAILABLE = 'The tarball download failed or was refused by the deep-scan safety policy.';
 const digest = (m: AbbreviatedVersion) => ({
   integrity: m.dist?.integrity ?? m.integrity, shasum: m.dist?.shasum ?? m.shasum,
 });
@@ -104,7 +104,7 @@ export class NpmSafeEngine {
     this.registryUrl = o.registryUrl ?? 'https://registry.npmjs.org';
     this.malwareIndexPath = o.malwareIndexPath ?? process.env.NPM_SAFE_MALWARE_INDEX ?? dataPath('malware-index.sqlite');
     this.database = new DatabaseManager(o.dbPath ?? './npm-safe.db');
-    this.cache = new CacheManager(this.database, { cacheTtlMs: o.cacheTtlMs });
+    this.cache = new CacheManager(this.database, { cacheTtlMs: o.cacheTtlMs, registryUrl: this.registryUrl });
     this.client = new NpmRegistryClient({ baseUrl: o.registryUrl, proxy: o.proxy });
     this.limiter = new TokenBucket(o.rateLimit ?? 5, o.rateLimitBurst ?? 10);
     this.ruleConfig = new RuleConfigManager(o.rulesConfigPath);
@@ -117,8 +117,13 @@ export class NpmSafeEngine {
   }
 
   async checkPackage(name: string, options: PackageCheckOptions = {}): Promise<CheckResult> {
-    const { signal, reviewBudget, version: selector } = options;
+    const { signal, reviewBudget } = options;
     signal?.throwIfAborted();
+    let selector = options.version;
+    if (name.lastIndexOf('@') > 0) {
+      if (selector !== undefined) throw new TypeError('Specify the version selector only once.');
+      ({ name, version: selector } = parseRegistrySpec(name));
+    }
     await this.rulesReady;
     signal?.throwIfAborted();
     const local = options.localFirst === true, deep = local || options.deep === true;
@@ -127,39 +132,51 @@ export class NpmSafeEngine {
     }
     const exact = local && isExactReleaseVersion(selector) ? selector : undefined;
     let meta = options.forceRefresh ? null : await this.cache.getPackage(name);
-    let version: string | undefined;
+    let manifest: AbbreviatedVersion | undefined;
     if (meta && (!exact || (isJsonObject(meta.versions) && Object.hasOwn(meta.versions, exact)))) {
-      try { version = resolvePackageVersion(meta, selector); }
+      try { manifest = selectedManifest(meta, name, resolvePackageVersion(meta, selector)); }
       catch { /* A newly published version may be absent from cached metadata. */ }
     }
-    const hit = version !== undefined;
-    if (!meta || version === undefined) {
+    const hit = manifest !== undefined;
+    if (!meta || !manifest) {
       try { meta = await this.client.getPackageMetadata(name, { signal }); }
       catch (error) {
         signal?.throwIfAborted();
         if (!(error instanceof NpmRegistryError && error.statusCode === 404)) throw error;
-        return await this.checkUnavailableRelease(name, exact) ?? missingRelease(name);
+        await this.cache.expirePackage(name);
+        return this.checkUnavailableRelease(name, exact) ?? missingRelease(name);
       }
       signal?.throwIfAborted();
       const missing = exact && unavailableReleaseKind(meta, name, exact);
       if (missing) {
-        const unavailable = await this.checkUnavailableRelease(name, exact, missing === 'unpublished');
+        await this.cache.expirePackage(name);
+        const unavailable = this.checkUnavailableRelease(name, exact, missing === 'unpublished');
         if (unavailable) return unavailable;
         if (missing === 'missing-version') throw new Error(`Package "${name}" has no published version matching "${exact}".`);
       }
-      version = resolvePackageVersion(meta, selector);
+      try { manifest = selectedManifest(meta, name, resolvePackageVersion(meta, selector)); }
+      catch (error) {
+        if (options.forceRefresh) await this.cache.expirePackage(name);
+        throw error;
+      }
       await this.cache.setPackage(meta);
     }
     // A new review always uses the selected archive. Never send a model evidence from a previous release.
-    const manifest = meta.versions[version], requested = this.sourceReviewEnabled && deep;
+    const { version } = manifest, requested = this.sourceReviewEnabled && deep;
     let archive: Buffer | undefined;
-    let report = hit ? await this.cache.getSecurityReport(name, version) : null;
-    if (requested || !report || !this.analyzer.canReuseReports() ||
-        report.scannerFingerprint !== this.analyzer.getFingerprint() || (deep && !report.contentScan)) {
+    let report = await this.cache.getSecurityReport(name, version, meta);
+    signal?.throwIfAborted();
+    // Findings can be disabled. Use the recorded failure stage, never retry integrity mismatches as an outage.
+    const unavailable = report?.contentScan?.status === 'failed' && report.contentScan.reason === DOWNLOAD_UNAVAILABLE;
+    // A metadata-only refresh must not download an unchanged archive or erase its existing coverage.
+    const refresh = !hit && (deep || !report?.contentScan);
+    if (refresh || requested || !report || !this.analyzer.canReuseReports() ||
+        report.scannerFingerprint !== this.analyzer.getFingerprint() || (deep && (!report.contentScan || unavailable))) {
       const capture = requested ? (data: Buffer) => { archive = data; } : undefined;
       const content = deep || report?.contentScan ? await this.scanPackageContent(manifest, signal, capture) : undefined;
-      report = this.analyzer.analyze(meta.readme ?? '', manifest && { ...manifest }, content?.findings, content?.summary);
-      await this.cache.setSecurityReport(report);
+      report = this.analyzer.analyze(meta.readme ?? '', { ...manifest }, content?.findings, content?.summary);
+      signal?.throwIfAborted();
+      await this.cache.setSecurityReport(report, meta);
     }
     const cachedAt = hit ? null : new Date().toISOString();
     const advisories = local ? lookupMalwareIndex(this.malwareIndexPath, this.registryUrl, name, version) : undefined;
@@ -167,8 +184,9 @@ export class NpmSafeEngine {
     const review = requested && (!route || route === 'bounded-review' || route === 'source-fallback')
       ? await this.scanSourceWithLlm(archive, manifest, signal, reviewBudget) : undefined;
     const llm = !local && !requested && this.llmProvider
-      ? (hit ? await this.cache.getLlmScanReport(name, version) : undefined) ?? await scanMetadata(this.cache, this.llmProvider, meta, version, signal)
+      ? (hit ? await this.cache.getLlmScanReport(name, version, meta) : undefined) ?? await scanMetadata(this.cache, this.llmProvider, meta, version, signal)
       : undefined;
+    signal?.throwIfAborted();
     return {
       packageName: name, exists: true, latestVersion: version, security: assessment(report, llm, review, advisories, route),
       registryInfo: { description: meta.description ?? '', homepage: meta.homepage ?? '', repository: repositoryToString(meta.repository) },
@@ -214,9 +232,8 @@ export class NpmSafeEngine {
 
   private async npmSource(input: string, name: string, requested = 'latest'): Promise<InstallSource> {
     const meta = await this.client.getPackageMetadata(name);
-    const tags = meta['dist-tags'], version = Object.hasOwn(tags, requested) ? tags[requested] : requested;
-    const m = Object.hasOwn(meta.versions, version) ? meta.versions[version] : undefined;
-    if (!m) throw new Error(`npm 包 ${name} 没有版本或标签 ${requested}。`);
+    const version = resolvePackageVersion(meta, requested);
+    const m = selectedManifest(meta, name, version);
     const content = await this.inspectArchive(m).catch(() => undefined);
     return {
       input, sourceKind: 'npm', sourceLabel: 'npm registry', sourceUrl: `https://www.npmjs.com/package/${name}/v/${version}`,
@@ -271,9 +288,9 @@ export class NpmSafeEngine {
     await this.rulesReady;
     return this.scheduler.refreshAll(options);
   }
-  async recordCheckHistory({ packageName, exists, security }: CheckResult): Promise<void> {
+  async recordCheckHistory({ packageName, exists, security, latestVersion }: CheckResult): Promise<void> {
     if (exists) await this.recordHistoryEntry({
-      packageName, level: security.overallLevel, score: security.overallScore, timestamp: new Date().toISOString(),
+      packageName, version: latestVersion, level: security.overallLevel, score: security.overallScore, timestamp: new Date().toISOString(),
     });
   }
   async recordHistoryEntry(entry: HistoryEntry): Promise<void> { await this.cache.addHistoryEntry(entry); }
@@ -337,12 +354,11 @@ export class NpmSafeEngine {
     } catch { return undefined; }
   }
 
-  private async checkUnavailableRelease(name: string, version: string | undefined, unpublished = false) {
+  private checkUnavailableRelease(name: string, version: string | undefined, unpublished = false) {
     if (!version) return;
     const evidence = lookupMalwareIndex(this.malwareIndexPath, this.registryUrl, name, version, { exactOnly: true });
     const matched = evidence.status === 'matched';
     if (!matched && (!unpublished || evidence.status === 'not-applicable')) return;
-    await this.cache.expirePackage(name);
     return matched ? missingRelease(name, { version, evidence }) : missingRelease(name);
   }
 
@@ -360,7 +376,7 @@ export class NpmSafeEngine {
       try { return await this.inspectArchive(m, signal, capture); }
       catch { signal?.throwIfAborted(); }
     }
-    const reason = present ? 'The tarball download failed or was refused by the deep-scan safety policy.'
+    const reason = present ? DOWNLOAD_UNAVAILABLE
       : 'The registry metadata does not provide a package tarball URL.';
     return failedContent(0, reason, true);
   }
@@ -518,11 +534,12 @@ export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput,
   type InstallRiskLevel, type InstallRiskPackageKind, type InstallRiskSourceKind, type InstallRiskStatus,
   type ParsedPluginSource } from './dsh/plugin-risk.js';
 export { FindingCategory, type ContentScanSummary, type ScanFinding, type VerifiedSourceReference } from './scanner/types.js';
-export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions } from './store/cache-manager.js';
+export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry } from './store/cache-manager.js';
 export { readProjectDependencies, type ProjectDependency } from './project-dependencies.js';
+export { parseRegistrySpec, type RegistryTarget } from './registry/package-version.js';
 export { shouldFailCi, SECURITY_LEVEL_RANK } from './scanner/security-policy.js';
 export { planEvidenceReview, summarizeReviewCandidate, type EvidenceCandidate, type EvidenceLimits, type EvidenceQueue,
   type EvidenceSelection } from './scanner/review-queue.js';
-export type { BrowserCookie, DnsQuery, EmbeddedCode, FileBody, ShellTransfer, StartupActivity, StartupOperation,
+export type { BrowserCookie, ChunkTransfer, DnsQuery, EmbeddedCode, FileBody, ShellTransfer, TruncatedPayload, StartupActivity, StartupOperation,
   StartupAnalysis, StartupFlow, StartupPhase, StartupReview, ReviewReason } from './scanner/behavior/types.js';
 export { diffReleaseManifests, RELEASE_MANIFEST_FIELDS, type ManifestChange, type StartupActivityComparison } from './release-diff.js';

@@ -185,6 +185,49 @@ describe('project dependency identities', () => {
     });
   });
 
+  for (const lockfileVersion of [1, 2, 3]) {
+    const lock = (entry: object, name = 'paper') => lockfileVersion === 1
+      ? { lockfileVersion, dependencies: { [name]: entry } }
+      : { lockfileVersion, packages: { '': {}, ['node_modules/' + name]: entry } };
+    const root = { dependencies: { paper: '^1' } };
+    const version = '1.2.3';
+    it(`keeps registry credentials and signed URLs out of npm v${lockfileVersion} errors`, () => {
+      const resolved = 'https://reader:private-marker@mirror.invalid/paper.tgz?sig=private-marker#fragment';
+      project(root, lock({ version, resolved }), dir => {
+        for (const prod of [false, true]) assert.throws(() => readProjectDependencies(dir, { lockfile: true, prod }),
+          { message: 'Cannot scan locked dependency paper: non-npm registry archive (redacted).' });
+      });
+    });
+    it(`rejects inconsistent registry identities in npm v${lockfileVersion} instead of scanning an unrelated version`, () => {
+      for (const entry of [
+        { version, resolved: 'https://registry.npmjs.org/paper/-/paper-1.2.4.tgz' },
+        { version, resolved: 'https://registry.npmjs.org/other/-/other-1.2.3.tgz' },
+        { version, resolved: 'https://registry.npmjs.org/other/../paper/-/paper-1.2.3.tgz' },
+        { version, resolved: 'https://registry.npmjs.org/paper/-/paper-1.2.3.tgz?sig=private-marker' },
+        { version, resolved: 'https://registry.npmjs.org/% invalid' },
+        { version, resolved: {} }, { version, name: 7 }, { version, name: '../private-marker' },
+      ]) project(root, lock(entry), dir => {
+        for (const prod of [false, true]) assert.throws(() => readProjectDependencies(dir, { lockfile: true, prod }),
+          (error: Error) => /Cannot scan locked dependency paper/.test(error.message) && !error.message.includes('private-marker'));
+      });
+    });
+    it(`recognizes an encoded scoped tarball and permits omitted resolved in npm v${lockfileVersion}`, () => {
+      const name = '@team/paper';
+      for (const entry of [{ name, version }, { name, version, resolved: 'https://registry.npmjs.org/@team%2Fpaper/-/paper-1.2.3.tgz' }]) {
+        project(root, lock(entry), dir => {
+          for (const prod of [false, true]) assert.deepEqual(readProjectDependencies(dir, { lockfile: true, prod }), [{ name, version }]);
+        });
+      }
+    });
+    it(`never echoes a malformed install name from npm v${lockfileVersion}`, () => {
+      const key = 'not a name\nprivate-marker';
+      for (const dependencies of [{}, { [key]: '^1' }]) project({ dependencies }, lock({ version }, key), dir => {
+        assert.throws(() => readProjectDependencies(dir, { lockfile: true }),
+          (error: Error) => /invalid package name/i.test(error.message) && !error.message.includes('private-marker'));
+      });
+    });
+  }
+
   const invalidEntries = [
     {}, { version: '^1.2.3' }, { version: 'file:../local' },
     { version: '1.2.3', link: true }, { version: 'git+https://github.com/example/package.git#abcdef' },

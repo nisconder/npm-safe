@@ -30,8 +30,9 @@ same-origin tarball, verifies npm integrity metadata when present, and parses
 the archive in bounded chunks. It applies bounded high-confidence text and archive
 rules to JavaScript, TypeScript, shell scripts, native files, and binaries.
 
-Deep scanning does **not** extract files to disk, build a complete AST, execute
-the package, follow runtime imports, or observe runtime behavior. Its default
+Deep scanning parses selected files and follows supported local imports
+inside the archive. It never writes extracted files to disk, imports the
+target into the scanner or observes runtime behavior. Its default
 limits are 32 MiB compressed, 96 MiB unpacked, 5,000 entries, 4 MiB per text
 file, and 8 MiB total inspected text. Each tarball attempt has 10 seconds for
 response headers and up to 60 seconds for a body that keeps making progress.
@@ -51,7 +52,11 @@ Other text formats retain their broader same-file heuristic.
 `content-socket-shell` reports a local flow linking a TCP connection to both
 input and output of the same spawned shell. It checks the Node module bindings
 and the identity of each stream endpoint. The rule covers direct lexical forms
-within one file.
+within one file. The [TCP port and host](https://nodejs.org/api/net.html#socketconnectport-host-connectlistener)
+can be literals or references through up to six visible `const` initializers.
+Loopback addresses and unresolved endpoints are excluded. Private network
+peers can be distinct machines. The finding describes published code and
+does not establish that the connection was attempted during installation.
 
 `content-install-stream-launch` follows a direct CommonJS install hook through
 an HTTP response, the file stream receiving that response, and the stream's
@@ -101,18 +106,19 @@ npm-safe. Run untrusted builds with minimal credentials and privileges.
 
 ## Score Interpretation
 
-The score is a triage aid. It is calculated from weighted rule findings and is
-not a probability, certification, or guarantee of safety. Critical findings
-or scores below 50 produce `dangerous`; otherwise incomplete scans or invalid
-scores produce `unknown`. A High finding makes a complete scan at least
-`suspicious`, regardless of its score. Remaining scores of 80 or more produce
-`safe`, and 50–79 produce `suspicious`.
+The score is a triage aid. Read it with the findings and coverage status.
+One High finding can produce `suspicious` at 85/100. Unverified dependency
+sources or an unresolved startup review can leave a 100/100 result
+`unknown`. A verified reference can establish `suspicious` even when the
+archive is only partly inspected. CI blocks incomplete scans independently.
+See the [classification order](../SCANNER_RULES.md#scoring-and-levels).
 
-`safe` can still include Medium and Low findings. One High finding deducts
-15 points: its 85/100 result is `suspicious`, not `safe`.
-Review the evidence for every finding. A completed scan with no findings means
-"no configured signal detected" within the selected inspection boundary;
-even that does not establish runtime safety.
+A `safe` verdict can still include Medium and Low findings. A structural
+warning about a package's dependencies does not establish code execution.
+For browser findings, check which entry your bundler selects. Alias maps,
+custom export conditions and the page's origin can affect the real behavior.
+For a build script or exported operation, check whether your workflow
+invokes it. See [entry and publication evidence](source-review.md#entry-and-publication-evidence).
 
 False positives and missed detections are possible. Automated tests verify
 the behaviors covered by their cases; passing them does not establish

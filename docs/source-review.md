@@ -98,6 +98,30 @@ The scanner can carry evidence through simple local collections and
 successful read callbacks when it can establish the relevant bindings.
 It never invokes a target module, lifecycle script or shell.
 
+A leading Node command can include a literal script path, a flag terminator,
+warning switches, `--enable-source-maps` and up to six explicit relative
+[preloads](https://nodejs.org/api/cli.html#--importmodule). The analysis
+runs CommonJS preloads first, followed by import preloads and the main
+script. These files share one module cache, global object and event queue.
+A missing or unparsed prerequisite stops the path. For up to 14 literal
+script arguments the scanner can follow `process.argv` without exposing
+their values. Flags after the script are arguments. A conditional fallback
+command, a bare external preloader or an unsupported option can leave a
+launch unmodeled. The scanner never reads the host's `NODE_OPTIONS`.
+
+Supported [dynamic imports](https://nodejs.org/api/esm.html#import-expressions)
+resolve on a deferred path. A local specifier must resolve to an unambiguous
+JavaScript file inside the archive. The pass follows explicit `.mjs` and
+module-scoped `.js` targets, stable star re-exports without collisions, and
+the [default export of a `.cjs` module](https://nodejs.org/api/esm.html#commonjs-namespaces).
+It never guesses CommonJS named exports. A loader created with
+`createRequire(import.meta.url)` retains the directory of that module.
+Repeated imports reuse the same initialized bindings. A library and a
+direct entry may take different `require.main === module` branches, so
+the scanner analyzes those roles separately even when they share one file.
+Computed specifiers that cannot be resolved, import attributes, custom
+loaders and cyclic initialization can prevent a match.
+
 For [conditional exports](https://nodejs.org/api/packages.html#conditional-exports),
 the startup interpreter resolves the package root separately for `require`
 and `import`. It follows key order, `node`, `node-addons` and `default`. A
@@ -134,6 +158,146 @@ destination can lead to review. A known local destination does not trigger the
 outbound flow rule. Custom transports, interceptors, serializers, complex
 defaults and mutations can leave a request unmodeled. Library versions and
 runtime behavior can differ. The scanner never loads the dependency.
+
+For [URL search parameters](https://nodejs.org/api/url.html#class-urlsearchparams),
+string entries in [FormData](https://xhr.spec.whatwg.org/#interface-formdata)
+and [Fetch headers](https://fetch.spec.whatwg.org/#headers-class), the scanner
+tracks up to 128 entries per list. Appending a value keeps existing entries.
+Setting a key replaces them. Deleting a key removes its contribution to the
+request. Header names are case insensitive. Query keys are case sensitive.
+A URL shares its live query with `url.searchParams`, while a copied list or
+a serialized string keeps its earlier contents. The scanner follows simple
+query iterators, `get`, `getAll` and `forEach`. It ignores known URL fragments
+when collecting request inputs. A possible mutation through an unresolved
+key, a conditional write or a changed URL authority can end the trace.
+Header iterators use sorted, combined entries, preserving separate
+`Set-Cookie` values. A form contributes its string fields as a Fetch
+body or through explicit iteration. Its default JSON representation
+does not expose the entries. File attachments are outside this model.
+
+Constructing a [Fetch Request](https://fetch.spec.whatwg.org/#request-class)
+alone does not establish a transfer. For a supported fixed HTTP(S) URL,
+the analyzer takes a snapshot of URL parameters, headers and body fields.
+It follows later changes to the request's own headers, copies made with
+`clone()`, explicit overrides and one-time body consumption. Stream
+operations can invalidate a request. A request with a body and an explicit
+`GET` or `HEAD` method cannot establish this flow. The Request constructor
+defaults to `GET`. For direct calls to `fetch` with an omitted method the
+older rule still tracks data supplied to the call as potential exposure.
+This rule does not validate all options or establish successful delivery.
+
+For an installation hook that takes its URL from an environment setting
+with a literal HTTP(S) default, the scanner can replay the first such
+external default in isolation. This happens after the ordinary analyses
+and shares their remaining budget. Only a transfer using that address or
+its parsed host can add an `unresolved-destination` review with a
+`fallback` location. Findings and unrelated activity from the replay are
+discarded. The scanner never reads the user's environment to choose a URL.
+
+For a [Node HTTP request](https://nodejs.org/api/http.html#class-httpclientrequest)
+the scanner keeps each request handle separate. It applies header changes
+before the first `write`, `flushHeaders` or `end`, then retains the inputs
+of earlier writes on that handle. An abort or an unknown mutation stops
+the trace. If one write adds an identifier and another completes the
+same flow, that request contributes a single alert. A separate request
+can still need review. Up to 16 recognized listeners can be registered
+on each handle before completion. The model follows the automatic end
+of [HTTP GET requests](https://nodejs.org/api/http.html#httpgetoptions-callback),
+including callbacks registered through the returned handle. It snapshots
+the remaining [event listeners](https://nodejs.org/api/events.html#asynchronous-vs-synchronous)
+at emission, after processing removals and prepended listeners. One
+emission runs synchronously before queued microtasks. The limit is 64 event
+markers per activation. Listeners share the existing callback budget.
+For [incoming readable streams](https://nodejs.org/api/stream.html#event-end),
+a data listener, `resume()` or a supported pipe starts consumption.
+The scanner follows one representative data event followed by completion.
+It does not model chunk counts or backpressure.
+Error events and network timing are
+outside this successful-response model.
+
+If code reads a Node [response status](https://nodejs.org/api/http.html#messagestatuscode)
+or a Fetch [status or ok flag](https://fetch.spec.whatwg.org/#dom-response-ok),
+the scanner can replay an HTTP 200 outcome for one response at a time.
+These runs share the remaining analysis budget after the ordinary checks,
+with at most two distinct responses per entry and four runs per package.
+The replay can only add a runtime flow from the exact response checked.
+It tracks response identity even for repeated calls on the same line.
+`startupFlow.responseStatus` records the assumed code and the first read
+location. It describes a conditional path. The scanner never contacts
+the endpoint or observes the server's actual status.
+
+A [file write](https://nodejs.org/api/fs.html#fswritefilefile-data-options-callback)
+can retain the provenance of remote bytes. A synchronous write completes
+immediately. A callback or promise write establishes the link only on
+its modeled successful completion. For an HTTP response piped into a
+file, the analyzer follows a direct [pipe or pipeline](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback)
+to the matching output stream. A registered listener alone proves no
+transfer. An interrupted stream, overlapping writes, an ambiguous target
+or an unsupported transform can end the trace. The pass holds up to 64
+pending and 64 completed file records in memory. It never opens a path.
+
+Each activation tracks up to 128 explicit [environment field writes](https://nodejs.org/api/process.html#processenv)
+across aliases, preloads and local modules. Existing copies keep their
+earlier sources. An ambiguous write or case-only spelling difference
+can invalidate a subsequent read. The scanner models string conversion
+of known scalar assignments without consulting the machine's environment.
+It separates a [presence check](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_AND)
+that yields a constant from a conditional copy of the field itself.
+
+Complete `Object.values` and [entry lists](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/entries)
+of the environment can reach a request through serialization or joining.
+Key names and array lengths carry no environment values. The scanner
+does not enumerate actual names or infer the value at a specific index.
+It tracks complete entry-list reconstruction, plain object spreads and
+supported `Object.assign` copies. For a JSON property list it checks
+the selected fields against the copy that existed at serialization time.
+Unknown edits, custom serializers and escaping pairs can end the trace.
+
+The scanner takes a snapshot of visible fields at
+[JSON serialization](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify).
+It checks array replacers at each object level and skips paths with a
+function replacer, custom serializer or active cycle. The built-in
+[query string encoder](https://nodejs.org/api/querystring.html#querystringstringifyobj-sep-eq-options)
+accepts simple fields and primitive array elements. A nested object alone
+does not supply its inner fields to that encoder.
+
+When an external HTTP request uses a fixed, positive-length prefix of
+an otherwise sensitive string, the scanner can return a
+`truncated-payload` review. The original sources, the cut and the send
+location are available under `startupAnalysis.reviews`. The review
+contains no payload text. Sources from a partial value cannot complete
+an alert with a separate identifier. A negative scan with this gap is
+inconclusive. If later writes on the same request independently establish
+a full flow, that flow replaces its provisional review.
+
+The same review can identify separate hostname and account prefixes
+on one external HTTP request. `truncated.cut` and `truncated.secondCut`
+locate the cuts in `sources` order. The model accepts fixed positive
+prefix lengths and selected literal replacements that preserve ASCII
+letters and digits. It never runs a supplied regular expression. A single
+shortened field, repeated copies of it, or prefixes split across separate
+requests do not meet this review condition.
+
+For a string split by a recognized global all-character pattern with
+a lower bound of one, `startupFlow.chunks` can describe a complete
+`for...of` traversal. The analyzer matches pattern syntax without executing
+it. Each iteration must use the complete element, directly or as a field
+in a JSON or form body, at one fixed external HTTP endpoint. It checks up to
+24 straight-line statements and 32 local bindings, including the loop
+variable. The client must be `fetch` or a fresh Node HTTP(S) request
+that ends inside the loop. A partial read, an early exit, a changed
+array or an unrecognized call breaks the proof. The evidence includes
+the split and loop locations. Network success is outside the analysis.
+
+For a fixed [child process invocation](https://nodejs.org/api/child_process.html#child_processexeccommand-options-callback),
+a successful `exec` or `execFile` callback can complete an outstanding
+promise even when the output is unknown. Resolved `util.promisify`
+wrappers for those calls keep stdout separate from stderr. Only a small
+set of standalone identity, directory and environment queries contribute
+source facts. A custom environment can suppress the environment fact.
+The pass also follows a promisified `fs.readFile` through its existing
+read model. These paths assume successful completion with default Node
+behavior. Availability, errors and actual output remain unknown.
 
 For a direct root lifecycle command or a resolved
 [process call](https://nodejs.org/api/child_process.html), the scanner can
@@ -178,9 +342,29 @@ argument splitting, runtime label validity and delivery remain unverified.
 
 An unconditional [process exit](https://nodejs.org/api/process.html#processexitcode)
 ends the current path. An unresolved return can prevent the scanner from
-assuming a fixed fallback. Timers and supported process completions use
-the same 32-entry pending queue as file reads. Callbacks are approximations
-of successful paths. The scanner does not simulate event-loop races.
+assuming a fixed fallback. Supported timers, file reads, HTTP callbacks and
+process completions run after synchronous work. A cancellation must refer
+to the same timer handle. The scanner visits at most one interval turn.
+It distinguishes [Node ticks and microtasks](https://nodejs.org/api/process.html#when-to-use-queuemicrotask-vs-processnexttick)
+at CommonJS and ES module entry. It assumes one possible successful order
+for I/O completions and timers. It cannot establish timing or delivery.
+
+The scanner suspends its own syntax walk at an `await` and resumes with
+the fulfillment value or a modeled rejection. This preserves local bindings,
+previously evaluated arguments and active exception handlers. Supported
+[Promise chains](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then)
+include the first settlement of an executor, `then`, `catch`,
+[`finally`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/finally),
+simple thenable objects and the four standard combinators on up to 16
+known inputs. A `for await` loop can consume a supported synchronous iterable.
+Custom async generators, unknown then methods and arbitrary host events
+can leave work unobserved.
+
+Each entry pass permits 32 scheduled callbacks or host completions, 128
+promise listeners and 128 microtasks. An exhausted budget or a blocked
+top-level await records an analysis gap. A pending promise alone does
+not activate a handler. No package code or host event loop is used to
+resolve these values.
 
 An external fetch body read as text can reach a code or command interpreter
 behind a nonempty check. The startup pass replays up to four such tests per
@@ -430,6 +614,40 @@ category tags and opaque IDs. Keep the report private. This step sends
 nothing to a model, and a higher priority never changes the static verdict.
 See the [paired evaluation](repositories.md#evaluation) for the
 effect of a fixed review budget on past misses.
+
+### Entry and publication evidence
+
+The deep scanner checks the published files and their declared entry points.
+Each finding describes evidence for review. It cannot establish what ran on a
+particular machine. The scanner never imports the package or sends its data to
+the destinations it finds.
+
+* **Install and startup.** Checks link literal lifecycle commands to regular
+  files, including paired host and account data in requests, credential
+  writes, a bundled companion process and a privileged download that is also
+  the library entry. The bounded shell analysis tracks the producer and the
+  variable consumed by a request. An unquoted query delimiter can depend on
+  the installer's actual working directory.
+* **Browser use.** The disclosure and response relay checks distinguish a
+  browser root export from Node-only choices. They also recognize simple
+  browser or module entry fields. Unresolved alias maps and build-specific
+  conditions can limit coverage. A numeric HTTP navigation can carry the
+  string representation of a response. It does not prove a cross-origin
+  request or identify the contents of the response.
+* **Other activation paths.** Build hooks, exported operations, browser code
+  and private publication scripts can require an additional command, a caller
+  or a particular environment. Check the entry and trigger in the finding.
+* **Publication quality.** The dependency checks require a complete small
+  archive. They distinguish a filler program, a missing implementation
+  behind a test, a fixed return value under a contradictory computation
+  claim, and a generated entry with multiple invalid bindings. An interaction
+  lookup repeated in metadata, documentation and a development dependency
+  can also warrant review. These checks establish no code execution or
+  network transfer. An unused dependency or a keyword alone is insufficient.
+
+These checks use the existing scan limits and policy. A suspicious verdict
+can prompt review without failing the default dangerous-level CI gate.
+Incomplete coverage and unknown results still follow their own policy.
 
 ### Other bounded lifecycle checks
 

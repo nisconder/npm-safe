@@ -1,9 +1,13 @@
 import { errorMessage as describe } from '../json.js';
 /** Bounded in-memory TAR inspection. No archive member is extracted or executed. */
 import { TarNames, extendedHeader, tarSize, checksum, integrityResult } from './tar-headers.js';
+import { tokenizer, tokTypes } from 'acorn';
+import { isUtf8 } from 'node:buffer';
 import { addAbortSignal } from 'node:stream';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { scanBrowserContent } from './browser-signals.js';
+import { BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, findBrowserEvidence, hasBrowserDisclosureCandidate } from './content-browser-disclosure.js';
+import { BROWSER_IP_NAVIGATION_RULE } from './browser-disclosure-response.js';
 import { scanProcessContent } from './content-process-signals.js';
 import { findDynamicExecution, hasDynamicExecutionCandidate } from './content-dynamic-signals.js';
 import { findInstallEnvironmentStream, hasEnvironmentStreamCandidate, INSTALL_ENVIRONMENT_STREAM_RULE } from './content-install-environment-stream.js';
@@ -19,6 +23,18 @@ import { findStartupHostDisclosure, hasStartupHostCandidate, STARTUP_HOST_DISCLO
 import { findNetworkExecution } from './content-network-signals.js';
 import { findStreamCommand, hasStreamCommandCandidate, STARTUP_STREAM_COMMAND_RULE } from './content-stream-command.js';
 import { findSocketShell, hasSocketShellCandidate, SOCKET_SHELL_RULE } from './content-socket-shell.js';
+import { HOOK_SOCKET_RULE } from './content-hook-socket.js';
+import { ENCODED_HOST_RULE } from './content-encoded-host.js';
+import { COLLECTOR_PROBE_RULE, findCollectorProbe, hasCollectorProbeCandidate } from './content-collector-probe.js';
+import { SESSION_RELAY_RULE, findSessionRelay, hasSessionRelayCandidate } from './content-session-relay.js';
+import { PROFILE_TABLE_RULE, findProfileTable, hasProfileTableCandidate } from './content-profile-table.js';
+import { EXPORT_OUTPUT_RULE, findExportOutput, hasExportOutputCandidate } from './content-export-output.js';
+import { INSTALL_CREDENTIAL_WRITE_RULE } from './content-install-credential-write.js';
+import { COMPANION_CHANNEL_RULE } from './content-companion-channel.js';
+import { INSTALL_PROBE_RULE } from './content-install-probe.js';
+import { PRIVILEGED_INSTALL_RULE } from './content-privileged-install.js';
+import { BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE } from './content-script-transfer.js';
+import { PRIVATE_PUBLICATION_RULE, findPrivatePublication, hasPrivatePublicationCandidate } from './content-private-publication.js';
 import { findRemoteShellExecution, hasRemoteShellCandidate, REMOTE_SHELL_PATTERN } from './content-remote-shell.js';
 import { findSecretExfiltration, hasSecretFlowCandidate } from './content-secret-flow.js';
 import { findEnvironmentRequest, hasEnvironmentRequestCandidate } from './content-environment-request.js';
@@ -30,18 +46,21 @@ import { findInstallWorker, hasInstallWorkerCandidate, INSTALL_WORKER_RULE } fro
 import { STARTUP_FLOW_RULES } from './behavior/policy.js';
 import { STANDALONE_PUBLICATION_RULE } from './behavior/publication.js';
 import { findInstallHistory, hasInstallHistoryCandidate, INSTALL_HISTORY_RULE } from './content-install-history.js';
+import { findInstallCommandOutput, hasInstallCommandOutputCandidate, INSTALL_COMMAND_OUTPUT_RULE } from './content-install-command-output.js';
 import { findInstallStreamLaunch, hasInstallStreamLaunchCandidate, INSTALL_STREAM_LAUNCH_RULE } from './content-install-stream-launch.js';
 import { findWrittenTransfer, hasWrittenTransferCandidate, SELF_REMOVING_TRANSFER_RULE } from './content-install-written-transfer.js';
 import { findSourceReference, SOURCE_REFERENCE_RULE } from './content-source-reference.js';
 import { findSdkSubscriptionReference, SDK_SUBSCRIPTION_RULE } from './content-sdk-subscription.js';
 import { ReportedSessionFiles, REPORTED_SESSION_RULE } from './content-reported-session.js';
+import { DependencyPaddingCheck, DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE,
+  METADATA_COLLECTOR_RULE } from './content-dependency-padding.js';
 import { DEPENDENCY_PROBE_RULE, findDependencyProbe, hasDependencyProbeCandidate } from './content-dependency-probe.js';
 import { findSshAuthorization, hasSshAuthorizationCandidate, SSH_AUTHORIZATION_RULE } from './content-ssh-authorization.js';
 import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_REQUEST_RULE, LOAD_SENSITIVE_REQUEST_RULE } from './content-install-sensitive-request.js';
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
 import { evaluateGitHubApiMaintenanceAuth } from './github-api-maintenance-auth.js';
 import { findServicePersistence, hasServicePersistenceCandidate } from './content-service-persistence.js';
-import { lineAt, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
+import { boundedSourceLimit, lineAt, MAX_SOURCE_TOKENS, tokenizeSourceDetailed, type Tokens } from './source-tokens.js';
 import { TarScanInput, type TarRead } from './tar-scan-input.js';
 import { FindingCategory as Kind, Severity as Level, type ContentScanSummary,
   type VerifiedSourceReference, type ScanFinding } from './types.js';
@@ -53,6 +72,7 @@ export const DEFAULT_MAX_SCANNED_BYTES = 8 * 1024 * 1024;
 
 export interface PackageContentScanOptions {
   readonly integrity?: string; readonly shasum?: string; readonly maxUnpackedBytes?: number;
+  /** Entry and text limits may only reduce the scanner's hard budgets. */
   readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxScannedBytes?: number;
   /** May lower the hard lexical token budget but cannot raise it. */
   readonly maxTokensPerFile?: number;
@@ -62,6 +82,11 @@ export interface PackageContentScanResult {
 }
 
 export const CONTENT_SCAN_RULES = [
+  DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE, METADATA_COLLECTOR_RULE,
+  BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, BROWSER_IP_NAVIGATION_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
+  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE, INSTALL_CREDENTIAL_WRITE_RULE,
+  PRIVATE_PUBLICATION_RULE, COMPANION_CHANNEL_RULE,
+  INSTALL_PROBE_RULE, PRIVILEGED_INSTALL_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
   SOURCE_REFERENCE_RULE, SDK_SUBSCRIPTION_RULE, REPORTED_SESSION_RULE, DEPENDENCY_PROBE_RULE, SSH_AUTHORIZATION_RULE,
   PLUGIN_HOST_RESPONSE_RULE, STARTUP_HOST_QUERY_RULE, SCHEDULED_PUBLICATION_RULE, STANDALONE_PUBLICATION_RULE,
@@ -100,7 +125,7 @@ export const CONTENT_SCAN_RULES = [
   rule('browser-interception', 'Browser response interception with payment-address matching', Level.Critical, Kind.SuspiciousDep,
     'Source reconstructs fetch responses, replaces XMLHttpRequest methods, and matches multiple cryptocurrency address formats.'),
   rule('scan-incomplete', 'Incomplete package-content scan', Level.Medium, Kind.Informational,
-    'Configured safety limits prevented the entire archive from being inspected.'),
+    'A safety limit, incomplete archive or unreadable source prevented full inspection.'),
   rule('scan-unavailable', 'Package-content scan unavailable', Level.Medium, Kind.Informational,
     'The published tarball could not be downloaded or inspected.'),
 ] as const;
@@ -114,6 +139,21 @@ const JS = new Set('.js .cjs .mjs .jsx .ts .cts .mts .tsx'.split(' '));
 const TEXT = new Set([...JS, ...'.json .sh .bash .zsh .fish .ps1 .cmd .bat .py .rb .pl .node-gyp .gyp .html'.split(' ')]);
 const NATIVE = new Set('.node .dll .so .dylib .exe .wasm .bin'.split(' '));
 const EMPTY_FILE = Buffer.alloc(0);
+
+// A literal or a comment can legally contain a NUL. Only the rare NUL-bearing
+// JS members need this extra lexical pass. Never build an unbounded syntax tree.
+function readableText(data: Buffer, extension: string, limit?: number): string | undefined {
+  if (!isUtf8(data)) return;
+  if (!data.includes(0)) return data.toString('utf8');
+  if (!JS.has(extension)) return;
+  const text = data.toString('utf8');
+  let left = boundedSourceLimit(limit, MAX_SOURCE_TOKENS);
+  try {
+    const tokens = tokenizer(text, { ecmaVersion: 'latest', sourceType: 'module' });
+    while (tokens.getToken().type !== tokTypes.eof) if (--left < 0) return;
+    return text;
+  } catch { return; }
+}
 const PROCESS_EXEC_PATTERN =
   /(?:require\s*\(\s*['"](?:node:)?child_process['"]\s*\)|from\s+['"](?:node:)?child_process['"]|\bchild_process\s*\.\s*(?:exec|execFile|spawn|fork|execSync|spawnSync)\s*\()/i;
 const NETWORK_PATTERN =
@@ -221,13 +261,15 @@ const nonzero = (byte: number) => byte !== 0;
 
 function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityResult>, options: PackageContentScanOptions):
   Generator<TarRead, PackageContentScanResult, Buffer> {
-  const maxEntries = options.maxEntries ?? DEFAULT_MAX_ARCHIVE_ENTRIES, limit = options.maxTokensPerFile;
-  const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES, maxScannedBytes = options.maxScannedBytes ?? DEFAULT_MAX_SCANNED_BYTES;
+  const maxEntries = boundedSourceLimit(options.maxEntries, DEFAULT_MAX_ARCHIVE_ENTRIES), limit = options.maxTokensPerFile;
+  const maxFileBytes = boundedSourceLimit(options.maxFileBytes, DEFAULT_MAX_FILE_BYTES);
+  const maxScannedBytes = boundedSourceLimit(options.maxScannedBytes, DEFAULT_MAX_SCANNED_BYTES);
   const hooks = new InstallHookEntries(limit), sessions = integrity.strong ? new ReportedSessionFiles() : undefined;
+  const padding = new DependencyPaddingCheck(maxScannedBytes, limit);
   const filePaths: string[] = [], alerts = new Map<string, ScanFinding>(), deferred: [string, ScanFinding][] = [];
   const verifiedSourceReferences: VerifiedSourceReference[] = [];
   let unpackedBytes = 0, filesScanned = 0, filesSkipped = 0, scannedBytes = 0, count = 0;
-  let complete = false, ordinary = integrity.strong, partial: string | undefined;
+  let complete = false, unreadable = false, ordinary = integrity.strong, partial: string | undefined;
   const names = new TarNames();
   let review: { path: string; data: Buffer; other?: ScanFinding } | undefined;
   const emit = (f?: ScanFinding) => { if (f && !alerts.has(f.ruleId)) alerts.set(f.ruleId, f); };
@@ -271,6 +313,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         }
         throw error;
       }
+      padding.observe(fits && member ? member.path : '', type, size, data);
       if (!member) continue;
       const { path: filePath, link } = member;
       if (unsafe(filePath)) {
@@ -299,11 +342,21 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         filesSkipped++;
         continue;
       }
-      if (!fits) partial ??= 'Text scanning stopped at the configured byte limit.';
-      if (!fits || data.includes(0)) { filesSkipped++; continue; }
-      filesScanned++;
+      if (!fits) {
+        partial ??= 'Text scanning stopped at the configured byte limit.';
+        filesSkipped++;
+        continue;
+      }
       scannedBytes += data.length;
-      const text = data.toString('utf8');
+      const text = readableText(data, ext, limit);
+      if (text === undefined) {
+        // The member still owns its archive path. Do not infer code from replacement characters.
+        unreadable = true;
+        ordinary = false;
+        filesSkipped++;
+        continue;
+      }
+      filesScanned++;
       if (ext === '.json') {
         hooks.readManifest(filePath, text);
         if (manifest) sessions?.readRootManifest(path, text);
@@ -319,6 +372,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
     }
   }
 
+  if (complete && !partial) emit(padding.finding());
   const behavior = !partial && complete ? hooks.analyzeBehavior() : undefined;
   if (!partial) {
     for (const finding of hooks.findings()) emit(finding);
@@ -352,12 +406,15 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       });
     }
   }
+  // A skipped file must not discard independent evidence from fully inspected entry points.
+  if (unreadable) partial ??= 'A text member contains NUL bytes or invalid UTF-8 and could not be inspected.';
   if (partial) emit(alert('content-scan-incomplete', partial,
     'Inspect the remaining files in an isolated environment before installation.'));
   return result(undefined, behavior?.summary);
 
   function scanFile(filePath: string, path: string, data: Buffer, text: string, ext: string) {
     const js = JS.has(ext), html = ext === '.html';
+    if (js || ext === '.py' || ext === '.sh' || ext === '.bash') hooks.observeHookSource(path, text);
     const owned = (f?: ScanFinding) => { if (f) deferred.push([path, f]); };
     const location = (m: Match) => ({ filePath, lineNumber: m.line, codeSnippet: m.snippet });
     const span = ({ start, end, redact }: { start: number; end: number; redact?: boolean }) =>
@@ -378,11 +435,19 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
         if (candidate(text) && !(lexical ??= tokenize()).truncated) return find(text, file, lexical.tokens);
       }
       const startup = (f?: ScanFinding) => hooks.addStartupFinding(path, f);
+      hooks.addBrowserFinding(path, check(hasBrowserDisclosureCandidate, (s, p, t) => findBrowserEvidence(s, p, t, limit)));
+      hooks.addExportOutput(path, check(hasExportOutputCandidate, (s, p, t) => findExportOutput(s, p, t, limit)));
+      hooks.addPrivatePublication(path, check(hasPrivatePublicationCandidate, (s, p, t) => findPrivatePublication(s, p, t, limit)));
       startup(check(hasScheduledPublicationCandidate, findScheduledPublication));
       startup(check(hasStartupHostCandidate, findStartupHostDisclosure));
       startup(check(hasStreamCommandCandidate, findStreamCommand));
       startup(check(hasHostQueryCandidate, findStartupHostQuery));
       startup(check(hasDependencyProbeCandidate, findDependencyProbe));
+      startup(check(hasSessionRelayCandidate, (s, p, t) => findSessionRelay(s, p, t, limit)));
+      startup(check(hasProfileTableCandidate, (s, p, t) => findProfileTable(s, p, t, limit)));
+      const collector = check(hasCollectorProbeCandidate, (s, p, t) => findCollectorProbe(s, p, t, limit));
+      if (collector?.installOnly) hooks.add(path, collector.finding);
+      else startup(collector?.finding);
       hooks.addPluginResponses(path, check(hasPluginResponseCandidate, findPluginHostResponses));
       owned(check(hasSshAuthorizationCandidate, findSshAuthorization));
       const stream = check(hasEnvironmentStreamCandidate, findInstallEnvironmentStream);
@@ -391,10 +456,11 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       hooks.add(path, worker?.finding, worker?.target);
       hooks.add(path, check(hasServicePersistenceCandidate, findServicePersistence));
       hooks.add(path, check(hasInstallHistoryCandidate, findInstallHistory));
+      hooks.add(path, check(hasInstallCommandOutputCandidate, (s, p, t) => findInstallCommandOutput(s, p, t, limit)));
       hooks.add(path, check(hasInstallStreamLaunchCandidate, findInstallStreamLaunch));
       hooks.addTransfer(path, check(hasWrittenTransferCandidate, (s, _, t) => findWrittenTransfer(s, t)),
         check(hasSensitiveRequestCandidate, (s, _, t) => findSensitiveRequest(s, t)));
-      owned(check(hasDynamicInputCandidate, findDynamicInput));
+      owned(check(hasDynamicInputCandidate, (s, p, t) => findDynamicInput(s, p, t, limit)));
       emit(check(hasSocketShellCandidate, findSocketShell, filePath));
     }
     const t = lexical?.tokens;

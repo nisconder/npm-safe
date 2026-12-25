@@ -1,4 +1,7 @@
 import { isIP } from 'node:net';
+import { requestHeaders, type RequestHeaders } from './request.js';
+import { parameterData } from './parameters.js';
+import { requestValue } from './fetch-request.js';
 import { axiosRequest } from './axios.js';
 import { combine, empty, property, type Destination, type Value } from './values.js';
 import type { FileBody, Location } from './types.js';
@@ -24,7 +27,8 @@ export function destination(text: string | undefined, bare: boolean): Destinatio
 }
 
 export type Transfer = Readonly<{
-  destination: Destination; payload: Value; kind: 'http' | 'dns';
+  destination: Destination; payload: Value; kind: 'http' | 'dns'; headers?: RequestHeaders;
+  fallback?: Location;
   response: 'request' | 'promise' | 'callback' | 'none'; fetch?: boolean; client?: FileBody['client']; file?: FilePayload;
 }>;
 
@@ -34,13 +38,6 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   if (!name) return;
   const [first = empty, second = empty] = args;
   const field = (value: Value, key: string) => property(value, key, location);
-  if (name === 'outgoing.write' || name === 'outgoing.end') {
-    const client = callee.bound?.pending?.client;
-    const file = client && (args.length === 1 || args.length === 2 && /^utf-?8$/i.test(second.text ?? ''))
-      ? filePayload(first) : undefined;
-    return { kind: 'http', destination: callee.bound?.destination ?? 'unresolved', client, file,
-      payload: combine([callee.bound?.pending?.payload ?? empty, first]), response: 'none' };
-  }
   if (/^dns\.(?:lookup|resolve|resolve4|resolve6|resolveTxt|resolveAny)$/.test(name)) {
     return { kind: 'dns', destination: destination(first.text, true), payload: first, response: 'none' };
   }
@@ -53,18 +50,38 @@ export function transfer(callee: Value, args: Value[], location: Location): Tran
   }
   const fetch = name === 'fetch' || name === 'node-fetch' || name === 'undici.fetch';
   if (!node && !request && !fetch) return;
+  if (fetch && first.fetchRequest) {
+    const r = requestValue(args).fetchRequest;
+    if (!r) return;
+    const payload = combine([r.url.beforeFragment ?? r.url, parameterData(r.headers.headers), r.body ?? empty]);
+    return {kind:'http', destination:destination(r.url.text ?? r.url.urlPrefix,false), payload, response:'promise',
+      fetch:true, fallback:r.url.fallback};
+  }
   const options = first.properties ? first : second;
-  const host = field(options, 'hostname').text ?? field(options, 'host').text;
-  const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text : first.text ?? first.urlPrefix;
+  if (fetch) {
+    const method = field(options,'method').text, body = options.properties?.get('body');
+    if (method && /^(?:GET|HEAD)$/i.test(method) && body && !body.nil) return;
+  }
+  const hostname = field(options,'hostname');
+  const hostField = hostname.text !== undefined ? hostname : field(options,'host');
+  const host = hostField.text;
+  const url = first.properties ? field(first, 'url').text ?? field(first, 'uri').text :
+    first.urlObject?.valid === false ? undefined : first.text ?? first.urlPrefix;
   const endpoint = node && host !== undefined ? destination(host, true) : destination(url, false);
-  const data = [field(options, 'headers'), field(options, 'path')];
-  if (!first.properties) data.push(first);
+  const headers = node && first.urlObject?.valid && !options.properties?.has('headers')
+    ? field(first,'headers') : field(options, 'headers');
+  const initial = node ? requestHeaders(headers) : undefined;
+  const data: Value[] = node ? [] : [fetch && headers.headers ? parameterData(headers.headers) : headers];
+  if (node || request) data.push(field(options, 'path'));
+  if (!first.properties) data.push(first.beforeFragment ?? first);
   if (!node) {
-    data.push(field(options, 'body'));
+    const body = field(options,'body');
+    data.push(fetch && body.formData ? parameterData(body.formData) : body);
     if (request) data.push(field(options, 'form'), field(options, 'json'));
   }
   const client = endpoint === 'external' ? bodyClient(name, args) : undefined;
   const file = client === 'fetch' ? filePayload(options.properties?.get('body')) : undefined;
-  return { kind: 'http', destination: endpoint, payload: combine(data), client, file,
+  const fallback = node && host !== undefined ? hostField.fallback : !first.properties ? first.fallback : undefined;
+  return { kind: 'http', destination: endpoint, payload: combine(data), client, file, headers: initial, fallback,
     response: node ? 'request' : request ? 'callback' : 'promise', ...(fetch && !first.properties ? { fetch } : {}) };
 }

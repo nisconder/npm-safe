@@ -17,6 +17,10 @@ export interface ScanFinding extends Classification {
   /** Verified startup path and linked evidence. An unverified publication need never run. */
   readonly startupPath?: readonly string[]; readonly startupFlow?: import('./behavior/types.js').StartupFlow;
   readonly publication?: { readonly nameSource: 'randomized'; readonly activation: 'startup' | 'unverified' };
+  readonly privatePublication?: { readonly activation: 'unverified'; readonly access: 'public' };
+  readonly companionChannel?: { readonly activation: 'conditional'; readonly target: string };
+  /** Structural dependency spam evidence. This does not establish execution or compromise. */
+  readonly dependencyPadding?: { readonly shape: 'filler-log' | 'test-only' | 'constant-export'; readonly dependencies: number };
   readonly sourceReference?: Readonly<{
     sha256: string; fileSha256?: string; exactFile?: boolean; release: string; advisory: string;
     matchedAnchors: number; totalAnchors: number;

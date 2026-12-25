@@ -1,0 +1,40 @@
+name: npm-safe code scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  npm-safe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the locked npm releases
+        id: scan
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/npm-safe.sarif"
+          status=0
+          npx --yes @npm-safe/core@2.2.0 ci --lockfile --sarif > "$report" || status=$?
+          if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$report" ]]; then
+            echo "report=$report" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+      - name: Upload findings even when dependencies blocked the build
+        if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ steps.scan.outputs.report }}
+          category: npm-safe

@@ -1,6 +1,7 @@
 import { candidate, rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
 import { inspect, type Inspection, type Range, type Tokens } from './source-inspection.js';
 import { embeddedProgram } from './embedded-program.js';
+import { returnedInput } from './dynamic-input-return.js';
 
 export const DYNAMIC_INPUT_RULE = rule('dynamic-input', 'Network or decrypted input used as JavaScript',
   Level.High, Kind.CodeObfuscation,
@@ -32,8 +33,13 @@ function requestBodies(s: Inspection) {
   return ids;
 }
 
-export function findDynamicInput(content: string, path: string, tokens: Tokens): ScanFinding | undefined {
+export function findDynamicInput(content: string, path: string, tokens: Tokens, limit?: number): ScanFinding | undefined {
   if (tokens.length > 8192) return;
+  const forwarded = returnedInput(content, path, tokens, limit);
+  if (forwarded) return violation(DYNAMIC_INPUT_RULE,
+    'Running this file can pass decrypted embedded text from a local helper to a JavaScript execution site. Automatic activation is unverified.',
+    'Verify the origin of the embedded input and whether this file is used.',
+    { filePath: path, lineNumber: forwarded.lineNumber, dynamicInput: { source: 'embedded-ciphertext', sink: forwarded.sink } });
   const s = inspect(content, tokens, ['require', 'JSON', 'eval', 'Function', 'fetch'], true);
   const { v, id, is, enabled, global, pairs } = s;
   let callbacks: Set<number> | undefined, budget = 384, sites = 48;

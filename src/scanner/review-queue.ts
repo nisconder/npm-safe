@@ -21,7 +21,8 @@ export interface EvidenceQueue {
 const activation = new Map<StartupPhase, number>([['preinstall', 2], ['install', 2], ['postinstall', 2], ['module', 1], ['bin', 0]]);
 const effects = new Map<StartupOperation, number>([['dynamic-code', 5], ['sensitive-file-read', 5], ['external-request', 4],
   ['process-launch', 3], ['host-identity', 2], ['file-write', 1]]);
-const reasons = new Set<ReviewReason>(['single-identifier', 'unresolved-destination', 'analysis-limit', 'unparsed-entry', 'missing-entry']);
+const reasons = new Set<ReviewReason>(['single-identifier', 'unresolved-destination', 'truncated-payload',
+  'analysis-limit', 'unparsed-entry', 'missing-entry']);
 function tags(values: readonly StartupActivity[]) {
   const ranks = new Map<string, number>();
   for (const { phase, operation } of values) {

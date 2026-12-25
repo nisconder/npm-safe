@@ -66,7 +66,7 @@ export function recordCommandTelemetry(
 
 const loc = (x: { readonly filePath: string; readonly line: number }) => `${x.filePath}:${x.line}`;
 export function formatStartupFlow({
-  phase, moduleLoad, inputs, shell, guard, decode, dns, fileBody, write, embedded, browserCookie, sink,
+  phase, moduleLoad, inputs, shell, guard, responseStatus, decode, dns, fileBody, chunks, write, embedded, browserCookie, sink,
 }: StartupFlow): string {
   const steps = [inputs.map((x) => x.kind).join(' + ')];
   if (shell) {
@@ -75,6 +75,8 @@ export function formatStartupFlow({
     steps.push(shell.client);
   }
   if (guard) steps.push(t(guard.kind === 'nonempty-file' ? 'review.nonemptyFile' : 'review.nonempty', { location: loc(guard) }));
+  if (responseStatus) steps.push(t('review.http200', { location:loc(responseStatus) }));
+  if (chunks) steps.push(t('review.chunks', { split: loc(chunks.split), loop: loc(chunks.loop) }), chunks.encoding, chunks.client);
   if (fileBody) steps.push(fileBody.json ? t('review.bodyJson', { location: loc(fileBody.json) }) : t('review.bodyText'), fileBody.client);
   if (decode) steps.push(t('review.decoded', { encoding: decode.encoding, location: loc(decode) }));
   if (embedded?.format === 'javascript') steps.push(t('review.embeddedModule'));
@@ -99,6 +101,13 @@ export function formatReviewDecision(analysis?: StartupAnalysis, route?: LocalRe
   if (analysis?.deferredRuntimePaths) output.push(t('review.deferred', { count: String(analysis.deferredRuntimePaths) }));
   if (analysis?.reviews.length) {
     output.push(t('review.gaps', { reasons: [...new Set(analysis.reviews.map((r) => `${r.phase} / ${r.reason}`))].join(', ') }));
+    for (const gap of analysis.reviews) {
+      if (gap.truncated?.secondCut) output.push(t('review.prefixPair', {
+        cut:loc(gap.truncated.cut), second:loc(gap.truncated.secondCut), sink:loc(gap.location),
+      }));
+      else if (gap.truncated) output.push(t('review.truncated', { cut:loc(gap.truncated.cut), sink:loc(gap.location) }));
+      if (gap.fallback) output.push(t('review.fallback', { source:loc(gap.fallback), sink:loc(gap.location) }));
+    }
   }
   if (route) output.push(t('review.route', { route }));
   return output;

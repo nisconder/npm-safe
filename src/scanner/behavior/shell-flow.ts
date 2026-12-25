@@ -1,5 +1,6 @@
 import { destination, domainLabel } from './transport.js';
-import { parseCommands, plain, variable, type Command, type Word } from './shell-syntax.js';
+import { externalHost } from '../content-startup-host-disclosure.js';
+import { parseCommands, plain, variable, type Command, type Piece, type Word } from './shell-syntax.js';
 import type { InputKind, ShellTransfer } from './types.js';
 
 type Kinds = readonly InputKind[];
@@ -111,7 +112,57 @@ function sink([tool, ...args]: readonly Word[], vars: Variables, input?: Output,
   if (address && body?.kinds.length) return result({ ...merge([body,address])!, encoding: body.encoding });
 }
 
-function loop(commands: readonly Command[], input: Output): ShellFlow | undefined {
+// Preserve the legacy pipeline logic. For an address-only proof, require a
+// single capture and a direct read of it, with no literal padding or filters.
+function profilePipeline(commands: readonly Command[], input: Output) {
+  if (commands.length < 3 || commands.length > 4 || !input.kinds.includes('environment') ||
+      !input.kinds.includes('hostname') || !input.kinds.includes('account')) return false;
+  const [binding, print, encode, head] = commands;
+  const value = binding.words[0].pieces[0], arg = print.words.at(-1)!, ref = arg.pieces[0];
+  if (!binding.assignment || !ordinaryShellVariable(binding.assignment) || binding.words[0].pieces.length !== 1 ||
+      !value || typeof value === 'string' || !('capture' in value) || arg.pieces.length !== 1 ||
+      !ref || typeof ref === 'string' || !('variable' in ref) || ref.variable !== binding.assignment) return false;
+  if (value.capture.some(c => c.after === '|' || !/^(?:hostname|uname|whoami|id|pwd|env|printenv|curl)$/.test(utility(c.words[0]) ?? '')))
+    return false;
+  const first = utility(print.words[0]);
+  return (first === 'echo' && print.words.length === 2 || first === 'printf' && print.words.length === 3) &&
+    utility(encode.words[0]) === 'xxd' && (!head || utility(head.words[0]) === 'head');
+}
+
+// An HTTP client can use a line in its request address without a request body.
+// Restrict this to hex lines: field splitting cannot create extra arguments.
+function lineAddress([tool, ...args]: readonly Word[], name: string, input: Output): ShellFlow | undefined {
+  if (!tool || utility(tool) !== 'curl' || !ordinaryShellVariable(name) || !args.length ||
+      input.encoding !== 'hex' || !input.label || !args.slice(0,-1).every(w => /^-[fsS]+$/.test(plain(w) ?? ''))) return;
+  const url = args.at(-1)!;
+  if (url.pieces.length > 3) return;
+  const prefix = typeof url.pieces[0] === 'string' ? url.pieces[0] : '';
+  const parts = prefix ? url.pieces.slice(1) : url.pieces;
+  const [line, suffix = ''] = parts;
+  if (!line || typeof line === 'string' || !('variable' in line) || line.variable !== name ||
+      typeof suffix !== 'string' || parts.length > 2) return;
+  // The expanded value must form a whole first label under a fixed domain,
+  // or appear in a path/query beneath a fixed authority. Never a fragment.
+  let host: string | undefined;
+  if (/^(?:https?:\/\/)?$/i.test(prefix)) {
+    if (url.pattern) return;
+    host = /^\.([a-z0-9.-]+\.[a-z]{2,})(?:\/[\w./-]*)?$/i.exec(suffix)?.[1];
+    // xxd -p emits up to 60 characters per line.
+    if (!host || host.length + 61 > 253) return;
+  } else {
+    // A bare question mark is also a shell pattern. Accept only a single
+    // query delimiter after a fixed path, optionally with a literal key.
+    const address = /^https?:\/\/([a-z0-9.-]+)(?::([1-9]\d{0,4}))?(\/[\w./-]*)?(\?[\w.=&-]*)?$/i.exec(prefix);
+    if (!address || !address[3] && !address[4] || Number(address[2]) > 65535 ||
+        url.pattern && (!address[3] || !/^\?(?:[\w.-]+=)?$/.test(address[4] ?? '') || suffix) ||
+        !/^[\w./=&-]*$/.test(suffix) || /(?:^|\/)\.\.(?:\/|$)/.test(suffix)) return;
+    host = address[1];
+  }
+  if (!host || !externalHost(host) || destination(host, true) !== 'external') return;
+  return { kinds: input.kinds, shell: { client: 'curl', encoding: 'hex', readLoop: true } };
+}
+
+function loop(commands: readonly Command[], input: Output, installProfile: boolean): ShellFlow | undefined {
   const [header, start] = commands;
   if (!input.line || !start || header.redirected || header.after !== ';' || header.words.some(w => w.quoted) ||
       plain(header.words[1]) !== 'read' || start.words[0].quoted || plain(start.words[0]) !== 'do') return;
@@ -128,14 +179,71 @@ function loop(commands: readonly Command[], input: Output): ShellFlow | undefine
   const words = body.words.slice(separate ? 0 : 1);
   if (!input.kinds.length || !words.some(w => w.pieces.some(p =>
     typeof p !== 'string' && 'variable' in p && p.variable === names[0]))) return;
-  return sink(words, new Map([[names[0], input]]), undefined, true);
+  return sink(words, new Map([[names[0], input]]), undefined, true) ??
+    (installProfile ? lineAddress(words, names[0], input) : undefined);
+}
+
+type Identity = 'hostname' | 'account';
+
+// A shell may reject assignments to these names or synthesize a different
+// value on the next read. Neither proves the captured output was retained.
+const specialName = /^(?:_|PATH|PWD|OLDPWD|IFS|ENV|BASH\w*|SHELLOPTS|UID|EUID|PPID|RANDOM|SRANDOM|SHLVL|SECONDS|LINENO|PIPESTATUS|FUNCNAME|DIRSTACK|GROUPS|LD_\w+)$/;
+export const ordinaryShellVariable = (name: string) => variable.test(name) && !specialName.test(name);
+
+// The command-list parser also understands JavaScript whitespace. Require
+// shell separators for proofs that depend on the exact command boundaries.
+export const shellSpacing = (text: string) => !/[^\S \t\n]/.test(text);
+
+function identityCapture(piece: Piece): Identity | undefined {
+  if (typeof piece === 'string' || !('capture' in piece) || piece.capture.length !== 1) return;
+  const [cmd] = piece.capture;
+  if (cmd.assignment || cmd.redirected || cmd.after !== 'end' || cmd.words.some(w => plain(w) === undefined)) return;
+  const kind = stage(cmd.words, new Map())?.kinds[0];
+  return kind === 'hostname' || kind === 'account' ? kind : undefined;
+}
+
+/** Two independently verified substitutions must reach a single DNS argument.
+ * Keep this separate from one-label and encoded transfer handling. */
+function pairedQuery(commands: readonly Command[]): ShellFlow | undefined {
+  const query = commands.at(-1);
+  if (!query || commands.length > 3 || query.assignment || query.redirected || query.words.length !== 2 ||
+      utility(query.words[0]) !== 'nslookup') return;
+  const { pieces, pattern } = query.words[1];
+  const [first, join, second, suffix] = pieces;
+  if (pattern || pieces.length !== 4 || (join !== '.' && join !== '-') ||
+      typeof suffix !== 'string' || !suffix.startsWith('.')) return;
+  const host = suffix.slice(1).replace(/\.$/, '').toLowerCase(), labels = host.split('.');
+  if (host.length + 4 > 253 || labels.length < 2 || !/^[a-z]{2,63}$/.test(labels.at(-1)!) ||
+      !labels.every(label => domainLabel.test(label)) || destination(host, true) !== 'external' ||
+      /(?:^|\.)(?:localdomain|internal|lan|home|corp|intranet|home\.arpa)$/.test(host)) return;
+  const bindings = new Map<string, Identity>();
+  for (const { assignment: name, redirected, after, words } of commands.slice(0, -1)) {
+    if (!name || redirected || after === '|' || bindings.has(name) || words.length !== 1 ||
+        words[0].pattern || words[0].pieces.length !== 1 || !ordinaryShellVariable(name)) return;
+    const kind = identityCapture(words[0].pieces[0]);
+    if (!kind) return;
+    bindings.set(name, kind);
+  }
+  function take(piece: Piece) {
+    if (typeof piece === 'string') return;
+    if ('capture' in piece) return identityCapture(piece);
+    const kind = bindings.get(piece.variable);
+    bindings.delete(piece.variable);
+    return kind;
+  }
+  const a = take(first), b = take(second);
+  if (a && b && a !== b && !bindings.size)
+    return { kinds: [a, b], shell: { client: 'nslookup', encoding: 'plain', readLoop: false } };
 }
 
 /** Resolve assignments and one transfer without invoking a shell. */
-export function shellTransfer(text: string): ShellFlow | undefined {
+export function shellTransfer(text: string, install = false): ShellFlow | undefined {
   if (text.length > 2048 || !/(?:curl|nslookup)/.test(text)) return;
+  const allowPair = text.includes('nslookup') && shellSpacing(text);
   const commands = parseCommands(text);
   if (!commands) return;
+  const paired = allowPair && pairedQuery(commands);
+  if (paired) return paired;
   const vars = new Map<string, Output>();
   let input: Output | undefined;
   for (const [i, cmd] of commands.entries()) {
@@ -148,7 +256,9 @@ export function shellTransfer(text: string): ShellFlow | undefined {
       if (cmd.redirected) return;
       input = stage(cmd.words, vars, input);
       if (!input) return;
-    } else if (input && plain(cmd.words[0]) === 'while') return loop(commands.slice(i), input);
-    else return i === commands.length - 1 ? sink(cmd.words, vars, input) : undefined;
+    } else if (input && plain(cmd.words[0]) === 'while') {
+      const profile = install && shellSpacing(text) && profilePipeline(commands.slice(0,i), input);
+      return loop(commands.slice(i), input, profile);
+    } else return i === commands.length - 1 ? sink(cmd.words, vars, input) : undefined;
   }
 }

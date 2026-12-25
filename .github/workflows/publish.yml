@@ -55,6 +55,9 @@ jobs:
       - name: Run quality gate
         run: pnpm verify
 
+      - name: Verify the production SDK declarations
+        run: pnpm run check:sdk-types
+
       - name: Verify published files
         run: pnpm pack:check
 

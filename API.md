@@ -70,6 +70,10 @@ reference for evidence matching, manifest fields and incomplete comparisons.
 pnpm add @npm-safe/core
 ```
 
+Version 2.2.0 includes the SQLite declarations used by
+`DatabaseManager.getDb()`. The production installation is checked with
+TypeScript in strict mode under both NodeNext and Bundler resolution.
+
 ## Import Notes
 
 All TypeScript enums in this package are **string enums**. They exist at runtime as values and must be imported with a value import, not a type-only import:
@@ -124,7 +128,10 @@ Creates all internal collaborators (DatabaseManager, CacheManager, NpmRegistryCl
 checkPackage(name: string, options?: PackageCheckOptions): Promise<CheckResult>
 ```
 
-Check a package by name. Cache-first: returns cached data if still fresh,
+Pass a name or a registry selector such as `@scope/pkg@1.2.3`, `pkg@^2` or
+`pkg@next`. Supply the selector inline or in `options.version` only once.
+`parseRegistrySpec(spec)` returns `{ name, version? }` and rejects unsupported
+sources. The engine returns cached data if still fresh,
 otherwise fetches from the registry, runs static analysis, and caches the
 result. Set `options.deep` to download, verify, and inspect the selected
 version's published tarball. A cached metadata-only result is upgraded on the
@@ -189,7 +196,11 @@ checkPackages(
 ): Promise<BatchPackageResult[]>
 ```
 
-Check many packages in parallel with a shared concurrency cap. Every check consumes one token from the rate limiter, so the batch respects the configured request budget even when running concurrently. Individual failures are isolated: a package that throws (network error, timeout, …) yields a `{ ok: false, error }` entry instead of rejecting the whole batch. Results are returned in input order.
+Check multiple names or selectors in parallel with a shared concurrency cap.
+Each check consumes one token. Failed checks yield `{ name, ok: false, error }`.
+Results stay in input order. In `checkPackages(['lodash@^4', 'lodash@4.17.21'])`,
+each row keeps the original selector as `name`. Read the resolved identity
+from `result.packageName` and `result.latestVersion`.
 
 ```ts
 interface BatchCheckOptions {
@@ -307,6 +318,7 @@ shared across frontends.
 ```ts
 recordHistoryEntry(entry: {
   readonly packageName: string;
+  readonly version?: string;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
@@ -321,13 +333,15 @@ migration).
 ```ts
 getCheckHistory(limit?: number): Promise<ReadonlyArray<{
   readonly packageName: string;
+  readonly version?: string;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
 }>>
 ```
 
-Return the persistent check history, newest first.
+Return the persistent check history, newest first. Entries from older clients
+can omit the version. The engine never assigns a current release to an older row.
 
 #### clearCheckHistory
 
@@ -554,6 +568,21 @@ archive traversal budget. A command entry can also be an import target, so
 parsed files. The same method information is available on a review's
 optional `flow`.
 
+Some findings describe the published files or a conditional action.
+Check these optional properties on a `ScanFinding` before assuming that
+installation triggers the behavior.
+
+| Field | Meaning |
+|---|---|
+| `dependencyPadding.shape` | `filler-log` identifies placeholder output, `test-only` a test with a missing implementation, and `constant-export` a fixed return value under a computation claim. |
+| `dependencyPadding.dependencies` | The number of declared runtime dependencies inspected for that structural finding. |
+| `privatePublication` | `access: 'public'` records the requested publication access. `activation: 'unverified'` leaves the caller unresolved. |
+| `companionChannel` | `target` identifies a bundled helper. `activation: 'conditional'` means the entry invokes it only under a condition. |
+
+These fields are independent of `startupFlow`. For example, a finding
+about a mechanically invalid entry does not need a reachable startup path.
+See the [entry and publication checks](docs/source-review.md#entry-and-publication-evidence).
+
 A finding's `startupFlow` links input categories and source locations to a sink
 and, for a script file, its write location. The phase is one of `preinstall`,
 `install`, `postinstall`, `module` or `bin`. A command requires invocation and
@@ -615,6 +644,18 @@ existing `credential` input. For either case the optional guard can now have
 `kind: 'nonempty-file'`. The sink points to the fetch, write or end call.
 All locations refer to package source. The supplied filesystem path, request
 address and body are excluded from these fields.
+
+When a flow depends on a successful HTTP response,
+`startupFlow.responseStatus` identifies the first status read and the
+assumed code `200`. A `startupFlow.chunks` value records where the string
+was split and where each part was sent, plus the client and encoding.
+The exported `ChunkTransfer` type describes those locations.
+
+An unresolved review can carry `fallback`, the source location of a
+default destination. A `truncated-payload` review can carry `truncated`,
+with the cut location, an optional `secondCut` and the original sources.
+These locations do not establish which fields survived the cut. See
+`StartupReview` and `TruncatedPayload` for the optional fields.
 
 With startup coverage, `activities` lists distinct phase and operation pairs.
 These observations carry no source values and do not raise the verdict on
@@ -806,7 +847,10 @@ Categorisation of what a finding represents. String enum.
 
 ### ScanFinding
 
-A single issue discovered during a security scan.
+A single issue discovered during a security scan. This excerpt shows the
+common fields. See [entry-point evidence](#interpret-entry-point-evidence)
+for conditional, publication and flow fields, and the
+[full interface](src/scanner/types.ts) for all optional properties.
 
 ```ts
 interface ScanFinding {
@@ -868,6 +912,7 @@ Report produced by a static (non-LLM) scan of a package.
 interface StaticScanReport {
   readonly packageName: string;
   readonly version: string;
+  readonly scannerFingerprint?: string;
   readonly overallLevel: SecurityLevel;
   readonly score: number;
   readonly findings: readonly ScanFinding[];
@@ -881,6 +926,7 @@ interface StaticScanReport {
 | `packageName` | Name of the scanned package. |
 | `version` | Version of the scanned package. |
 | `overallLevel` | Overall security level derived from static findings. |
+| `scannerFingerprint` | Scanner and rule identity used to check whether a cached report can be reused. |
 | `score` | Numeric score from 0 to 100 (higher is safer). |
 | `findings` | Findings produced by the static scan. |
 | `contentScan` | Deep-scan status and resource counters when content inspection was requested. |
@@ -898,11 +944,15 @@ interface ContentScanSummary {
   readonly integrityVerified: boolean;
   readonly truncated: boolean;
   readonly reason?: string;
+  readonly verifiedSourceReferences?: readonly VerifiedSourceReference[];
+  readonly startupAnalysis?: StartupAnalysis;
 }
 ```
 
-`partial` means a configured archive, entry, file, text-byte or lexical-token limit stopped
-complete inspection. `failed` means download, integrity validation,
+`partial` means the archive was only partly inspected, for example due to a
+file or token limit or an incomplete TAR end marker. A matching verified
+source reference can still establish a suspicious finding on a partial scan.
+`failed` means download, integrity validation,
 decompression, or archive parsing did not complete. `integrityVerified` is
 false when neither a supported SRI value nor a valid legacy shasum was present.
 
@@ -1501,7 +1551,12 @@ analyze(
 ): StaticScanReport
 ```
 
-Runs all enabled rules against the given README and package.json. Scoring starts at 100 and subtracts per-finding weights (Critical -25, High -15, Medium -8, Low -3), clamped to [0, 100]. The shared `classifySecurity` policy first marks any Critical finding or score below 50 Dangerous; otherwise incomplete content inspection or a non-finite score is Unknown. Complete scans with High findings are at least Suspicious; otherwise scores 80–100 are Safe, and scores 50–79 are Suspicious. Established danger takes precedence over an incomplete scan. The returned report includes the current scanner/rule fingerprint for cache validation.
+Runs enabled rules against the README and manifest and merges any supplied
+content findings. The report includes the scanner fingerprint for cache
+validation. See [scoring and levels](SCANNER_RULES.md#scoring-and-levels)
+for severity weights, exceptions and the order of verdict checks. In
+particular, a High finding can make an 85-point result suspicious.
+An unresolved review can leave a 100-point result unknown.
 
 ### Database Manager
 
@@ -1553,6 +1608,7 @@ class CacheManager
 
 interface CacheManagerOptions {
   readonly cacheTtlMs?: number;
+  readonly registryUrl?: string;
 }
 ```
 
@@ -1565,14 +1621,18 @@ constructor(database: DatabaseManager, options?: CacheManagerOptions)
 ```
 
 `cacheTtlMs` defaults to `3_600_000` (1 hour). The constant `DEFAULT_CACHE_TTL_MS` is also exported.
+Use the same `registryUrl` as the registry client. It defaults to
+`https://registry.npmjs.org`. Metadata, reports, watches and new check
+history are scoped to that registry. Settings remain shared. See
+[existing databases](docs/usage.md#registry-isolation-and-old-databases).
 
 #### Methods
 
 ```ts
 getPackage(name: string): Promise<PackageMetadata | null>
 setPackage(meta: PackageMetadata): Promise<void>
-getSecurityReport(pkg: string, version: string): Promise<StaticScanReport | null>
-setSecurityReport(report: StaticScanReport): Promise<void>
+getSecurityReport(pkg: string, version: string, meta?: PackageMetadata): Promise<StaticScanReport | null>
+setSecurityReport(report: StaticScanReport, meta?: PackageMetadata): Promise<void>
 getWatchlist(): Promise<string[]>
 addToWatchlist(name: string): Promise<void>
 removeFromWatchlist(name: string): Promise<void>
@@ -1585,14 +1645,14 @@ getStalePackages(): Promise<string[]>
 |--------|-------------|
 | `getPackage` | Returns cached metadata if still fresh (TTL not elapsed), otherwise `null`. |
 | `setPackage` | Upserts a packument, stamping a fresh TTL. |
-| `getSecurityReport` | Returns the most recent static security report, or `null`. The `SecurityLevel` is reconstructed from the persisted numeric score. |
+| `getSecurityReport` | With no metadata argument, returns a matching report or `null`. When a caller supplies metadata, a stale report can supply previous coverage, but has no reusable scanner fingerprint. Compare fingerprints before reuse. The level incorporates findings, score and coverage. |
 | `setSecurityReport` | Upserts a static scan report (keyed by package_name + version + scan_type). |
-| `getWatchlist` | Returns all watched package names in insertion order. |
+| `getWatchlist` | Returns watched package names for the selected registry in insertion order. |
 | `addToWatchlist` | Adds a name (INSERT OR IGNORE, idempotent). |
 | `removeFromWatchlist` | Removes a name (no-op if absent). |
 | `getSetting` | Returns a setting value, or `null` if unset. |
 | `setSetting` | Upserts a setting (INSERT OR REPLACE). |
-| `getStalePackages` | Returns names of cached packages whose TTL has elapsed. |
+| `getStalePackages` | Returns stale package names eligible for refresh on this registry. |
 
 ### Rate Limiter (Token Bucket)
 

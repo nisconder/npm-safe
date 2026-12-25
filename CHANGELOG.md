@@ -3,6 +3,85 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## 2.2.0 - 2026-12-25
+
+### Selected releases and CI reports
+
+- Check a specific release, range or tag with `npm-safe check lodash@4.17.21 "express@^5"`.
+  The shorthand command, file lists, SDK batch calls and desktop npm risk
+  cards use the selected version. New npm history entries keep that version.
+- Use `npm-safe report --batch` to export the saved batch offline, including
+  errors and incomplete scans. Previously this command fetched the names
+  again. For a fresh export, pass names or `--file`, with optional `--deep`
+  or `--local-first` and the same review limits as `check`.
+- Use `npm-safe ci --lockfile --sarif > npm-safe.sarif` for code scanning.
+  Alerts point to the dependency declaration. JSON reports now include
+  per-package `blockingReasons` and up to eight distinct built-in static rule IDs.
+  Output format does not change the build decision.
+
+### Upgrading from 2.1.0
+
+- The SDK includes the SQLite types exposed by `DatabaseManager.getDb()`.
+  Strict TypeScript projects retain typed statements and transaction methods
+  without installing the repository's development dependencies.
+- Static reports are checked against the selected version, its metadata and
+  the current scanner rules. A refresh preserves valid deep evidence. A
+  changed manifest needs a new scan. An unavailable download can be retried
+  on the next explicit deep check.
+- The local database separates custom registries by URL, including the path.
+  Public settings and existing history are preserved. See
+  [registry isolation and old databases](docs/usage.md#registry-isolation-and-old-databases)
+  before upgrading a database used with a private registry.
+- CI checks the identity of an explicit npm lockfile archive before scanning
+  and keeps raw URLs out of diagnostics. Incomplete cached deep scans block
+  CI even when a later invocation omits `--deep`.
+
+### Deep static inspection
+
+- The scanner checks small, complete archives for dependency padding,
+  unusable generated entries and repeated collector lookups in metadata.
+  These findings describe what was published. They do not establish that
+  the package ran or that a request reached a server.
+- Browser checks distinguish supported browser entries from Node-only
+  exports. The report can identify readable cookies in a URL or a response
+  value used in a frame navigation or beacon.
+- New checks connect installation and build commands to the files they
+  invoke. They also flag selected host data transfers, credentials-file
+  writes, privileged downloads and conditional use of a bundled helper.
+- SDK findings can include `dependencyPadding`, `privatePublication` or
+  `companionChannel`. See [how to interpret activation and evidence](API.md#interpret-entry-point-evidence).
+  Scoring thresholds and the default CI gate are unchanged.
+- The startup analyzer follows bounded promise chains, async functions,
+  local dynamic imports, Node preloads and literal script arguments. It
+  keeps module, command and lifecycle entry points distinct.
+- Static local ES module imports are checked before initialization. Named
+  bindings survive compatible re-exports. Failed CommonJS initialization
+  can be retried. Promise combinators account for rejected iterators,
+  modified handlers and asynchronous ordering.
+- Unreadable text now produces partial coverage. Ordinary binary assets are
+  excluded as before. JavaScript strings and comments can contain NUL bytes.
+- Request evidence follows string form fields, URL parameters, headers,
+  Fetch Request copies and writes on a single Node HTTP handle. The analysis
+  accounts for replacements, listener removal, cancellation and body reuse.
+- A runtime flow that depends on a successful HTTP response can include
+  `startupFlow.responseStatus`, with the assumed status and the first
+  status read on that response.
+- The scanner links selected subprocess results, completed asynchronous
+  file writes and supported stream transfers to their consumers. A proven
+  traversal that sends every part of a string can produce `startupFlow.chunks`.
+- The TCP stream rule recognizes scoped constant endpoints and excludes
+  additional loopback spellings.
+- Environment analysis tracks aliases, writes, complete value and entry
+  lists, object copies and selected JSON fields. A constant indicating
+  that a field exists no longer counts as that field's contents.
+- A partial string or separately shortened hostname and account fields
+  in one request can produce a `truncated-payload` review. A transfer
+  that depends on a default URL can produce an `unresolved-destination`
+  review with a `fallback` location. These reviews keep an otherwise
+  negative scan inconclusive. The CLI shows the relevant source locations.
+- Existing cached static results are invalidated. See the
+  [evidence and coverage limits](docs/source-review.md#startup-evidence-and-review-limits).
+
 ## 2.1.0 - 2026-12-18
 
 ### What's new

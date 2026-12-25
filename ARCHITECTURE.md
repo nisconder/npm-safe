@@ -178,16 +178,17 @@ checkPackage("lodash")   [cache miss or expired TTL]
     │      │  plain-object shape the analyzer can consume.
     │
     ├─ report = analyzer.analyze(readme, packageJson)
-    │      │  Runs 10 built-in rules over README + derived package.json.
-    │      │  Computes score = 100 - sum(severity weights per finding).
-    │      │  Clamps to [0, 100]. Maps score to SecurityLevel.
+    │      │  Runs the enabled metadata rules over README + manifest.
+    │      │  Scores findings and records unverified dependency sources.
+    │      │  Classifies the result using score, severity and coverage.
     │      ──► StaticScanReport
     │
     ├─ when deep=true
-    │      client.downloadTarball(manifest.dist.tarball)
-    │      ──► same-origin + 20 MiB compressed limit
-    │      analyzePackageTarball(archive, integrity/shasum)
-    │      ──► 50 MiB unpacked, 5,000 entries, 1 MiB/file, 8 MiB text
+    │      client.downloadTarball(manifest.dist.tarball, MAX_PACKAGE_SCAN_TARBALL_BYTES, signal)
+    │      ──► same-origin + 32 MiB compressed limit
+    │      scanPackageTarball(archive, digest(manifest), signal)
+    │      ──► 96 MiB unpacked, 5,000 entries, 4 MiB/file, 8 MiB text
+    │      ──► bounded lexical checks, entry resolution and startup analysis
     │      analyzer merges findings and ContentScanSummary before scoring
     │
     ├─ cache.setSecurityReport(report)
@@ -303,94 +304,26 @@ serialize through the FIFO queue.
 
 ## 5. Database Schema
 
-The database contains six application tables plus the internal `_migrations`
-tracking table. All DDL is declared in `src/store/schema.ts` as the
-`SCHEMA_SQL` constant and wrapped in `CREATE TABLE IF NOT EXISTS` statements
-for idempotency.
+The current schema has 13 application tables and an internal `_migrations`
+ledger. The first seven tables remain readable by 2.1 clients. The
+[DDL in `schema.ts`](src/store/schema.ts) defines the constraints and indexes.
 
 ### 5.1. Entity-Relationship Diagram
 
+```mermaid
+erDiagram
+  packages ||--o{ package_versions : contains
+  packages ||--o{ security_reports : assesses
+  packages ||--o| watchlist : watches
+  packages ||--o| public_registry_packages : identifies
+  scoped_packages ||--o{ scoped_package_versions : contains
+  scoped_packages ||--o{ scoped_security_reports : assesses
+  scoped_packages ||--o| scoped_watchlist : watches
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                                                                             │
-│  packages                                                                   │
-│  ─────────                                                                  │
-│  PK  name                    TEXT                                           │
-│      latest_version          TEXT        NOT NULL                           │
-│      description             TEXT        DEFAULT ''                         │
-│      homepage                TEXT        DEFAULT ''                         │
-│      repository              TEXT        DEFAULT ''                         │
-│      registry_data           TEXT        DEFAULT '{}'   -- JSON blob       │
-│      cached_at               TEXT        NOT NULL        -- datetime('now')│
-│      ttl_until               TEXT        NOT NULL        -- expiry ts       │
-│                                                                             │
-│      1                                                                      │
-│      │                                                                      │
-│      │ *                                                                   │
-├──────┼──────────────────────────────────────────────────────────────────────┤
-│      │                          package_versions                            │
-│      │                          ─────────────────                           │
-│      │                 PK,FK  package_name  TEXT        NOT NULL             │
-│      │                 PK      version       TEXT        NOT NULL            │
-│      │                         publish_time  TEXT                            │
-│      │                         has_readme    INTEGER     NOT NULL DEFAULT 0 │
-│      │                         integrity     TEXT                            │
-│      │                                                                      │
-│      │                                                                      │
-│      │ *                                                                    │
-├──────┼──────────────────────────────────────────────────────────────────────┤
-│      │                          security_reports                            │
-│      │                          ─────────────────                           │
-│      │                 PK      id            INTEGER     AUTOINCREMENT      │
-│      │                 FK      package_name  TEXT        NOT NULL            │
-│      │                         version       TEXT        NOT NULL            │
-│      │                         scan_type     TEXT        NOT NULL            │
-│      │                         overall_score INTEGER     NOT NULL            │
-│      │                         findings_json TEXT        DEFAULT '[]'       │
-│      │                         summary       TEXT        DEFAULT ''         │
-│      │                         scanned_at    TEXT        NOT NULL            │
-│      │                                                                      │
-│      │              UNIQUE(package_name, version, scan_type)                │
-│      │              CHECK(scan_type IN ('static', 'llm'))                   │
-│      │              CHECK(overall_score >= 0 AND overall_score <= 100)      │
-│      │                                                                      │
-│      │                                                                      │
-│      │ * (via watchlist.package_name)                                       │
-├──────┼──────────────────────────────────────────────────────────────────────┤
-│      │                          watchlist                                   │
-│      │                          ─────────                                   │
-│      │                 PK,FK  package_name  TEXT                             │
-│      │                         added_at      TEXT  NOT NULL                 │
-│      │                                                                      │
-│      └──────────────────────────────────────────────────────────────────────┘
-│                                                                             │
-│  ┌────────────────────────────────────┐   ┌──────────────────────────────┐  │
-│  │  settings                          │   │  translations                │  │
-│  │  ────────                          │   │  ────────────                 │  │
-│  │  PK  key      TEXT                 │   │  PK  source_hash    TEXT      │  │
-│  │      value    TEXT  NOT NULL       │   │      source_text    TEXT  NN  │  │
-│  └────────────────────────────────────┘   │      target_lang    TEXT  NN  │  │
-│                                           │      translated_text TEXT  NN │  │
-│  ┌────────────────────────────────────┐   │      provider       TEXT  NN  │  │
-│  │  _migrations (internal)            │   │      created_at     TEXT  NN  │  │
-│  │  ────────────────────────────      │   │                              │  │
-│  │  PK  id          INTEGER  AI      │   │  INDEX idx_translations_lang  │  │
-│  │  UNIQUE  name    TEXT  NOT NULL   │   │        ON(target_lang)        │  │
-│  │          applied_at TEXT  NOT NULL │   └──────────────────────────────┘  │
-│  └────────────────────────────────────┘                                    │
-│                                                                             │
-│  ┌──────────────────────────────────────────────────────────────────────┐  │
-│  │  check_history  (migration 002)                                     │  │
-│  │  ───────────────────────────────                                    │  │
-│  │  PK  id           INTEGER  AUTOINCREMENT                            │  │
-│  │      package_name TEXT     NOT NULL                                 │  │
-│  │      level        TEXT     NOT NULL                                 │  │
-│  │      score        INTEGER  NOT NULL  CHECK(0..100)                  │  │
-│  │      timestamp    TEXT     NOT NULL                                 │  │
-│  │  INDEX idx_check_history_timestamp ON(timestamp DESC)               │  │
-│  └──────────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+
+The two history tables do not depend on cached package rows. Settings and
+translations are shared across registries. Each registry retains up to
+1,000 check history items.
 
 ### 5.2. Key Schema Decisions
 
@@ -400,18 +333,18 @@ denormalized for cheap listing queries without JSON parsing.
 
 **`package_versions`** stores per-version metadata. The composite primary key
 `(package_name, version)` matches the natural access pattern (latest version
-first). No foreign key cascade is defined here in the DDL, though
-`packages.name` is the logical parent.
+first). Deleting a package cascades to its versions.
 
 **`security_reports`** stores the numeric `overall_score` (0-100), findings,
 and summary metadata containing content-scan status and scanner fingerprint.
 The `SecurityLevel` enum is reconstructed at read time with the shared
-`classifySecurity(score, findings, complete)` policy. The
+`classifySecurity(score, findings, coverage)` policy. The
 `scan_type` CHECK constraint restricts values to `'static'` or `'llm'`. A
 UNIQUE constraint on `(package_name, version, scan_type)` prevents duplicate
-scans of the same type for the same version. Both `package_name` and
-`version` are NOT NULL but no FK constraint is declared in the DDL; referential
-integrity is enforced at the application layer.
+scans of the same type for the same version. Deleting a package cascades to its
+reports. A report also records a digest of the selected manifest, package
+name, description and README. Changes to a sibling version only invalidate
+this report if its own inputs change.
 
 **`watchlist`** references `packages(name)` via a foreign key with
 `ON DELETE CASCADE`. Removing a package from the `packages` table
@@ -425,61 +358,39 @@ provider`) as the primary key for idempotent inserts. An index on
 
 ## 6. Migration System
 
-The migration runner is implemented in `DatabaseManager` (`src/store/database.ts`).
-
 ### 6.1. Migration Source
 
-- `SCHEMA_SQL` in `src/store/schema.ts` contains the full DDL for all 8 tables
-  (7 application + `_migrations`), wrapped in `CREATE TABLE IF NOT EXISTS`.
-- `getMigrationList()` returns `['001_initial.sql', '002_check_history.sql']`
-  in ordered insertion order. Future migrations append to this array.
-- `getInitialMigration()` returns the same DDL as `SCHEMA_SQL`, wrapped so the
-  runner can record it under the `001_initial.sql` name.
-- `getCheckHistoryMigration()` (migration `002`) creates the `check_history`
-  table (and its timestamp index) for the shared CLI/GUI check history.
+| Migration | Changes |
+|---|---|
+| `001_initial.sql` | Packages, versions, reports, watches, settings, translations and migration tracking |
+| `002_check_history.sql` | Shared historical checks and a timestamp index |
+| `003_registry_scope.sql` | Public origin markers, an invalidation trigger and five scoped tables for packages, versions, reports, watches and history |
 
-### 6.2. Runner Algorithm (`DatabaseManager.runMigrations()`)
+### 6.2. Runner Algorithm
 
-```
-1. Create the _migrations tracking table idempotently
-   (safety net: also part of SCHEMA_SQL, but created first so that
-    the very first migration can be recorded even on an empty schema).
+[DatabaseManager](src/store/database.ts) creates the ledger first. For each
+entry in the ordered migration map it checks the ledger, obtains an immediate
+transaction and checks again. A second process can finish a migration while
+the first waits for the write lock. The DDL and ledger insert commit together.
+On failure the transaction rolls back and the connection closes.
 
-2. Prepare two statements:
-   - SELECT name FROM _migrations WHERE name = ?   (identity check)
-   - INSERT INTO _migrations (name) VALUES (?)       (record)
+### 6.3. Registry ownership across upgrades
 
-3. For each name in getMigrationList():
-   a. Query _migrations for existing entry.
-   b. If found → skip (already applied).
-   c. If not found:
-      i.   getMigrationSql(name) → maps to getInitialMigration()
-      ii.  db.transaction() { db.exec(sql); insertMigration.run(name); }
-      iii. On failure → wrap in DatabaseManagerError and throw.
+New public rows keep their original JSON format. A separate row in
+`public_registry_packages` records the origin. Updating `registry_data` clears
+the marker, including when a 2.1 client writes the row. The 2.2 public client
+sets it again inside the same transaction. An unmarked 2.1 row is eligible
+for public reuse only when its metadata matches the package and every
+published version points to the public npm tarball origin. A mirror that
+served public tarball URLs cannot be distinguished from npm in these old rows.
 
-The _migrations CREATE TABLE statement at the start of runMigrations()
-is redundant with SCHEMA_SQL (which also creates it), but is necessary
-because SCHEMA_SQL is not executed until the '001_initial.sql' migration
-runs. Without this preliminary CREATE, the SELECT check in step 3a would
-fail on a fresh database.
-```
-
-### 6.3. Migration SQL Resolution
-
-```typescript
-function getMigrationSql(name: string): string {
-  switch (name) {
-    case "001_initial.sql":
-      return getInitialMigration();   // SCHEMA_SQL
-    case "002_check_history.sql":
-      return getCheckHistoryMigration(); // check_history table
-    default:
-      throw new DatabaseManagerError(`Unknown migration: ${name}`);
-  }
-}
-```
-
-New migrations add a `case` entry in this function.
+An old row of uncertain origin stays out of background refreshes. Before an
+explicit public write would overwrite it, the cache moves its versions,
+reports and watch into isolated storage under a reserved key. The public
+write and the move are atomic. New custom registries use a digest of the
+registry URL in the separate `scoped_*` tables. Old clients cannot enumerate
+those new watches or stale package names. The digest keeps the registry URL
+out of the key. Stored metadata and reports can still contain private data.
 
 ---
 
@@ -594,18 +505,13 @@ nested types — no class instances or getters are copied.
 
 The `security_reports` table persists `overall_score` as an `INTEGER CHECK(0-100)`.
 The `SecurityLevel` enum is not stored. On read, `cache-manager.ts` uses the
-shared `classifySecurity` function with score, findings and inspection
-completeness, matching the live analyzer, engine and CI:
+shared `classifySecurity` function with the score, findings and coverage.
+The [classification order](SCANNER_RULES.md#scoring-and-levels) accounts
+for High findings, verified references in partial archives, unresolved
+startup reviews and dependency sources. CI checks coverage independently
+and blocks partial and failed scans even when a verdict is available.
 
-| Condition, evaluated in order | Level |
-|-------------------------------|-------|
-| Any Critical finding, or score below 50 | Dangerous |
-| Otherwise, incomplete inspection or a non-finite score | Unknown |
-| Otherwise, score 80–100 | Safe |
-| Otherwise, score 50–79 | Suspicious |
-
-Danger remains established even if inspection is incomplete. The report
-fingerprint identifies the scanner revision and effective rules; changed
+The report fingerprint identifies the scanner revision and effective rules. Changed
 identities trigger report re-evaluation. This keeps persisted evidence and
 current policy aligned without depending on enum variant ordering.
 

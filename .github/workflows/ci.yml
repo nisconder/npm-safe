@@ -41,6 +41,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Verify the production SDK declarations
+        run: pnpm run check:sdk-types
+
       - name: Test
         run: pnpm test
 

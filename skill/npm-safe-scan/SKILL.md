@@ -12,7 +12,7 @@ This skill invokes the `npm-safe` CLI to inspect npm packages for supply-chain r
 Whenever the user wants to install, add, or upgrade an npm package (including transitive dependencies of something they install), run a security check FIRST:
 
 1. Identify the package name and version.
-2. Run `npm-safe check <name>` (add `--refresh` if a cached result may be stale). Use `--deep` when shipped-source inspection is needed or requested. Check existing LLM/source settings before running a deep check if source transmission matters to the user's scope.
+2. Preserve the requested version, range or tag in `npm-safe check "name@selector"`. Use a bare name for latest. Add `--refresh` if a cached result may be stale. Use `--deep` when shipped-source inspection is needed or requested. Check existing LLM/source settings before running a deep check if source transmission matters to the user's scope.
 3. Interpret the result:
    - **safe** — the selected scan completed without High/Critical findings and with a score of at least 80; Medium/Low findings can remain. Proceed only if the user's normal dependency policy permits it.
    - **suspicious** — mention the findings and recommendations; install only with user consent.
@@ -52,6 +52,7 @@ If the CLI is not found, locate the repository (or the global binary) before run
 | Command | Description | Example |
 | --- | --- | --- |
 | `npm-safe check <package>` | Check a package's security posture (cache-first). | `npm-safe check react` |
+| `npm-safe check <name@selector>` | Inspect a selected release, range or tag. Verify the resolved `latestVersion`. | `npm-safe check lodash@4.17.21 "express@^5"` |
 | `npm-safe check <package> --deep` | Inspect the shipped tarball; also run source LLM review when separately enabled. | `npm-safe check react --deep` |
 | `npm-safe check <pkg1> <pkg2> ...` | Batch check multiple packages at once. | `npm-safe check lodash express axios` |
 | `npm-safe check --file deps.txt` | Read package names from a file (one per line, `#` comments). | `npm-safe check --file deps.txt` |
@@ -65,7 +66,9 @@ If the CLI is not found, locate the repository (or the global binary) before run
 | `npm-safe ci` | Scan a project's direct dependencies; fail the build on severe findings. | `npm-safe ci --fail-level dangerous` |
 | `npm-safe ci --lockfile` | Scan every dependency (incl. transitive) in `package-lock.json`. | `npm-safe ci --lockfile` |
 | `npm-safe ci --lockfile --deep` | Deep-scan locked dependencies; fail on incomplete scans. | `npm-safe ci --lockfile --deep --fail-level suspicious` |
-| `npm-safe report <pkg...>` | Export reports as JSON/CSV (`--format`, `--output`, `--file`, `--batch`). | `npm-safe report lodash --format csv` |
+| `npm-safe ci --sarif` | Emit code scanning alerts and keep the CI exit code. | `npm-safe ci --lockfile --sarif > npm-safe.sarif` |
+| `npm-safe report <pkg...>` | Export fresh results as JSON or CSV. Accepts `--file`, `--deep` and `--local-first`. | `npm-safe report lodash@4.17.21 --format csv` |
+| `npm-safe report --batch` | Export the last saved batch offline. Do not combine with names, files or scan options. | `npm-safe report --batch --output saved.json` |
 | `npm-safe rules list` | List scan rules with effective status. | `npm-safe rules list` |
 | `npm-safe rules enable/disable <rule-id>` | Enable or disable a rule (persisted). | `npm-safe rules disable install-script` |
 | `npm-safe rules severity <rule-id> <severity>` | Override a rule's severity. | `npm-safe rules severity typosquatting critical` |

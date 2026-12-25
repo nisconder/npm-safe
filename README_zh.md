@@ -36,6 +36,10 @@ npx @npm-safe/core check lodash --deep
 
 例如，升级后出现了新的安装脚本，可以用下文的 `diff` 对比两个发布版本，查看新增的文件、命令和网络访问证据。
 
+### 如何看深扫告警
+
+先确认代码何时会运行。安装钩子、浏览器入口和需要手动调用的导出函数，触发条件各不相同。遇到 `content-dependency-padding` 时，请对照入口实现、测试和运行依赖，核实包是否提供了声称的功能。这类结构告警本身不能证明代码已经执行或数据已经外发。[查看判读示例](docs/usage_zh.md#判读深扫结果) · [2.2 更新记录](CHANGELOG.md#220---2026-12-25)
+
 ## 经常用的话
 
 全局安装一次，以后可直接使用 `npm-safe`。
@@ -48,6 +52,9 @@ npm-safe lang zh
 | 你想做什么 | 命令 |
 |---|---|
 | 一次检查多个包 | `npm-safe check lodash express axios --deep` |
+| 检查指定版本或范围 | `npm-safe check lodash@4.17.21 "express@^5"` |
+| 离线导出上一次批量检查的结果 | `npm-safe report --batch --output checks.json` |
+| 为代码扫描生成 SARIF 报告 | `npm-safe ci --lockfile --sarif > npm-safe.sarif` |
 | 比较两个精确版本 | `npm-safe diff lodash 4.17.20 4.17.21` |
 | 检查当前项目的直接依赖 | `npm-safe ci` |
 | 检查 `package-lock.json` 中的依赖，包括间接依赖 | `npm-safe ci --lockfile --deep` |

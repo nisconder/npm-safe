@@ -4,7 +4,7 @@
 
 ## 深度扫描
 
-`--deep` 从所配置注册表下载所选版本的 tarball，存在 npm SRI/`shasum` 元数据时先行校验，完全在内存中解析归档，并为高置信度发现附带文件路径与行号。绝不解压包文件、绝不执行包代码。
+`--deep` 从配置的注册表下载所选版本的 tarball，存在 npm SRI 或 `shasum` 元数据时先行校验。扫描器在内存中解压和解析归档，不把目标文件写入磁盘，也不运行目标包的代码。能定位的发现会附带文件路径和行号。
 
 | 限额 | 数值 |
 |---|---|
@@ -14,7 +14,7 @@
 | 单文本文件 | 4 MiB |
 | 检查文本总量 | 8 MiB |
 
-tarball 地址与重定向必须保持在所配置注册表同源。触及限额会给出可见的部分结果；`ci --deep` 对任何不完整或不可用的深度扫描一律失败关闭。
+tarball 地址与重定向必须和配置的注册表同源。超限或遇到无法读取的文本文件时，扫描会标为部分完成。JavaScript 的字符串或注释可以包含空字符，扫描器会在预算内尝试分词。图片等普通二进制资源另计。CI 会阻断部分完成或失败的检查，包括没有指定 `--deep` 时读到的深扫缓存。
 
 ```bash
 npm-safe check lodash --deep
@@ -23,6 +23,19 @@ npm-safe install axios --deep --dry-run
 ```
 
 CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-level suspicious`，禁止模型调用，遇到高危告警也让检查失败。这个命令仍需访问注册表。深度扫描的 JSON 结果中可查看 `startupFlow`，区分安装、模块加载和命令入口。条件导出指向不同文件时，可用 `startupFlow.moduleLoad` 判断命中的是 `import` 还是 `require` 路径。单独观察到文件读取、进程或 DNS 操作，无法证明发生了数据传输。[规则说明](source-review.md#startup-evidence-and-review-limits)列出了支持的行为和分析边界。可选的源码复核另有上限，压缩归档为 20 MiB，解压后为 50 MiB。
+
+### 判读深扫结果
+
+使用 [2.2](../CHANGELOG.md#220---2026-12-25) 或更高版本时，运行 `npm-safe check lodash@4.17.21 --deep --json`，把示例换成你准备安装的包和版本。
+
+| 看到的证据 | 应当核对什么 |
+|---|---|
+| `content-dependency-padding` | 对照入口、测试和依赖。若函数对所有输入都返回同一段文字，检查它是否真的完成了文档承诺的计算。 |
+| `content-browser-ip-navigation` | 确认项目是否加载这个浏览器入口，核实导航目标是否应收到响应的字符串表示。 |
+| `content-private-publication` | 查找发布例程的调用方。`privatePublication.activation` 为 `unverified` 时，扫描器尚未确认它如何触发。 |
+| `startupAnalysis.reviews` | 查看尚未解析的入口、目标或数据片段。归档读取完整也可能有待复核的路径。 |
+
+完整扫描中，单条高危发现通常会给出 `suspicious`。默认 CI 不会仅凭这一等级阻断。需要阻断可疑结果时使用 `npm-safe ci --deep --fail-level suspicious`。[分级与覆盖规则](../SCANNER_RULES.md#scoring-and-levels) · [SDK 证据字段](../API.md#interpret-entry-point-evidence)
 
 ## LLM 分析与源码复核
 
@@ -86,11 +99,18 @@ npm-safe ci --prod                     # 跳过 devDependencies
 npm-safe ci --lockfile                 # 锁文件全部依赖（含传递）
 npm-safe ci --lockfile --deep          # 检查 tarball；不完整即失败关闭
 npm-safe ci --json --rate-limit 50
+npm-safe ci --lockfile --sarif > npm-safe.sarif
 ```
 
-退出码：`0` 通过 · `1` 用法/配置错误 · `2` 有依赖达到失败等级或扫描出错。Critical 发现即使分数很高也一律阻断；未知包与不完整深度扫描失败关闭。锁文件扫描按每个不同包名的精确锁定版本检查；生产模式沿锁树跟踪 dependencies、optionalDependencies 与已安装 peers。不支持的本地/Git/自定义注册表归档会直接报错停止，而不是替换为最新公共包。
+退出码：`0` 通过 · `1` 用法/配置错误 · `2` 有依赖达到失败等级或扫描出错。Critical 发现即使分数很高也一律阻断；未知包与不完整深度扫描失败关闭。锁文件扫描按每个不同包名的精确锁定版本检查；生产模式沿锁树跟踪 dependencies、optionalDependencies 与已安装 peers。遇到不支持的本地、Git 或自定义注册表归档时，扫描会停止。锁文件可以省略 `resolved`。填写时，归档必须对应实际包名和精确版本，别名按它指向的包名检查。错误消息会隐藏原始地址。
 
 开箱即用的工作流：[`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml)。
+
+### 代码扫描
+
+`--sarif` 将 SARIF 2.1.0 输出到标准输出，与 `--json` 二选一。请从仓库根目录运行，子项目用 `--dir` 指定。告警指向 `package.json` 或 `package-lock.json`（v1 至 v3）的声明行，支持别名和嵌套依赖。锁文件内重复的同名同版本包只报告第一次选中的位置。扫描工作目录以外的项目时，路径相对于被扫描项目。
+
+触发拦截的依赖显示为错误，其余非 `safe` 结果显示为警告。`blockingReasons` 会列出拦截原因。SARIF 省略原始报错、源码片段、模型答复和注册表地址，仍包含依赖名称，分享前请核对。[GitHub Actions 示例](../examples/github-actions/npm-safe-sarif.yml) · [上传要求](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github)
 
 ## 规则与插件
 
@@ -132,11 +152,17 @@ export const rule = {
 
 ```bash
 npm-safe check lodash express axios          # 并发批量（默认 5）
+npm-safe check lodash@4.17.21 "express@^5" typescript@next
 npm-safe check --file deps.txt --concurrency 10
 npm-safe check detail 2                      # 重新渲染上次批量的第 2 个包
 npm-safe report --format csv lodash express  # JSON/CSV 导出，标准输出或文件
-npm-safe report --batch
+npm-safe report --batch --output saved.json
+npm-safe report --deep "express@^5" --output fresh.json
 ```
+
+`--file` 文件中每行写一个包，可带版本号、范围或标签。命令行里的版本范围建议加引号。`latestVersion` 表示实际选中的版本，可能和注册表的最新版不同。新检查会记录这个版本，旧历史保留原样。
+
+`report --batch` 直接导出上次保存的批量结果，包括失败项和覆盖缺口，不查询注册表、模型或数据库。它只接受输出选项。需要重新检查时请传包名或 `--file`。JSON 保留证据，CSV 只列摘要。
 
 每次 CLI 与桌面端检查都写入共享 SQLite 数据库（`~/.npm-safe/npm-safe.db`，`check_history`，最新优先，上限 1000），命令行扫过的包会出现在桌面仪表盘，反之亦然。编程接口：`engine.getCheckHistory()`、`engine.recordCheckHistory()`、`engine.clearCheckHistory()`。
 
@@ -183,3 +209,11 @@ npm-safe skill                                  # 交互式向导
 | `bin/` | 安装门禁 PATH shim |
 
 环境变量：`OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`、`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY`、`NPM_SAFE_COMMAND_LOG`。
+
+## 注册表隔离与旧数据库
+
+2.2 会就地升级 SQLite 数据库。元数据、报告、关注列表和新增的检查历史按注册表地址隔离，同一域名下的不同路径也会分开保存。设置仍然共享。2.1 留下的历史没有来源字段，保留在原来的历史表。清空私有注册表的新历史不会清空原表。
+
+2.1 没有记录每条缓存来自哪个注册表。只有包名相符且所有版本的归档都指向 npm 官方源时，旧缓存才会参与公共源的自动刷新。如果镜像返回相同的官方归档地址，旧记录无法区分两者。之前使用私服的用户可以选定原注册表，核对目标包后重新关注。来源不明的记录会留在本地，之后检查同名公共包也不会把旧的私服关注项转给公共源。
+
+规则或输入有变化时，首次检查可能重新执行之前做过的深扫。后台刷新只获取元数据。未变化的深扫报告可以复用。下载失败后，下次显式深扫会重试。完整性校验失败仍作为风险证据保留。
