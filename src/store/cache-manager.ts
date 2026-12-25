@@ -12,7 +12,10 @@ export const MAX_CHECK_HISTORY = 1000;
 export interface CacheManagerOptions { readonly cacheTtlMs?: number; readonly registryUrl?: string; }
 
 type ReportRow = { readonly score: number; readonly findingsJson: string; readonly summary: string; readonly scannedAt: string };
-type HistoryEntry = { readonly packageName: string; readonly level: string; readonly score: number; readonly timestamp: string };
+export interface HistoryEntry {
+  readonly packageName: string; readonly version?: string;
+  readonly level: string; readonly score: number; readonly timestamp: string;
+}
 
 const NOW_MS_SQL = "strftime('%Y-%m-%d %H:%M:%f', 'now')";
 const PUBLIC_REGISTRY = 'https://registry.npmjs.org';
@@ -181,20 +184,26 @@ export class CacheManager {
     this.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);
   }
   async getStalePackages(): Promise<string[]> { return this.packages("packages"); }
-  async addHistoryEntry({ packageName, level, score, timestamp }: HistoryEntry): Promise<void> {
+  async addHistoryEntry({ packageName, version, level, score, timestamp }: HistoryEntry): Promise<void> {
     const table = this.tables + "check_history", match = this.prefix + "*";
     this.db.transaction(() => {
-      this.run(`INSERT INTO ${table} (package_name, level, score, timestamp) VALUES (?, ?, ?, ?)`, this.key(packageName), level, score, timestamp);
+      const row = this.db.prepare(`INSERT INTO ${table} (package_name, level, score, timestamp) VALUES (?, ?, ?, ?)`)
+        .run(this.key(packageName), level, score, timestamp);
+      if (version) this.run(`INSERT INTO ${table}_versions (history_id, version) VALUES (?, ?)`, row.lastInsertRowid, version);
       this.run(`DELETE FROM ${table} WHERE package_name GLOB ? AND id NOT IN
         (SELECT id FROM ${table} WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?)`, match, match, MAX_CHECK_HISTORY);
     })();
   }
   async getHistory(limit?: number): Promise<ReadonlyArray<HistoryEntry>> {
     const capped = Math.max(1, Math.min(limit ?? MAX_CHECK_HISTORY, MAX_CHECK_HISTORY));
-    const sql = `SELECT package_name AS packageName, level, score, timestamp FROM ${this.tables}check_history
+    const table = this.tables + "check_history";
+    const sql = `SELECT package_name AS packageName, version, level, score, timestamp FROM ${table}
+      LEFT JOIN ${table}_versions ON history_id = id
       WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?`;
     const rows = this.db.prepare(sql).all(this.prefix + "*", capped) as HistoryEntry[];
-    return rows.map(row => ({ ...row, packageName: row.packageName.slice(this.prefix.length) }));
+    return rows.map(({ packageName, version, ...row }) => ({
+      ...row, packageName: packageName.slice(this.prefix.length), ...(version && { version }),
+    }));
   }
   async clearHistory(): Promise<void> {
     this.run(`DELETE FROM ${this.tables}check_history WHERE package_name GLOB ?`, this.prefix + "*");

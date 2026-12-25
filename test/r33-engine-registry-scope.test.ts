@@ -27,7 +27,7 @@ it('extends a 2.1 database while keeping its native JSON, public tables and old 
   legacy.exec(getCheckHistoryMigration());
   legacy.exec("INSERT INTO _migrations(name) VALUES ('001_initial.sql'), ('002_check_history.sql')");
   const tables = legacy.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'scoped_%' " +
-    "AND name <> 'public_registry_packages' ORDER BY name");
+    "AND name NOT IN ('public_registry_packages','check_history_versions') ORDER BY name");
   const initial = tables.all();
   legacy.prepare("INSERT INTO check_history(package_name,level,score,timestamp) VALUES (?,'safe',100,'2026-01-01')").run('legacy');
   const db = new DatabaseManager(file);
@@ -35,6 +35,15 @@ it('extends a 2.1 database while keeping its native JSON, public tables and old 
     const name = 'public-fixture', secret = '@fixture/private-name';
     const current = new CacheManager(db), custom = new CacheManager(db, { registryUrl: mirror });
     assert.deepEqual(tables.all(), initial);
+    await current.addHistoryEntry({ ...entry(name), version });
+    await custom.addHistoryEntry({ ...entry(secret), version: '2.0.0' });
+    assert.deepEqual((await current.getHistory()).map(r => r.version), [version, undefined]);
+    assert.equal((await custom.getHistory())[0].version, '2.0.0');
+    legacy.prepare('DELETE FROM check_history WHERE package_name=?').run(name);
+    await custom.clearHistory();
+    for (const table of ['check_history_versions', 'scoped_check_history_versions']) {
+      assert.equal(legacy.prepare('SELECT count(*) FROM ' + table).pluck().get(), 0);
+    }
     assert.deepEqual(legacy.prepare('SELECT name FROM _migrations ORDER BY id').pluck().all(), getMigrationList());
     await current.setPackage(metadata(name));
     await current.addToWatchlist(name);

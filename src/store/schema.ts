@@ -51,8 +51,14 @@ CREATE TRIGGER IF NOT EXISTS invalidate_public_registry AFTER UPDATE OF registry
 BEGIN
   DELETE FROM public_registry_packages WHERE package_name = OLD.name;
 END;`;
+// Keep the 2.1 history table byte-for-byte compatible, including positional INSERTs.
+const historyVersions = (table: "check_history" | "scoped_check_history") =>
+  `CREATE TABLE IF NOT EXISTS ${table}_versions (
+    history_id INTEGER PRIMARY KEY REFERENCES ${table}(id) ON DELETE CASCADE, version TEXT NOT NULL
+  );`;
 export const migrations = Object.freeze({
   "001_initial.sql": SCHEMA_SQL, "002_check_history.sql": history, "003_registry_scope.sql": registryScope,
+  "004_history_version.sql": historyVersions("check_history") + historyVersions("scoped_check_history"),
 });
 export const getMigrationList = () => Object.keys(migrations);
 export const getInitialMigration = () => SCHEMA_SQL;

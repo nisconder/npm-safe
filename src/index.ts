@@ -5,10 +5,10 @@ import { dataPath } from './local-config.js';
 import { errorMessage, isRecord as isJsonObject } from './json.js';
 import { lookupMalwareIndex, type MalwareAdvisoryResult } from './scanner/malware-index.js';
 import { DatabaseManager } from './store/database.js';
-import { CacheManager } from './store/cache-manager.js';
+import { CacheManager, type HistoryEntry } from './store/cache-manager.js';
 import { discard } from './http.js';
 import { NpmRegistryClient, readLimitedBody } from './registry/client.js';
-import { resolvePackageVersion, selectedManifest } from './registry/package-version.js';
+import { parseRegistrySpec, resolvePackageVersion, selectedManifest } from './registry/package-version.js';
 import { NpmRegistryError, repositoryToString, type AbbreviatedVersion, type SearchResult } from './registry/types.js';
 import { TokenBucket } from './scheduler/rate-limiter.js';
 import { StaticAnalyzer, type RuleDescriptor } from './scanner/static-rules.js';
@@ -76,7 +76,6 @@ export interface BatchPackageResult {
   readonly result?: CheckResult; readonly error?: string;
 }
 
-type HistoryEntry = Parameters<CacheManager['addHistoryEntry']>[0];
 type InstallSource = InstallManifestRiskInput & { readme: string; content?: PackageContentScanResult };
 const DOWNLOAD_UNAVAILABLE = 'The tarball download failed or was refused by the deep-scan safety policy.';
 const digest = (m: AbbreviatedVersion) => ({
@@ -118,8 +117,13 @@ export class NpmSafeEngine {
   }
 
   async checkPackage(name: string, options: PackageCheckOptions = {}): Promise<CheckResult> {
-    const { signal, reviewBudget, version: selector } = options;
+    const { signal, reviewBudget } = options;
     signal?.throwIfAborted();
+    let selector = options.version;
+    if (name.lastIndexOf('@') > 0) {
+      if (selector !== undefined) throw new TypeError('Specify the version selector only once.');
+      ({ name, version: selector } = parseRegistrySpec(name));
+    }
     await this.rulesReady;
     signal?.throwIfAborted();
     const local = options.localFirst === true, deep = local || options.deep === true;
@@ -228,8 +232,7 @@ export class NpmSafeEngine {
 
   private async npmSource(input: string, name: string, requested = 'latest'): Promise<InstallSource> {
     const meta = await this.client.getPackageMetadata(name);
-    const tags = meta['dist-tags'], version = Object.hasOwn(tags, requested) ? tags[requested] : requested;
-    if (!Object.hasOwn(meta.versions, version)) throw new Error(`npm 包 ${name} 没有版本或标签 ${requested}。`);
+    const version = resolvePackageVersion(meta, requested);
     const m = selectedManifest(meta, name, version);
     const content = await this.inspectArchive(m).catch(() => undefined);
     return {
@@ -285,9 +288,9 @@ export class NpmSafeEngine {
     await this.rulesReady;
     return this.scheduler.refreshAll(options);
   }
-  async recordCheckHistory({ packageName, exists, security }: CheckResult): Promise<void> {
+  async recordCheckHistory({ packageName, exists, security, latestVersion }: CheckResult): Promise<void> {
     if (exists) await this.recordHistoryEntry({
-      packageName, level: security.overallLevel, score: security.overallScore, timestamp: new Date().toISOString(),
+      packageName, version: latestVersion, level: security.overallLevel, score: security.overallScore, timestamp: new Date().toISOString(),
     });
   }
   async recordHistoryEntry(entry: HistoryEntry): Promise<void> { await this.cache.addHistoryEntry(entry); }
@@ -531,8 +534,9 @@ export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput,
   type InstallRiskLevel, type InstallRiskPackageKind, type InstallRiskSourceKind, type InstallRiskStatus,
   type ParsedPluginSource } from './dsh/plugin-risk.js';
 export { FindingCategory, type ContentScanSummary, type ScanFinding, type VerifiedSourceReference } from './scanner/types.js';
-export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions } from './store/cache-manager.js';
+export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry } from './store/cache-manager.js';
 export { readProjectDependencies, type ProjectDependency } from './project-dependencies.js';
+export { parseRegistrySpec, type RegistryTarget } from './registry/package-version.js';
 export { shouldFailCi, SECURITY_LEVEL_RANK } from './scanner/security-policy.js';
 export { planEvidenceReview, summarizeReviewCandidate, type EvidenceCandidate, type EvidenceLimits, type EvidenceQueue,
   type EvidenceSelection } from './scanner/review-queue.js';

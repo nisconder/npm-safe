@@ -28,7 +28,6 @@ program
   .action(async (packageName: string | undefined) => {
     if (!packageName) return;
     await runCheck([packageName], program.opts());
-    process.exit(process.exitCode ?? 0);
   });
 
 for (const register of [
