@@ -41,12 +41,11 @@ See the [supported flows and limits](source-review.md#startup-evidence-and-revie
 Optional source review has separate archive limits of 20 MiB compressed
 and 50 MiB unpacked.
 
-### Reading deep findings in the development build
+### Reading deep findings
 
-These checks are [unreleased](../CHANGELOG.md#unreleased). After building
-the source checkout, run `node dist/cli/cli.js check lodash --deep --json`.
-Replace `lodash` with the package you want to inspect. An installed CLI
-may have an earlier rule set.
+With [2.2](../CHANGELOG.md#220---2026-12-25) or later, run
+`npm-safe check lodash@4.17.21 --deep --json`. Replace the example with the
+release you intend to install.
 
 | Evidence | What to check |
 |---|---|
@@ -139,6 +138,7 @@ npm-safe ci --prod                     # skip devDependencies
 npm-safe ci --lockfile                 # all lockfile deps (incl. transitive)
 npm-safe ci --lockfile --deep          # inspect tarballs; fail closed if incomplete
 npm-safe ci --json --rate-limit 50
+npm-safe ci --lockfile --sarif > npm-safe.sarif
 ```
 
 Exit codes: `0` pass · `1` usage/config error · `2` a dependency reached the
@@ -154,6 +154,22 @@ the rejected URL.
 
 A ready-to-use workflow lives at
 [`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml).
+
+### Code scanning
+
+`--sarif` emits SARIF 2.1.0 to stdout. Use it separately from `--json`.
+The report points to keys in `package.json` or `package-lock.json` (v1–v3),
+including aliases and nested dependencies. A lockfile identity is reported
+once at the first selected location. Run from the repository root, using
+`--dir` for a subproject. If the directory is outside the working tree,
+paths are relative to the scanned project.
+
+Each blocked dependency gets an error. Other non-safe results get a warning.
+To see why a package blocked the run, look at `blockingReasons`. SARIF omits
+raw errors, source excerpts, model replies and registry URLs. The report
+still names dependencies. Review it before sharing. See the
+[GitHub Actions example](../examples/github-actions/npm-safe-sarif.yml)
+and [upload requirements](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github).
 
 ## Rules and plugins
 
@@ -206,11 +222,22 @@ disappeared. [Release diff and exit codes →](release-diff.md)
 
 ```bash
 npm-safe check lodash express axios          # concurrent batch (default 5)
+npm-safe check lodash@4.17.21 "express@^5" typescript@next
 npm-safe check --file deps.txt --concurrency 10
 npm-safe check detail 2                      # re-render the 2nd package of the last batch
 npm-safe report --format csv lodash express  # JSON/CSV export, stdout or file
-npm-safe report --batch
+npm-safe report --batch --output saved.json
+npm-safe report --deep "express@^5" --output fresh.json
 ```
+
+Use one selector per line in `--file`. Quote ranges in the shell. Check the
+resolved release in `latestVersion`. It can differ from the registry's latest
+tag. New history entries keep this version. Existing rows remain unversioned.
+
+`report --batch` reads the last saved batch unchanged, including errors and
+coverage gaps. It does not access the registry, a model or the database.
+Use it with output options only. Pass names or `--file` for a new check.
+JSON retains the evidence. CSV includes summary columns only.
 
 Every CLI and desktop check is written to the shared SQLite database
 (`~/.npm-safe/npm-safe.db`, `check_history`, newest-first, capped at 1000), so

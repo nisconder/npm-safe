@@ -128,7 +128,10 @@ Creates all internal collaborators (DatabaseManager, CacheManager, NpmRegistryCl
 checkPackage(name: string, options?: PackageCheckOptions): Promise<CheckResult>
 ```
 
-Check a package by name. Cache-first: returns cached data if still fresh,
+Pass a name or a registry selector such as `@scope/pkg@1.2.3`, `pkg@^2` or
+`pkg@next`. Supply the selector inline or in `options.version` only once.
+`parseRegistrySpec(spec)` returns `{ name, version? }` and rejects unsupported
+sources. The engine returns cached data if still fresh,
 otherwise fetches from the registry, runs static analysis, and caches the
 result. Set `options.deep` to download, verify, and inspect the selected
 version's published tarball. A cached metadata-only result is upgraded on the
@@ -193,7 +196,11 @@ checkPackages(
 ): Promise<BatchPackageResult[]>
 ```
 
-Check many packages in parallel with a shared concurrency cap. Every check consumes one token from the rate limiter, so the batch respects the configured request budget even when running concurrently. Individual failures are isolated: a package that throws (network error, timeout, …) yields a `{ ok: false, error }` entry instead of rejecting the whole batch. Results are returned in input order.
+Check multiple names or selectors in parallel with a shared concurrency cap.
+Each check consumes one token. Failed checks yield `{ name, ok: false, error }`.
+Results stay in input order. In `checkPackages(['lodash@^4', 'lodash@4.17.21'])`,
+each row keeps the original selector as `name`. Read the resolved identity
+from `result.packageName` and `result.latestVersion`.
 
 ```ts
 interface BatchCheckOptions {
@@ -311,6 +318,7 @@ shared across frontends.
 ```ts
 recordHistoryEntry(entry: {
   readonly packageName: string;
+  readonly version?: string;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
@@ -325,13 +333,15 @@ migration).
 ```ts
 getCheckHistory(limit?: number): Promise<ReadonlyArray<{
   readonly packageName: string;
+  readonly version?: string;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
 }>>
 ```
 
-Return the persistent check history, newest first.
+Return the persistent check history, newest first. Entries from older clients
+can omit the version. The engine never assigns a current release to an older row.
 
 #### clearCheckHistory
 

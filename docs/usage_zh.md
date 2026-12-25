@@ -24,9 +24,9 @@ npm-safe install axios --deep --dry-run
 
 CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-level suspicious`，禁止模型调用，遇到高危告警也让检查失败。这个命令仍需访问注册表。深度扫描的 JSON 结果中可查看 `startupFlow`，区分安装、模块加载和命令入口。条件导出指向不同文件时，可用 `startupFlow.moduleLoad` 判断命中的是 `import` 还是 `require` 路径。单独观察到文件读取、进程或 DNS 操作，无法证明发生了数据传输。[规则说明](source-review.md#startup-evidence-and-review-limits)列出了支持的行为和分析边界。可选的源码复核另有上限，压缩归档为 20 MiB，解压后为 50 MiB。
 
-### 判读开发版的深扫结果
+### 判读深扫结果
 
-下面的新增检查属于[未发布版本](../CHANGELOG.md#unreleased)。在完成构建的源码目录中运行 `node dist/cli/cli.js check lodash --deep --json`，把 `lodash` 换成要检查的包。已安装的 CLI 可能仍使用较早的规则。
+使用 [2.2](../CHANGELOG.md#220---2026-12-25) 或更高版本时，运行 `npm-safe check lodash@4.17.21 --deep --json`，把示例换成你准备安装的包和版本。
 
 | 看到的证据 | 应当核对什么 |
 |---|---|
@@ -99,11 +99,18 @@ npm-safe ci --prod                     # 跳过 devDependencies
 npm-safe ci --lockfile                 # 锁文件全部依赖（含传递）
 npm-safe ci --lockfile --deep          # 检查 tarball；不完整即失败关闭
 npm-safe ci --json --rate-limit 50
+npm-safe ci --lockfile --sarif > npm-safe.sarif
 ```
 
 退出码：`0` 通过 · `1` 用法/配置错误 · `2` 有依赖达到失败等级或扫描出错。Critical 发现即使分数很高也一律阻断；未知包与不完整深度扫描失败关闭。锁文件扫描按每个不同包名的精确锁定版本检查；生产模式沿锁树跟踪 dependencies、optionalDependencies 与已安装 peers。遇到不支持的本地、Git 或自定义注册表归档时，扫描会停止。锁文件可以省略 `resolved`。填写时，归档必须对应实际包名和精确版本，别名按它指向的包名检查。错误消息会隐藏原始地址。
 
 开箱即用的工作流：[`examples/github-actions/npm-safe.yml`](../examples/github-actions/npm-safe.yml)。
+
+### 代码扫描
+
+`--sarif` 将 SARIF 2.1.0 输出到标准输出，与 `--json` 二选一。请从仓库根目录运行，子项目用 `--dir` 指定。告警指向 `package.json` 或 `package-lock.json`（v1 至 v3）的声明行，支持别名和嵌套依赖。锁文件内重复的同名同版本包只报告第一次选中的位置。扫描工作目录以外的项目时，路径相对于被扫描项目。
+
+触发拦截的依赖显示为错误，其余非 `safe` 结果显示为警告。`blockingReasons` 会列出拦截原因。SARIF 省略原始报错、源码片段、模型答复和注册表地址，仍包含依赖名称，分享前请核对。[GitHub Actions 示例](../examples/github-actions/npm-safe-sarif.yml) · [上传要求](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github)
 
 ## 规则与插件
 
@@ -145,11 +152,17 @@ export const rule = {
 
 ```bash
 npm-safe check lodash express axios          # 并发批量（默认 5）
+npm-safe check lodash@4.17.21 "express@^5" typescript@next
 npm-safe check --file deps.txt --concurrency 10
 npm-safe check detail 2                      # 重新渲染上次批量的第 2 个包
 npm-safe report --format csv lodash express  # JSON/CSV 导出，标准输出或文件
-npm-safe report --batch
+npm-safe report --batch --output saved.json
+npm-safe report --deep "express@^5" --output fresh.json
 ```
+
+`--file` 文件中每行写一个包，可带版本号、范围或标签。命令行里的版本范围建议加引号。`latestVersion` 表示实际选中的版本，可能和注册表的最新版不同。新检查会记录这个版本，旧历史保留原样。
+
+`report --batch` 直接导出上次保存的批量结果，包括失败项和覆盖缺口，不查询注册表、模型或数据库。它只接受输出选项。需要重新检查时请传包名或 `--file`。JSON 保留证据，CSV 只列摘要。
 
 每次 CLI 与桌面端检查都写入共享 SQLite 数据库（`~/.npm-safe/npm-safe.db`，`check_history`，最新优先，上限 1000），命令行扫过的包会出现在桌面仪表盘，反之亦然。编程接口：`engine.getCheckHistory()`、`engine.recordCheckHistory()`、`engine.clearCheckHistory()`。
 

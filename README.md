@@ -36,9 +36,9 @@ Check the version first, then read the risk level and findings. Higher scores us
 
 For example, if an upgrade adds an install script, use `diff` below to see which files, commands and network operations changed.
 
-### Reading findings from the development build
+### Reading deep scan findings
 
-Check what would trigger the behavior. An install hook, a browser entry and an exported function can run under different conditions. For `content-dependency-padding`, compare the published entry, tests and runtime dependencies with the advertised feature. This structural finding alone cannot establish execution or data transfer. [See examples](docs/usage.md#reading-deep-findings-in-the-development-build) · [Unreleased changes](CHANGELOG.md#unreleased)
+Check what would trigger the behavior. An install hook, a browser entry and an exported function can run under different conditions. For `content-dependency-padding`, compare the published entry, tests and runtime dependencies with the advertised feature. This structural finding alone cannot establish execution or data transfer. [See examples](docs/usage.md#reading-deep-findings) · [Changes in 2.2](CHANGELOG.md#220---2026-12-25)
 
 ## Use npm-safe regularly
 
@@ -54,6 +54,9 @@ npm install -g @npm-safe/core
 | Compare two exact releases | `npm-safe diff lodash 4.17.20 4.17.21` |
 | Check the current project's direct dependencies | `npm-safe ci` |
 | Include transitive dependencies in `package-lock.json` | `npm-safe ci --lockfile --deep` |
+| Check a version and a range | `npm-safe check lodash@4.17.21 "express@^5"` |
+| Export the saved batch offline | `npm-safe report --batch --output checks.json` |
+| Generate code scanning alerts | `npm-safe ci --lockfile --sarif > npm-safe.sarif` |
 | Export a CSV for review | `npm-safe report lodash express --format csv --output report.csv` |
 | List available commands | `npm-safe --help` |
 

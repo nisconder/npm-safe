@@ -24,7 +24,7 @@ This roadmap describes priorities, not promised release dates.
 
 ## Next: Developer Workflow Integrations
 
-- Export SARIF for GitHub code scanning.
+- Extend [SARIF output](docs/usage.md#code-scanning) to more project formats.
 - Provide a versioned reusable GitHub Action.
 - Add a machine-readable policy file for allowlists, thresholds, and rule
   configuration.

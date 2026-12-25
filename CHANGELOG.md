@@ -3,7 +3,21 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
-## 2.2.0 - Unreleased
+## 2.2.0 - 2026-12-25
+
+### Selected releases and CI reports
+
+- Check a specific release, range or tag with `npm-safe check lodash@4.17.21 "express@^5"`.
+  The shorthand command, file lists, SDK batch calls and desktop npm risk
+  cards use the selected version. New npm history entries keep that version.
+- Use `npm-safe report --batch` to export the saved batch offline, including
+  errors and incomplete scans. Previously this command fetched the names
+  again. For a fresh export, pass names or `--file`, with optional `--deep`
+  or `--local-first` and the same review limits as `check`.
+- Use `npm-safe ci --lockfile --sarif > npm-safe.sarif` for code scanning.
+  Alerts point to the dependency declaration. JSON reports now include
+  per-package `blockingReasons` and up to eight distinct built-in static rule IDs.
+  Output format does not change the build decision.
 
 ### Upgrading from 2.1.0
 
