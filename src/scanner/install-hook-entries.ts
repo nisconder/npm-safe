@@ -7,6 +7,8 @@ import { findHookSocket } from './content-hook-socket.js';
 import { findUnverifiedHttps } from './content-install-unverified-https.js';
 import { childRequestsElevation, elevationFinding, installationElevation, type Elevation } from './content-install-elevation.js';
 import { findJoinedWorker } from './content-install-worker.js';
+import { bareExecutable, nativeInvocation, nativeLaunchFinding } from './content-native-launch.js';
+import type { ExecutableFormat } from './executable-header.js';
 import { clearInstallPath, directInstallEntry, localScript, platformAlias } from './install-paths.js';
 import { HookSources } from './hook-sources.js';
 import { EncodedHostCheck } from './content-encoded-host.js';
@@ -105,6 +107,7 @@ export class InstallHookEntries {
   private sessionDependency = false;
   private libraryPreinstall?: string;
   private directEntry?: string;
+  private nativeEntry?: string;
   private elevation?: Elevation;
   private readonly compatibleClientScopes = new Set<string>();
   private unshadowedSessionClient?: boolean;
@@ -199,6 +202,7 @@ export class InstallHookEntries {
       const invocation = nodeCommand(cmd,posix.dirname(path));
       if (first && hook) m.first = phase; // earlier hooks can replace configuration
       if (first) {
+        this.nativeEntry = bareExecutable(cmd);
         if (pkg.type === undefined || pkg.type === 'commonjs' || pkg.type === 'module') {
           this.directEntry = directInstallEntry(cmd, posix.dirname(path));
           this.elevation = installationElevation(cmd, phase, path, content, pkg, this.limit);
@@ -389,7 +393,29 @@ export class InstallHookEntries {
       !this.directory.names.has('binding.gyp') && clearInstallPath(file, this.directory, this.entries);
   }
 
-  *directInstallFindings(): Generator<ScanFinding> {
+  private nativeLaunch(files: ReadonlyMap<string, ExecutableFormat>) {
+    const root = this.root;
+    if (!root || !this.directory.safe || this.meta.irregular) return;
+    const script = this.directEntry;
+    let file = root + '/package.json', target = this.nativeEntry, line: number | undefined;
+    if (script) {
+      const source = this.sources.retainedScript(script);
+      if (!source || source.length > 16384 || source.includes('\uFFFD') || this.format(script) !== 'commonjs' ||
+          !this.unambiguousInstallTarget(script) || !this.rootDependencyScope(script)) return;
+      const launch = nativeInvocation(source, this.limit);
+      if (!launch) return;
+      file = script;
+      target = launch.path;
+      line = launch.line;
+    }
+    if (!target) return;
+    const path = root + '/' + target, format = files.get(path);
+    if (format && this.unambiguousInstallTarget(path)) return nativeLaunchFinding(file, path, format, line);
+  }
+
+  *directInstallFindings(nativeFiles?: ReadonlyMap<string, ExecutableFormat>): Generator<ScanFinding> {
+    const launch = nativeFiles?.size && this.nativeLaunch(nativeFiles);
+    if (launch) yield launch;
     const elevation = this.elevation;
     if (elevation && this.unambiguousInstallTarget(elevation.target) && this.directory.safe) {
       const path = elevation.target;

@@ -1,5 +1,6 @@
 import { asRecord as object, stringEntries as scripts } from '../json.js';
 import { createHash } from 'node:crypto';
+import { validateVersion } from '../registry/validator.js';
 import { FindingCategory as Category, Severity, type ScanFinding, type ScanRule,
   type StaticScanReport, type ContentScanSummary } from './types.js';
 import type { RuleConfigManager } from './rule-config.js';
@@ -13,7 +14,7 @@ import { isUnverifiedDependencySource, MUTABLE_GIT_DEPENDENCY, REMOTE_ARCHIVE_DE
   runtimeDependencySources } from '../dependency-sources.js';
 
 // Bump whenever scanner semantics, helper implementations or limits change.
-export const SCANNER_CACHE_VERSION = '65';
+export const SCANNER_CACHE_VERSION = '66';
 const weight: Record<Severity, number> = { critical: 25, high: 15, medium: 8, low: 3 };
 const popularNames = [
   'express', 'lodash', 'react', 'axios', 'chalk', 'commander', 'debug', 'request', 'moment', 'vue',
@@ -221,6 +222,23 @@ export const BUILTIN_RULES: readonly ScanRule[] = Object.freeze([
       if (deps.length) emit(`The package declares ${deps.length} remote dependency archive(s): ` + displayDependencyNames(deps) +
         '. This scan has no independent integrity or content result for those archives.',
         'Verify the resolved dependency archive and its contents for this installation.', { filePath: 'package.json' });
+    }),
+  rule('security-holding-package', 'Security holding package', Severity.High, Category.SuspiciousDep,
+    'A security prerelease identifies itself as a holding package and cites a removal notice or the npm holder repository.',
+    (emit, readme, pkg) => {
+      const version = str(pkg.version);
+      if (!version || version.length > 80 || !/^\d+\.\d+\.\d+-security(?:\.\d+)?$/.test(version) ||
+          !validateVersion(version) || str(pkg.description)?.trim().toLowerCase() !== 'security holding package') return;
+      // Publisher-supplied statements cannot authenticate a takedown, identify
+      // affected releases or establish executable behavior.
+      const repo = str(pkg.repository) ?? str(object(pkg.repository).url) ?? '';
+      const holder = /^(?:(?:git\+)?https?:\/\/github\.com\/|git@github\.com:|github:)?npm\/security-holder(?:\.git)?\/?$/i;
+      const notice = readme.slice(0, 4096).replace(/\s+/g, ' ');
+      if (!holder.test(repo) && !(/\bsecurity holding package\b/i.test(notice) &&
+          /\bmalicious code\b/i.test(notice) && /\bremoved from (?:the )?(?:npm )?registry\b/i.test(notice))) return;
+      emit('This release describes itself as a security placeholder. The notice alone cannot establish that it contains malicious code.',
+        'Verify the registry notice and review previously installed versions and lockfiles before choosing a replacement.',
+        { filePath: 'package.json' });
     }),
 ]);
 

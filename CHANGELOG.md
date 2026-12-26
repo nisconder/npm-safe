@@ -5,6 +5,15 @@ semantic versioning for `@npm-safe/core`.
 
 ## Unreleased
 
+- The metadata scan identifies security holding packages using corroborating
+  package information. Verify the release history before assessing prior exposure.
+- Deep scans flag manifest-only packages with a missing entry and blank
+  dependency ranges, discarded startup requests to fixed TCP tunnels, and
+  credential-shaped literals in packaged configuration files. The credential
+  finding omits the matched value and surrounding line.
+- Deep scans recognize executable headers even without a conventional
+  filename extension. A separate finding links a direct install command
+  to its bundled executable. Header evidence alone stays low severity.
 - Deep scans spend less time tokenizing source, comparing reference windows
   and walking JavaScript scopes. Repeated checks reuse prepared SQLite
   reads and the default rule fingerprint while the policy stays unchanged.

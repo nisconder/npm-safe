@@ -57,6 +57,17 @@ release you intend to install.
 | `content-install-background-worker` | Check which bundled script starts with its streams ignored and whether it should keep running after installation. |
 | `startupAnalysis.reviews` | Look for unresolved entry points, destinations and partial values. A complete archive read can still leave paths to review. |
 
+The development build adds the following checks. Run `npm-safe rules list`
+to see which rules your installed version supports.
+
+| Finding | What to verify |
+|---|---|
+| `security-holding-package` | Compare the registry notice with the versions recorded in lockfiles and CI logs. The notice alone cannot identify which releases were affected. |
+| `content-missing-dependency-entry` | Confirm whether the publisher intended to ship a dependency collection. The JavaScript entry is missing and every runtime range is blank. |
+| `content-config-credential` | Inspect the indicated file and line privately. Revoke or rotate genuine credentials. The scanner does not test them or quote the value. |
+| `content-native-binary` and `content-install-native-launch` | Verify the origin of the bundled program. The launch finding also identifies a request to run it during installation. Actual execution remains unverified. |
+| `content-startup-tunnel` | Check why loading this module would contact a fixed TCP tunnel and discard its response. The request alone does not establish disclosure of secrets. |
+
 On a complete scan, one High finding generally produces a `suspicious`
 verdict. That level alone does not block the default CI gate. To block it,
 run `npm-safe ci --deep --fail-level suspicious`. See [scoring and coverage](../SCANNER_RULES.md#scoring-and-levels)

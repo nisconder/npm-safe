@@ -8,10 +8,13 @@ import type { Tokens } from './source-tokens.js';
 export const COLLECTOR_PROBE_RULE = rule('collector-probe', 'Automatic request to an individual interaction collector',
   Level.High, Kind.SuspiciousDep,
   'An entry point can signal its activation to a per-recipient interaction service. This may be an intentional security test.');
+export const STARTUP_TUNNEL_RULE = rule('startup-tunnel', 'Automatic request to a fixed TCP tunnel',
+  Level.High, Kind.SuspiciousDep,
+  'An entry with no other work beyond literal logging requests a fixed TCP tunnel endpoint and discards the response.');
 
-type Match = { site: CallExpression; channel: 'dns' | 'http' | 'webhook'; installOnly?: boolean };
+type Match = { site: CallExpression; channel: 'dns' | 'http' | 'tunnel' | 'webhook'; installOnly?: boolean };
 export function hasCollectorProbeCandidate(s: string) {
-  return s.length <= 16384 && /\b(?:oastify\.com|burpcollaborator\.net|oast\.(?:pro|fun|live|site|online|me)|webhook\.site)\b/i.test(s)
+  return s.length <= 16384 && /\b(?:oastify\.com|burpcollaborator\.net|oast\.(?:pro|fun|live|site|online|me)|webhook\.site|ngrok\.io)\b/i.test(s)
     && /\b(?:lookup|resolve|resolve4|resolve6|get|fetch|request)\b/.test(s);
 }
 
@@ -34,6 +37,24 @@ function consoleOnly(n: Entry) {
   const c = call(expression(n));
   return !!c && ['info', 'log', 'warn', 'error'].some(k => id(memberBase(c.callee, k)) === 'console') &&
     c.arguments.every(arg => str(arg) !== undefined);
+}
+
+// A URL in documentation or a tunnel used by a client is not a probe. The
+// entire program must be literal logging and one unsolicited, discarded GET.
+function discardedFetch(body: Entry[]): Match | undefined {
+  const site = call(expression(body.at(-1)));
+  if (!site || id(site.callee) !== 'fetch' || site.arguments.length !== 1 ||
+      !body.slice(0, -1).every(consoleOnly)) return;
+  const url = str(site.arguments[0]);
+  if (!url || url.length > 280) return;
+  const endpoint = /^https?:\/\/([a-z0-9.-]+)(?::([1-9]\d{0,4}))?\/?$/i.exec(url);
+  if (!endpoint) return;
+  const [, host, port] = endpoint;
+  if (!port && interactionHost(host)) return { site, channel: 'http' };
+  // TCP forwards share a hostname. The non-system port identifies the
+  // destination. Do not generalize to web tunnels, clients or arbitrary hosts.
+  if (/^\d{1,3}\.tcp(?:\.[a-z]{2,4})?\.ngrok\.io$/i.test(host) && port &&
+      Number(port) >= 1024 && Number(port) <= 65535) return { site, channel: 'tunnel' };
 }
 function dnsProbe(body: Entry[]): Match | undefined {
   const site = call(expression(body.at(-1)));
@@ -151,14 +172,15 @@ export function findCollectorProbe(source: string, filePath: string, tokens: Tok
   const body = smallProgram(source, limit);
   if (body?.[0]?.type === 'ExpressionStatement' && body[0].directive === 'use strict') body.shift();
   if (!body?.length || body.length > 24) return;
-  const match = dnsProbe(body) ?? httpProbe(body) ?? repeatedWebhook(body) ?? installWebhook(body);
+  const match = dnsProbe(body) ?? httpProbe(body) ?? discardedFetch(body) ?? repeatedWebhook(body) ?? installWebhook(body);
   if (!match) return;
   const { site, channel, installOnly = false } = match;
   const message = channel === 'dns' ? 'A startup DNS query uses a dedicated interaction address and discards the result.' :
     channel === 'http' ? 'A startup request targets a dedicated interaction address without consuming the response.' :
+    channel === 'tunnel' ? 'The entry sends a startup request to a fixed TCP tunnel and discards the response.' :
     installOnly ? 'An installation entry contacts a fixed webhook inbox and separately attempts a command with errors suppressed.' :
     'Loading this module can request a fixed webhook URL. Calling an exported operation can request it again.';
-  return { installOnly, finding: violation(COLLECTOR_PROBE_RULE, message,
+  return { installOnly, finding: violation(channel === 'tunnel' ? STARTUP_TUNNEL_RULE : COLLECTOR_PROBE_RULE, message,
     'Confirm that the publisher intended this callback. A request alone does not establish disclosure of credentials.',
     { filePath, lineNumber: site.loc?.start.line ?? 1 }) };
 }

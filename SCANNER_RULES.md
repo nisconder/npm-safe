@@ -1,7 +1,7 @@
 # Scanner Rules Reference
 
 The default static analyzer checks the README and package manifest with
-12 metadata rules. Opt-in deep mode adds 70 content rules for the published
+13 metadata rules. Opt-in deep mode adds 74 content rules for the published
 archive. These checks run locally without model inference or package execution.
 
 The metadata catalog is [`BUILTIN_RULES`](src/scanner/static-rules.ts).
@@ -67,6 +67,7 @@ also blocks CI with `--fail-level suspicious`.
 | 10 | `registry-mismatch` | `registry-mismatch` | Medium | `publishConfig.registry` | A nonempty value differs from the npm registry URL with or without its trailing slash. |
 | 11 | `mutable-git-dependency` | `suspicious-dependency` | Low | Direct runtime dependencies | A Git source lacks a full commit ID. |
 | 12 | `remote-archive-dependency` | `suspicious-dependency` | Low | Direct runtime dependencies | An HTTP(S) archive has separate contents to verify. |
+| 13 | `security-holding-package` | `suspicious-dependency` | High | Version, description and repository or README | A security prerelease describes itself as a holding package and cites a holder repository or removal notice. |
 
 ---
 
@@ -89,7 +90,7 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 | `content-archive-invalid` | High | Gzip/TAR decompression, checksum, bounds, or trailing-block validation fails. |
 | `content-archive-path` | Critical | An absolute, drive-qualified, or `..` archive path can escape the package root. |
 | `content-archive-link` | High | A symbolic or hard link, including PAX/GNU long links, targets an escaping path. |
-| `content-native-binary` | Low | The archive contains `.node`, `.dll`, `.so`, `.dylib`, `.exe`, `.wasm`, or `.bin` content. |
+| `content-native-binary` | Low | A conventional binary extension or a bounded ELF, thin Mach-O or PE executable header identifies a bundled file. |
 | `content-scan-incomplete` | Medium | A resource limit prevents complete content inspection. |
 | `content-scan-unavailable` | Medium | The tarball is missing, refused by origin policy, or cannot be downloaded. |
 
@@ -99,6 +100,7 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 |---|---|---|
 | `content-dependency-padding` | High | A complete, narrowly constrained archive matches a dependency-padding pattern with no corresponding runtime use. |
 | `content-invalid-dependency-entry` | High | The only entry copies every unpinned dependency into a declaration, repeatedly using invalid JavaScript bindings. |
+| `content-missing-dependency-entry` | High | Only a minimal manifest was published. Its explicit JavaScript entry is absent and all three or more runtime dependency ranges are blank. |
 | `content-metadata-collector` | High | A package with no implementation repeats a collector lookup in its metadata, documentation and only development dependency. |
 | `content-private-publication` | High | A bundled routine can remove private:true, generate a version and name, and attempt public npm publication. Its activation is unverified. |
 | `content-scheduled-publication` | High | A startup timer reaches a generated name, a manifest write and a publication attempt in the same routine. |
@@ -114,6 +116,7 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 | `content-install-credential-write` | High | An install entry sets the Node TLS verification switch to zero before writing an external HTTPS response to a file named for credentials in a user configuration directory. |
 | `content-install-unverified-https` | High | A direct CommonJS install entry disables certificate verification for an HTTPS request and supplies a fixed Host header naming a different external host. |
 | `content-install-elevation` | High | The first lifecycle hook requests sudo to run a bundled Node script, or to install a bundled child package whose first installation hook also requests sudo. |
+| `content-install-native-launch` | High | The first install command or its direct CommonJS entry requests an argument-free launch of a bundled executable without a conventional binary suffix. |
 | `content-install-probe` | High | An explicit dependency-confusion test has an installation entry that can report runtime metadata to an external service. |
 | `content-privileged-install` | High | The same library entry is also a preinstall script. A privileged download, executable permission change and launch refer to one file without an intervening verification step. |
 | `content-build-environment` | High | The declared build command runs a bundled shell file that can send an environment listing in an external HTTP request. |
@@ -162,6 +165,8 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 | Rule ID | Default severity | Signal |
 |---|---|---|
 | `content-collector-probe` | High | An entry point can signal its activation to a per-recipient interaction service. This may be an intentional security test. |
+| `content-startup-tunnel` | High | The startup module sends one unsolicited request to a fixed TCP tunnel, discards the response and does no other work beyond literal logging. |
+| `content-config-credential` | High | A packaged configuration has a token-shaped literal in a matching field, an AWS key pair in one section or a complete private key block. |
 | `content-companion-channel` | High | A conditional command in the package entry targets a bundled helper that connects the same socket to shell input and output. |
 | `content-ssh-authorization` | High | A Node filesystem write places a bundled public key in the current user’s SSH authorization file. |
 | `content-dynamic-input` | High | A response body or a decrypted embedded string flows into eval or an immediately invoked Function. |
@@ -194,6 +199,28 @@ inspected text in total. Optional source review uses [separate limits](docs/usag
 The archive stays in memory. The scanner keeps at most one finding per
 content rule ID per archive, so the count does not measure occurrences.
 `ContentScanSummary` reports status, sizes, file counts and integrity checks.
+
+Credential checks share the existing text limits. They cover `.npmrc`, `.env`
+and selected environment variants, `.aws/credentials`, PEM and key files,
+and common SSH key filenames. Paths marked as examples or tests are excluded.
+The rule checks literal assignments and matching key delimiters locally.
+It never tests a credential against a service. The finding exposes a path,
+line and material type. Inspect a matching release privately. Other secret
+formats and runtime interpolation can escape detection.
+
+The native file check reads only a retained prefix, at most 4 KiB and
+sometimes only 128 bytes for large members. It checks header fields and
+declared bounds. It cannot establish that a binary works or ever ran.
+The launch rule needs a complete, readable archive, an unambiguous literal
+`./` path and the same file in the archive. It excludes PATH lookups,
+options, arguments, dynamic targets and changes of working directory.
+
+The manifest-only check requires a complete archive, a simple explicit
+JavaScript entry, 3–64 valid dependency names with blank ranges and no other
+files. It excludes alternate entries, build scripts, additional manifest
+fields and common descriptions of metapackages or exercises. Review the
+resolved dependency tree. A missing implementation alone cannot establish
+the intent of the publisher or the behavior of the dependencies.
 
 Deep rules support the same enablement and severity controls as metadata
 rules. The scanner combines lexical checks, bounded JavaScript parsing
@@ -733,6 +760,15 @@ An HTTP(S) archive in the same runtime dependency fields points to another
 download. Inspect its integrity and contents separately. A successful check
 of the parent package cannot authenticate the dependency archive. Both
 source checks group affected dependency names into one finding per rule.
+
+### 13. `security-holding-package`
+
+A version ending in `-security` or `-security.N` must also describe itself
+as a security holding package. The rule looks for a reference to
+`npm/security-holder` or a matching removal notice in the README. These
+claims come from the package. Verify the registry history before attributing
+a compromise to any release. Check which versions your lockfiles selected
+and which ones ran in deployment or CI.
 
 ## Finding Categories
 

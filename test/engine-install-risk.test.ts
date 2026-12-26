@@ -82,6 +82,31 @@ describe('engine installation assessment target kinds', () => {
 
   const toolsRequests = () => requests.filter(url => decodeURIComponent(url).includes('@deepseek-ai/dsh-tools'));
 
+  it('keeps packaged configuration values out of installation advice, cached checks and requests', async () => {
+    const mockValue = 'npm_' + 'T3aY5vP9qL2rD7wH4s'.repeat(2);
+    archive = makeTarball([
+      { path: 'package/package.json', content: JSON.stringify(manifest) },
+      { path: 'package/.npmrc', content: '//redaction.private.invalid/:_authToken=' + mockValue },
+    ]);
+    metadata = { ...metadata, versions: { [version]: { ...metadata.versions[version],
+      dist: { tarball: tarballUrl, integrity: 'sha512-' + createHash('sha512').update(archive).digest('base64') },
+    } } };
+    const risk = await engine.assessInstallRisk(name);
+    assert.equal(risk.riskLevel, 'high');
+    assert.ok(risk.findings.some(f => f.id === 'scanner-content-config-credential' && f.severity === 'danger'));
+    const cold = await engine.checkPackage(name, { deep: true });
+    const before = requests.length;
+    const warm = await engine.checkPackage(name, { deep: true });
+    assert.equal(requests.length, before);
+    assert.equal(warm.security.overallLevel, 'suspicious');
+    assert.deepEqual(cold.security.staticScan?.findings, warm.security.staticScan?.findings);
+    assert.doesNotMatch(JSON.stringify({ risk, cold, warm, requests }), /redaction\.private|T3aY5v|_authToken/);
+    engine.setRuleEnabled('content-config-credential', false);
+    const disabled = await engine.checkPackage(name, { deep: true });
+    assert.equal(disabled.security.overallLevel, 'safe');
+    assert.notEqual(disabled.security.staticScan?.scannerFingerprint, warm.security.staticScan?.scannerFingerprint);
+  });
+
   it('returns an exact npm command for lodash without requesting DSH compatibility metadata', async () => {
     const result = await engine.assessInstallRisk(name);
     assert.equal(result.packageKind, 'npm');

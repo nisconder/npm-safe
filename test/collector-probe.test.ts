@@ -25,6 +25,40 @@ const install = notification + "\nconst check = require('node:child_process').ex
   "try { check('preview --version', () => {}); } catch {}";
 
 describe('collector activation evidence', () => {
+  it('recognizes only discarded fetches to dedicated interaction hosts or fixed TCP forwards', async () => {
+    const tunnel = 'http://2.tcp.eu.ngrok.io:14567', ordinary = 'https://' + host;
+    const receive = (url: string) => 'fetch(' + JSON.stringify(url) + ')';
+    for (const url of [ordinary, tunnel, 'https://0.tcp.ngrok.io:56001/']) {
+      const code = '"use strict";\nconsole.info("preview");\n' + receive(url);
+      const id = url === ordinary ? rule : 'content-startup-tunnel';
+      for (const pkg of [hook, library]) {
+        const bytes = archive(code, pkg), report = analyzePackageTarball(bytes);
+        const finding = report.findings.find(f => f.ruleId === id)!;
+        assert.equal(finding.severity, 'high');
+        assert.equal(finding.lineNumber, 3);
+        assert.doesNotMatch(JSON.stringify(finding), /ngrok|14567|56001|abcdef|oast\.fun|preview/);
+        assert.deepEqual(await scanPackageTarball(bytes), report);
+        for (const limits of [{ maxTokensPerFile: 4 }, { maxEntries: 1 }, { maxFileBytes: 2 }])
+          assert.equal(analyzePackageTarball(bytes, limits).findings.some(f => f.ruleId === id), false);
+      }
+    }
+    const none = (code: string, pkg: object = library) =>
+      assert.equal(analyzePackageTarball(archive(code, pkg)).findings.some(f =>
+        f.ruleId === rule || f.ruleId === 'content-startup-tunnel'), false);
+    const request = receive(tunnel);
+    for (const value of [tunnel + '/check', tunnel + '?data', tunnel + '#test', inbox,
+      'https://user:pass@' + host, 'https://2.tcp.ngrok.io', 'http://1.tcp.ngrok.io:65536',
+      'http://1.tcp.ngrok.io:443', 'http://api.ngrok.io:1234', 'https://0.tcp.ngrok.io.example:4105',
+      'https://example.invalid:1234', 'https://1.tcp.ngrok.io:14567@other.test/', ordinary + '/metrics'])
+      none(receive(value));
+    for (const code of [request + '.then(use)', 'const result = ' + request, 'if (false) ' + request,
+      'const fetch = mock;\n' + request, 'function use() {' + request + '}', 'client.' + request,
+      request.slice(0, -1) + ', { method: "POST" })', 'console.log(get());' + request,
+      'console[method]("preview");' + request, 'exports.start = () => ' + request]) none(code);
+    none(request, { main: 'other.js' });
+    none(request, { scripts: { test: 'node source.js' } });
+  });
+
   it('reports a callback without claiming a secret was transmitted', async () => {
     assert.equal(CONTENT_SCAN_RULES.filter(r => r.id === rule).length, 1);
     for (const [source, pkg] of [[probe, library], [options, hook], [twice, library], [install, hook]] as const) {

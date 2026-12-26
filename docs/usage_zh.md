@@ -38,6 +38,16 @@ CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-le
 | `content-install-background-worker` | 检查安装脚本在忽略标准输入输出的情况下启动了哪个包内程序，确认它是否需要在安装结束后继续运行。 |
 | `startupAnalysis.reviews` | 查看尚未解析的入口、目标或数据片段。归档读取完整也可能有待复核的路径。 |
 
+开发版增加了以下检查。运行 `npm-safe rules list` 可以确认本机版本支持哪些规则。
+
+| 看到的证据 | 应当核对什么 |
+|---|---|
+| `security-holding-package` | 对照注册表公告、锁文件和 CI 日志，确认曾经安装的版本。仅凭占位声明无法确定受影响的版本。 |
+| `content-missing-dependency-entry` | 核实发布者是否有意只提供一组依赖。包内缺少声明的 JavaScript 入口，所有运行依赖的版本范围都留空。 |
+| `content-config-credential` | 在本地查看提示的文件和行号，确认凭据真实有效后及时撤销或轮换。扫描器不会联网验证凭据，告警也不附带原文。 |
+| `content-native-binary` 和 `content-install-native-launch` | 核实包内程序的来源。后者还说明安装入口请求启动它，是否运行成功仍需另行确认。 |
+| `content-startup-tunnel` | 核实为什么加载模块时要访问固定 TCP 隧道并丢弃响应。仅凭这次请求无法认定凭据已外泄。 |
+
 完整扫描中，单条高危发现通常会给出 `suspicious`。默认 CI 不会仅凭这一等级阻断。需要阻断可疑结果时使用 `npm-safe ci --deep --fail-level suspicious`。[分级与覆盖规则](../SCANNER_RULES.md#scoring-and-levels) · [SDK 证据字段](../API.md#interpret-entry-point-evidence)
 
 ## LLM 分析与源码复核

@@ -1564,7 +1564,7 @@ class StaticAnalyzer
 const BUILTIN_RULES: readonly ScanRule[]
 ```
 
-The internal `BUILTIN_RULES` array contains 12 metadata rules. These cover install scripts, eval/Function obfuscation, base64-encoded shell payloads, binary download links, typosquatting, secret exposure, child_process in browser packages, suspicious build metadata, homograph attacks, registry mismatches, mutable Git dependencies and remote archive dependencies. Use `engine.listRules()` to inspect the active configuration and content rules.
+The internal `BUILTIN_RULES` array contains 13 metadata rules. These cover install scripts, eval/Function obfuscation, base64-encoded shell payloads, binary download links, typosquatting, secret exposure, child_process in browser packages, suspicious build metadata, homograph attacks, registry mismatches, mutable Git dependencies, remote archive dependencies and security holding packages. Use `engine.listRules()` to inspect the active configuration and content rules.
 
 #### Constructor
 
