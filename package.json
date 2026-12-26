@@ -51,7 +51,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@clack/prompts": "^1.7.0",
+    "@clack/prompts": "^1.9.0",
     "@types/better-sqlite3": "7.6.13",
     "acorn": "8.19.2",
     "better-sqlite3": "^12.11.1",
@@ -59,7 +59,7 @@
     "npm-package-arg": "12.0.2",
     "semver": "^7.8.5",
     "type-fest": "^4.0.0",
-    "undici": "^6.29.1"
+    "undici": "^6.29.2"
   },
   "devDependencies": {
     "@types/node": "^26.4.0",
