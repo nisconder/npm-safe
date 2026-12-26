@@ -40,6 +40,7 @@ function isContentScanSummary(v: unknown): v is ContentScanSummary {
 
 export class CacheManager {
   private readonly db: Database.Database;
+  private readonly statements = new Map<string, Database.Statement>();
   private readonly cacheTtlMs: number;
   private readonly prefix: string;
   private readonly tables: "" | "scoped_";
@@ -57,6 +58,16 @@ export class CacheManager {
     if (name.startsWith(':')) throw new Error('Invalid package name.');
     return this.prefix + name;
   }
+  // A fixed set of SQL templates per connection. Bind all package data on
+  // each call so TTL, registry ownership and report contents stay live.
+  private statement(sql: string): Database.Statement {
+    let stmt = this.statements.get(sql);
+    if (!stmt) {
+      stmt = this.db.prepare(sql);
+      this.statements.set(sql, stmt);
+    }
+    return stmt;
+  }
   private knownSource(key: "name" | "package_name") {
     return this.prefix ? "1" : `EXISTS(SELECT 1 FROM public_registry_packages WHERE package_name = src.${key})`;
   }
@@ -70,7 +81,7 @@ export class CacheManager {
   }
   private metadata(name: string, fresh = false): PackageMetadata | undefined {
     const ttl = fresh ? ` AND ttl_until >= ${NOW_MS_SQL}` : '';
-    const row = this.db.prepare(`SELECT registry_data AS raw, ${this.knownSource("name")} AS known
+    const row = this.statement(`SELECT registry_data AS raw, ${this.knownSource("name")} AS known
       FROM ${this.tables}packages src WHERE name = ?${ttl}`).get(this.key(name)) as { raw: string; known: number } | undefined;
     if (!row) return;
     const stored = parseJson(row.raw);
@@ -106,10 +117,10 @@ export class CacheManager {
     return createHash('sha256').update(JSON.stringify([source.name, source.description, source.readme, source.versions[version]])).digest('hex');
   }
 
-  private run(sql: string, ...params: unknown[]): void { this.db.prepare(sql).run(...params); }
+  private run(sql: string, ...params: unknown[]): void { this.statement(sql).run(...params); }
   private read(sql: string, key: string) { return this.db.prepare(sql).pluck().get(key) as string | undefined; }
   private report(pkg: string, version: string, kind: "static" | "llm") {
-    const row = this.db.prepare(`SELECT overall_score AS score, findings_json AS findingsJson, summary, scanned_at AS scannedAt
+    const row = this.statement(`SELECT overall_score AS score, findings_json AS findingsJson, summary, scanned_at AS scannedAt
       FROM ${this.tables}security_reports WHERE package_name = ? AND version = ? AND scan_type = ?`).get(this.key(pkg), version, kind) as ReportRow | undefined;
     if (!row) return;
     const list = parseJson(row.findingsJson), summary = parseJson(row.summary);

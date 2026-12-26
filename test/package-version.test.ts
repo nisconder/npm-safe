@@ -20,6 +20,15 @@ function metadata(): PackageMetadata {
 }
 
 describe("published package version resolution", () => {
+  it("requires the default tag to be an own property pointing to an existing release", () => {
+    const meta = metadata();
+    for (const tags of [Object.create(meta["dist-tags"]), { latest: "9.9.9" }, { latest: null }]) {
+      assert.throws(() => resolvePackageVersion({ ...meta, "dist-tags": tags }), /no published version/);
+    }
+    const tags = { ...meta["dist-tags"], latest: "3.0.0-beta.2" };
+    assert.equal(resolvePackageVersion({ ...meta, "dist-tags": tags }), "3.0.0-beta.2");
+  });
+
   it("resolves the default tag, named tags and exact versions", () => {
     const meta = metadata();
     assert.strictEqual(resolvePackageVersion(meta), "2.0.0");

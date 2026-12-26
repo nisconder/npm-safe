@@ -4,18 +4,25 @@ import { globalReferenceCheck } from './source-bindings.js';
 import { secretSyntax, type SecretSyntax } from './secret-flow-syntax.js';
 import { lineAt, type Tokens } from './source-tokens.js';
 
+// Test only the start of each run so a near miss does not retry each suffix.
+// Existence can be decided after 160 characters.
+const ENCODED_VALUE = /(?:^|[^A-Za-z0-9+/])[A-Za-z0-9+/]{160}/;
 // Emoji and ideographs can each have a selector. A contiguous run has no
 // intervening base characters and can carry data hidden from a source viewer.
-const ENCODED_VALUE = /[A-Za-z0-9+/]{160,}/;
 const SELECTOR_RUN = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{32}/u;
+// Search remaining hints together so an early match can stop the scan.
+const ENCODED_HINT = new RegExp([
+  /[\\%]|atob|Buffer|fromCharCode/.source, ENCODED_VALUE.source, SELECTOR_RUN.source,
+].join('|'), 'u');
 const ENCODED_ESCAPES = /(?:\\x[0-9a-fA-F]{2}){12,}|(?:\\u[0-9a-fA-F]{4}){8,}/;
 // Templates remain opaque to the lexer. Accept only an entire literal made
 // of selectors, so neither interpolation nor source-like text is inspected.
 const SELECTOR_TEMPLATE = /^`[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{32,}`$/u;
 const ENCODING = /^(?:base64|base64url|hex)$/i;
 export function hasDynamicExecutionCandidate(content: string): boolean {
-  return (content.includes('eval') || content.includes('Function')) &&
-    (ENCODED_VALUE.test(content) || SELECTOR_RUN.test(content) || ['atob', 'fromCharCode', 'Buffer', '+', '\\', '%'].some(part => content.includes(part)));
+  if (!content.includes('eval') && !content.includes('Function')) return false;
+  // Addition and concatenation are frequent enough to check with a native string search.
+  return content.includes('+') || ENCODED_HINT.test(content);
 }
 
 // A folded string may span comments, so raw escapes must belong to one complete literal.

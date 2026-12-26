@@ -81,10 +81,10 @@ function rule(id: string, name: string, severity: Severity, category: Category, 
     return found;
   };
   implementations.set(match, check);
-  return { id, name, description, severity, category, enabled: true, match };
+  return Object.freeze({ id, name, description, severity, category, enabled: true, match });
 }
 
-export const BUILTIN_RULES: readonly ScanRule[] = [
+export const BUILTIN_RULES: readonly ScanRule[] = Object.freeze([
   rule('install-script', 'Suspicious install script', Severity.Medium, Category.InstallScript,
     'Install-time lifecycle scripts, with escalation for remote fetch and shell execution.',
     (emit, _, pkg) => {
@@ -222,13 +222,14 @@ export const BUILTIN_RULES: readonly ScanRule[] = [
         '. This scan has no independent integrity or content result for those archives.',
         'Verify the resolved dependency archive and its contents for this installation.', { filePath: 'package.json' });
     }),
-];
+]);
 
 export const BUILTIN_RULE_IDS: ReadonlySet<string> = new Set(BUILTIN_RULES.map(rule => rule.id));
 export interface RuleDescriptor extends Omit<ScanRule, 'match'> { readonly source: 'builtin' | 'plugin' }
 
 export class StaticAnalyzer {
   private revision = 0;
+  private defaultFingerprint?: string;
   private reusableReports: boolean;
   private readonly rules: Map<string, ScanRule>;
 
@@ -252,6 +253,14 @@ export class StaticAnalyzer {
   canReuseReports(): boolean { return this.reusableReports }
 
   getFingerprint(): string {
+    // Only the original, frozen rules have a stable definition. Configured
+    // options and third-party rules can change through external references.
+    if (this.reusableReports && !this.revision && !this.config?.getConfiguredRuleIds().length)
+      return this.defaultFingerprint ??= this.computeFingerprint();
+    return this.computeFingerprint();
+  }
+
+  private computeFingerprint(): string {
     return createHash('sha256').update(JSON.stringify({
       version: SCANNER_CACHE_VERSION, revision: this.revision,
       sourceReferenceRevision: SOURCE_REFERENCE_REVISION,
