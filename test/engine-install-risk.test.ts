@@ -59,7 +59,7 @@ describe('engine installation assessment target kinds', () => {
           'dist-tags': { next: toolsVersion, latest: '0.2.1' }, versions: {} });
       }
       if (url === repoBase) return json({ default_branch: 'main', html_url: 'https://github.com/acme/library' });
-      if (url === `${repoBase}/commits/main`) return json({ sha: commitSha });
+      if (url === `${repoBase}/commits/main` || url.startsWith(`${repoBase}/commits/`) && /[a-f0-9]{40}$/.test(url)) return json({ sha: commitSha });
       if (url === `${repoBase}/contents/package.json?ref=${commitSha}`) return file(JSON.stringify(manifest));
       if (url === `${repoBase}/readme?ref=${commitSha}`) return file('An inert package fixture.');
       if (url === `${repoBase}/git/trees/${commitSha}?recursive=1`) {
@@ -138,6 +138,14 @@ describe('engine installation assessment target kinds', () => {
     assert.ok(result.findings.some(finding => finding.id === 'lifecycle-script' && finding.severity === 'danger'));
     assert.equal(result.safeInstallCommand, `npm install ${name}@${version} --ignore-scripts`);
     assert.deepEqual(toolsRequests(), []);
+  });
+
+  it('replays a full GitHub commit without falling back to the registry or accepting a different commit', async () => {
+    const pin = 'github:acme/library#' + commitSha;
+    assert.equal((await engine.assessInstallRisk(pin, 'web', 'npm')).pinnedSpec, pin);
+    await assert.rejects(engine.assessInstallRisk('github:acme/library#' + 'b'.repeat(40)), /提交不一致/);
+    assert.ok(requests.every(url => url.startsWith(repoBase)));
+    assert.equal(requests.filter(url => url.includes('contents/package.json')).length, 1);
   });
 
   it('classifies GitHub sources from the resolved manifest and keeps the commit pinned', async () => {

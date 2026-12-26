@@ -490,6 +490,9 @@ async function githubSource(input: string, owner: string, repository: string, re
     throw new GitHubSourceError('无法解析 GitHub commit SHA。');
   }
   const sha = commit.sha;
+  if (requested && /^[a-f0-9]{40}$/i.test(requested) && requested.toLowerCase() !== sha.toLowerCase()) {
+    throw new GitHubSourceError('GitHub 返回的提交与指定提交不一致。');
+  }
   const at = (path: string, optional = false) => fetchGitHubJson(`${base}/${path}?ref=${sha}`, optional);
   const file = decodeGitHubFile(await at('contents/package.json'), 'package.json');
   let manifest: unknown;
@@ -534,7 +537,7 @@ export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput,
   type InstallRiskLevel, type InstallRiskPackageKind, type InstallRiskSourceKind, type InstallRiskStatus,
   type ParsedPluginSource } from './dsh/plugin-risk.js';
 export { FindingCategory, type ContentScanSummary, type ScanFinding, type VerifiedSourceReference } from './scanner/types.js';
-export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry } from './store/cache-manager.js';
+export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry, type HistoryOrigin } from './store/cache-manager.js';
 export { readProjectDependencies, type ProjectDependency } from './project-dependencies.js';
 export { parseRegistrySpec, type RegistryTarget } from './registry/package-version.js';
 export { shouldFailCi, SECURITY_LEVEL_RANK } from './scanner/security-policy.js';

@@ -319,6 +319,7 @@ shared across frontends.
 recordHistoryEntry(entry: {
   readonly packageName: string;
   readonly version?: string;
+  readonly origin?: HistoryOrigin;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
@@ -326,7 +327,13 @@ recordHistoryEntry(entry: {
 ```
 
 Append a raw history entry directly (used for legacy `history.json`
-migration).
+migration). Desktop installation checks include an optional `origin` with
+`sourceKind` (`npm` or `github`), `targetKind` (`auto`, `npm` or `dsh-plugin`),
+and `pinnedSpec`. Registry pins must match the name and exact version. For
+GitHub, omit `version` and pass `github:owner/repo#<40 hex characters>`.
+The base row stores this locator so older readers cannot silently switch to
+a similarly named registry package. The display name and mode are restored
+on read. Source rows are inserted atomically and removed on eviction or clear.
 
 #### getCheckHistory
 
@@ -334,6 +341,7 @@ migration).
 getCheckHistory(limit?: number): Promise<ReadonlyArray<{
   readonly packageName: string;
   readonly version?: string;
+  readonly origin?: HistoryOrigin;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;

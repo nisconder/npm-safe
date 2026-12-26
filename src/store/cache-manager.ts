@@ -6,16 +6,14 @@ import { repositoryToString, type PackageMetadata } from "../registry/types.js";
 import { classifySecurity } from "../scanner/security-policy.js";
 import type { ContentScanSummary, LlmScanReport, ScanFinding, StaticScanReport } from "../scanner/types.js";
 import type { DatabaseManager } from "./database.js";
+import { historyEntry, historyKey, type HistoryEntry, type HistoryRow } from "./history-origin.js";
+export type { HistoryEntry, HistoryOrigin } from "./history-origin.js";
 
 export const DEFAULT_CACHE_TTL_MS = 3_600_000;
 export const MAX_CHECK_HISTORY = 1000;
 export interface CacheManagerOptions { readonly cacheTtlMs?: number; readonly registryUrl?: string; }
 
 type ReportRow = { readonly score: number; readonly findingsJson: string; readonly summary: string; readonly scannedAt: string };
-export interface HistoryEntry {
-  readonly packageName: string; readonly version?: string;
-  readonly level: string; readonly score: number; readonly timestamp: string;
-}
 
 const NOW_MS_SQL = "strftime('%Y-%m-%d %H:%M:%f', 'now')";
 const PUBLIC_REGISTRY = 'https://registry.npmjs.org';
@@ -184,11 +182,17 @@ export class CacheManager {
     this.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);
   }
   async getStalePackages(): Promise<string[]> { return this.packages("packages"); }
-  async addHistoryEntry({ packageName, version, level, score, timestamp }: HistoryEntry): Promise<void> {
+  async addHistoryEntry(entry: HistoryEntry): Promise<void> {
+    const { packageName, version, level, score, timestamp, origin } = entry;
+    const key = this.key(historyKey(entry));
     const table = this.tables + "check_history", match = this.prefix + "*";
     this.db.transaction(() => {
       const row = this.db.prepare(`INSERT INTO ${table} (package_name, level, score, timestamp) VALUES (?, ?, ?, ?)`)
-        .run(this.key(packageName), level, score, timestamp);
+        .run(key, level, score, timestamp);
+      if (origin) this.run(`INSERT INTO ${table}_origins
+        (history_id, source_kind, target_kind, pinned_spec, display_name) VALUES (?, ?, ?, ?, ?)`,
+        row.lastInsertRowid, origin.sourceKind, origin.targetKind, origin.pinnedSpec,
+        origin.sourceKind === 'github' ? packageName : null);
       if (version) this.run(`INSERT INTO ${table}_versions (history_id, version) VALUES (?, ?)`, row.lastInsertRowid, version);
       this.run(`DELETE FROM ${table} WHERE package_name GLOB ? AND id NOT IN
         (SELECT id FROM ${table} WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?)`, match, match, MAX_CHECK_HISTORY);
@@ -197,13 +201,13 @@ export class CacheManager {
   async getHistory(limit?: number): Promise<ReadonlyArray<HistoryEntry>> {
     const capped = Math.max(1, Math.min(limit ?? MAX_CHECK_HISTORY, MAX_CHECK_HISTORY));
     const table = this.tables + "check_history";
-    const sql = `SELECT package_name AS packageName, version, level, score, timestamp FROM ${table}
-      LEFT JOIN ${table}_versions ON history_id = id
-      WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?`;
-    const rows = this.db.prepare(sql).all(this.prefix + "*", capped) as HistoryEntry[];
-    return rows.map(({ packageName, version, ...row }) => ({
-      ...row, packageName: packageName.slice(this.prefix.length), ...(version && { version }),
-    }));
+    const sql = `SELECT package_name AS packageName, version, level, score, timestamp,
+        source_kind AS sourceKind, target_kind AS targetKind, pinned_spec AS pinnedSpec, display_name AS displayName
+      FROM ${table} h LEFT JOIN ${table}_versions v ON v.history_id = h.id
+      LEFT JOIN ${table}_origins o ON o.history_id = h.id
+      WHERE package_name GLOB ? ORDER BY timestamp DESC, h.id DESC LIMIT ?`;
+    const rows = this.db.prepare(sql).all(this.prefix + "*", capped) as HistoryRow[];
+    return rows.map(row => historyEntry(row, this.prefix.length));
   }
   async clearHistory(): Promise<void> {
     this.run(`DELETE FROM ${this.tables}check_history WHERE package_name GLOB ?`, this.prefix + "*");
