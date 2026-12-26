@@ -3,6 +3,50 @@ import { describe, it } from 'node:test';
 import { tokenizeSource, tokenizeSourceDetailed } from '../src/scanner/source-tokens.js';
 
 describe('bounded source tokens', () => {
+  it('keeps ASCII word and numeric boundaries and UTF-16 offsets across Unicode whitespace', () => {
+    const source = '$x09_\u00a0\u00e9\u2007\u017f\u212a\ufeff0xAf_o.Oxy\u0661.';
+    assert.deepEqual(tokenizeSource(source), [
+      { kind: 'identifier', value: '$x09_', start: 0, end: 5 },
+      { kind: 'punctuation', value: '\u00e9', start: 6, end: 7 },
+      { kind: 'punctuation', value: '\u017f', start: 8, end: 9 },
+      { kind: 'punctuation', value: '\u212a', start: 9, end: 10 },
+      { kind: 'number', value: '0xAf_o.Ox', start: 11, end: 20 },
+      { kind: 'identifier', value: 'y', start: 20, end: 21 },
+      { kind: 'punctuation', value: '\u0661', start: 21, end: 22 },
+      { kind: 'punctuation', value: '.', start: 22, end: 23 },
+    ]);
+  });
+
+  it('preserves short and long identifiers at separators and character limits', () => {
+    for (const length of [1, 7, 8, 9, 16, 256]) {
+      const id = '$' + 'abcZ_09$'.repeat(length).slice(0, length - 1);
+      const identifier = { kind: 'identifier', value: id, start: 0, end: length };
+      assert.deepEqual(tokenizeSource(id + '\u3000$'), [
+        identifier, { kind: 'identifier', value: '$', start: length + 1, end: length + 2 },
+      ]);
+      assert.deepEqual(tokenizeSourceDetailed(id + '$', { maxSourceChars: length }), {
+        tokens: [identifier], rawTokenCount: 1, truncated: true,
+      });
+    }
+  });
+
+  it('distinguishes division after a method call from a regexp after a control head', () => {
+    const source = 'if(a) /a/; obj.if(c)/n/2; for await(j) /r/;';
+    assert.deepEqual(tokenizeSource(source).filter(t => t.value.startsWith('/')), [
+      { kind: 'regexp', value: '/a/', start: 6, end: 9 },
+      { kind: 'punctuation', value: '/', start: 20, end: 21 },
+      { kind: 'punctuation', value: '/', start: 22, end: 23 },
+      { kind: 'regexp', value: '/r/', start: 39, end: 42 },
+    ]);
+  });
+
+  it('stops at the raw-token boundary after a fold, before trailing whitespace', () => {
+    assert.deepEqual(tokenizeSourceDetailed("'A' + /* b */ 'B'+'C' ;", { maxTokens: 5 }), {
+      tokens: [{ kind: 'string', value: 'ABC', start: 0, end: 21, concealed: true }],
+      rawTokenCount: 5, truncated: true,
+    });
+  });
+
   it('folds quoted constant chains across comments and preserves source offsets', () => {
     const source = "/* heading */ require('chi' /* note */ + 'ld_' + 'process')";
     const module = tokenizeSource(source).find((token) => token.kind === 'string');
