@@ -7,13 +7,15 @@ const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh']);
 const INTERPRETERS = new Set(['node', 'python', 'python3', 'perl', 'ruby']);
 const commandName = (arg?: PositionedShellToken) => arg?.value.replace(/^.*[\\/]/, '') ?? '';
 
-export function shellTokens(text: string, newlineSeparatesCommands = false): PositionedShellToken[] {
+export function shellTokens(text: string, newlineSeparatesCommands = false, groups = false): PositionedShellToken[] {
   const tokens: PositionedShellToken[] = [];
+  const delimiter = groups ? /[\s'"|;&<>()]/ : /[\s'"|;&<>]/;
   let i = 0;
   while (i < text.length && tokens.length < 1024) {
     const start = i, c = text[i++];
     if (c === '#' && (!start || /\s/.test(text[start - 1]))) return tokens;
-    const quoted = c === "'" || c === '"', operator = '|;&<>'.includes(c) || c === '\n' && newlineSeparatesCommands;
+    const paren = groups && (c === '(' || c === ')');
+    const quoted = c === "'" || c === '"', operator = paren || '|;&<>'.includes(c) || c === '\n' && newlineSeparatesCommands;
     let value = '';
     if (quoted) {
       while (i < text.length && text[i] !== c) {
@@ -22,11 +24,11 @@ export function shellTokens(text: string, newlineSeparatesCommands = false): Pos
       }
       if (i++ >= text.length) return [];
     } else if (operator) {
-      if (c !== '\n') while (text[i] === c && i - start < 3) i++;
+      if (!paren && c !== '\n') while (text[i] === c && i - start < 3) i++;
       value = c === '\n' ? ';' : text.slice(start, i);
     } else {
       if (/\s/.test(c)) continue;
-      while (i < text.length && !/[\s'"|;&<>]/.test(text[i])) i++;
+      while (i < text.length && !delimiter.test(text[i])) i++;
       value = text.slice(start, i);
     }
     tokens.push({ value, quoted, operator, start, end: i });

@@ -1,7 +1,7 @@
 # Scanner Rules Reference
 
 The default static analyzer checks the README and package manifest with
-12 metadata rules. Opt-in deep mode adds 68 content rules for the published
+12 metadata rules. Opt-in deep mode adds 70 content rules for the published
 archive. These checks run locally without model inference or package execution.
 
 The metadata catalog is [`BUILTIN_RULES`](src/scanner/static-rules.ts).
@@ -113,6 +113,7 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 | `content-encoded-host` | High | A direct install script passes a hex-encoded hostname or home directory to a local client that issues an external HTTP(S) GET. |
 | `content-install-credential-write` | High | An install entry sets the Node TLS verification switch to zero before writing an external HTTPS response to a file named for credentials in a user configuration directory. |
 | `content-install-unverified-https` | High | A direct CommonJS install entry disables certificate verification for an HTTPS request and supplies a fixed Host header naming a different external host. |
+| `content-install-elevation` | High | The first lifecycle hook requests sudo to run a bundled Node script, or to install a bundled child package whose first installation hook also requests sudo. |
 | `content-install-probe` | High | An explicit dependency-confusion test has an installation entry that can report runtime metadata to an external service. |
 | `content-privileged-install` | High | The same library entry is also a preinstall script. A privileged download, executable permission change and launch refer to one file without an intervening verification step. |
 | `content-build-environment` | High | The declared build command runs a bundled shell file that can send an environment listing in an external HTTP request. |
@@ -200,6 +201,24 @@ and limited data flow across local files. It does not execute the target.
 Some checks require a complete archive. The detached-worker and user-service
 checks also require a direct CommonJS install entry under a single root.
 A complete archive read can still leave unresolved startup paths.
+
+The HTTPS and elevation checks inspect the first declared `preinstall`,
+`install` or `postinstall` command in lifecycle order. Both require a complete,
+readable archive and unambiguous ownership of the named files. The HTTPS
+check follows a direct `https.get` or a `request` closed with `end()` on the
+same handle. It compares literal DNS names after case and trailing-dot
+normalization. A different port alone does not qualify. The elevation check
+requires a literal `sudo` invocation. For a nested npm install it also checks
+the child manifest for its own leading privilege request.
+
+The detached-worker check can follow a path built from `__dirname` through
+local bindings and direct calls. This additional check parses only the first
+direct install entry. The parser stops at unknown calls and does not assume
+an event handler runs. It accepts up to 16,384 source characters, 4,096
+Acorn tokens and six nested calls or blocks. The HTTPS parser uses the same
+character limit and 1,024 Acorn tokens. Lower caller budgets still apply.
+These findings describe static behavior. Confirm the purpose of the
+installation step before granting privileges or trusting either endpoint.
 
 The lexical scanner folds adjacent quoted strings up to 4,096 characters
 and treats template expressions as opaque. It limits tokenization to

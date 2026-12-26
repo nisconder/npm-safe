@@ -3,6 +3,18 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## Unreleased
+
+- Deep scans spend less time tokenizing source, comparing reference windows
+  and walking JavaScript scopes. Repeated checks reuse prepared SQLite
+  reads and the default rule fingerprint while the policy stays unchanged.
+- Deep scans flag two installation risks. One combines disabled HTTPS
+  certificate verification with a different Host header. The other requests
+  elevated privileges for a bundled script or a qualifying child package.
+- The detached-worker check follows local path bindings and directly called
+  helpers in a CommonJS install entry. The next check refreshes reports from
+  the earlier scanner, preserving their previous depth.
+
 ## 2.2.0 - 2026-12-25
 
 ### Selected releases and CI reports

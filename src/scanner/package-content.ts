@@ -30,6 +30,7 @@ import { SESSION_RELAY_RULE, findSessionRelay, hasSessionRelayCandidate } from '
 import { PROFILE_TABLE_RULE, findProfileTable, hasProfileTableCandidate } from './content-profile-table.js';
 import { EXPORT_OUTPUT_RULE, findExportOutput, hasExportOutputCandidate } from './content-export-output.js';
 import { INSTALL_UNVERIFIED_HTTPS_RULE } from './content-install-unverified-https.js';
+import { INSTALL_ELEVATION_RULE } from './content-install-elevation.js';
 import { INSTALL_CREDENTIAL_WRITE_RULE } from './content-install-credential-write.js';
 import { COMPANION_CHANNEL_RULE } from './content-companion-channel.js';
 import { INSTALL_PROBE_RULE } from './content-install-probe.js';
@@ -85,7 +86,8 @@ export interface PackageContentScanResult {
 export const CONTENT_SCAN_RULES = [
   DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE, METADATA_COLLECTOR_RULE,
   BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, BROWSER_IP_NAVIGATION_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
-  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE, INSTALL_CREDENTIAL_WRITE_RULE, INSTALL_UNVERIFIED_HTTPS_RULE,
+  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE,
+  INSTALL_CREDENTIAL_WRITE_RULE, INSTALL_UNVERIFIED_HTTPS_RULE, INSTALL_ELEVATION_RULE,
   PRIVATE_PUBLICATION_RULE, COMPANION_CHANNEL_RULE,
   INSTALL_PROBE_RULE, PRIVILEGED_INSTALL_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
@@ -374,12 +376,14 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
   }
 
   if (complete && !partial) emit(padding.finding());
-  if (complete && !partial && !unreadable && !alerts.has('content-archive-path')) emit(hooks.unverifiedHttpsFinding());
   const behavior = !partial && complete ? hooks.analyzeBehavior() : undefined;
   if (!partial) {
     for (const finding of hooks.findings()) emit(finding);
     if (complete && !alerts.has(SCHEDULED_PUBLICATION_RULE.id)) emit(hooks.standalonePublication());
     if (behavior) for (const finding of behavior.findings) emit(finding);
+    if (complete && !unreadable && !alerts.has('content-archive-path') && !alerts.has('content-archive-link')) {
+      for (const finding of hooks.directInstallFindings()) emit(finding);
+    }
   }
   if (complete) {
     if (review && ordinary && !partial) {

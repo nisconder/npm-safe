@@ -1,5 +1,4 @@
 import type { AnyNode } from 'acorn';
-import { posix } from 'node:path';
 import { rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
 import { externalHost } from './content-startup-host-disclosure.js';
 import { call, declaration, expression, fixedString as text, identifier as id, memberBase,
@@ -9,16 +8,6 @@ export const INSTALL_UNVERIFIED_HTTPS_RULE = rule('install-unverified-https',
   'Installation disables HTTPS certificate checks and sets a different Host header',
   Level.High, Kind.InstallScript,
   'A direct install script disables HTTPS certificate verification and sets a Host header that differs from the request’s destination hostname.');
-
-const excluded = /(?:^|[/.])(?:__tests__|tests?|specs?|fixtures?|examples?|demos?|docs?|samples?|node_modules)[/.]/i;
-const command = /^[ \t]*node[ \t]+(?:\.\/)?((?:[\w-]+\/)*[\w][\w.-]*\.c?js)(?:[ \t]*\|\|[ \t]*(?:true|exit[ \t]+0))?[ \t]*$/;
-
-/** This recognizes a leading, unconditional Node invocation without preloads or additional arguments. */
-export function httpsInstallEntry(script: string, root: string): string | undefined {
-  if (script.length > 512 || /[^\x20-\x7e\t]/.test(script)) return;
-  const path = command.exec(script)?.[1];
-  if (path && !path.startsWith('-') && !excluded.test(path)) return posix.join(root, path);
-}
 
 const nonPublic = /(?:^|\.)(?:invalid|test|example|example\.(?:com|net|org)|arpa|private|onion|alt)$/i;
 function dnsName(value: string | undefined): string | undefined {

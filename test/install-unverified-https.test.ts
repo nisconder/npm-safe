@@ -146,8 +146,11 @@ describe('unverified HTTPS request with a different Host in a direct install scr
     assert.deepEqual(inspect(pkg(), file(relative, 'void 0;'), file('other.js')), []);
     const dir = (path: string) => ({ type: '5', path, content: '' });
     assert.equal(inspect(dir('package/'), dir('package/tools/'), ...entries, dir('package/docs/')).length, 1);
+    assert.deepEqual(inspect(pkg({ install: 'node notpackage.json/entry.js' }),
+      file('notpackage.json/entry.js'), file('notpackage.json/package.json/sub')), []);
     for (const extra of [file('TOOLS', 'x'), file('tools/prepare.js.', 'x'), file('package.json.', '{}'),
       file('package.json/conflict'), file(relative + '/conflict'), file('../outside.js'),
+      file('tools/Package.json/sub'), file('node_modules/.bin'), file('node_modules'),
       file('binding.gyp', '{}'), pkg(), file(relative), file('tools/PREPARE.js', ''), file('tools', 'x'),
       file('tools/package.json', '{"type":"module"}'), file('tools/PACKAGE.json', '{}'),
       { path: 'other/readme', content: '' }, { ...file('extra'), type: '2', linkPath: relative }]) {

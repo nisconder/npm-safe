@@ -26,6 +26,7 @@ export class StartupSources {
 
   // Only consult retained source after the caller has verified archive ownership.
   retainedScript(path: string): string | undefined { return this.files.get(path); }
+  retainedConfig(path: string): string | undefined { return this.configs.get(path); }
 
   observeConfig(path: string, text: string): void {
     if (this.configs.size >= 64 || text.length > 65_536 || text.length > this.configSpace ||

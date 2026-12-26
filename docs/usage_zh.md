@@ -33,6 +33,9 @@ CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-le
 | `content-dependency-padding` | 对照入口、测试和依赖。若函数对所有输入都返回同一段文字，检查它是否真的完成了文档承诺的计算。 |
 | `content-browser-ip-navigation` | 确认项目是否加载这个浏览器入口，核实导航目标是否应收到响应的字符串表示。 |
 | `content-private-publication` | 查找发布例程的调用方。`privatePublication.activation` 为 `unverified` 时，扫描器尚未确认它如何触发。 |
+| `content-install-unverified-https` | 到报告标注的安装脚本行查看请求，核实为什么关闭证书校验，以及 Host 请求头为何使用不同的主机名。 |
+| `content-install-elevation` | 沿 `startupPath` 检查清单和包内目标，确认该任务是否需要 sudo、目标是否可信。告警只说明脚本请求了提权，不能证明提权成功。 |
+| `content-install-background-worker` | 检查安装脚本在忽略标准输入输出的情况下启动了哪个包内程序，确认它是否需要在安装结束后继续运行。 |
 | `startupAnalysis.reviews` | 查看尚未解析的入口、目标或数据片段。归档读取完整也可能有待复核的路径。 |
 
 完整扫描中，单条高危发现通常会给出 `suspicious`。默认 CI 不会仅凭这一等级阻断。需要阻断可疑结果时使用 `npm-safe ci --deep --fail-level suspicious`。[分级与覆盖规则](../SCANNER_RULES.md#scoring-and-levels) · [SDK 证据字段](../API.md#interpret-entry-point-evidence)

@@ -48,13 +48,30 @@ function atom(token: SourceToken): string {
   return token.kind === 'punctuation' ? token.value : token.kind;
 }
 
+const isSeparator = (token: SourceToken) => token.kind === 'punctuation' && token.value === ';';
+// Sampling decides only whether an exact count is worth the extra pass.
+// The allocated size always covers every retained token.
+function referenceCapacity(tokens: Tokens): number {
+  const count = tokens.length;
+  if (count < 1024) return count;
+  const stride = Math.ceil(count / 16);
+  let separators = 0;
+  for (let i = 0; i < count; i += stride) if (isSeparator(tokens[i])) separators++;
+  if (separators < 8) return count;
+  let retained = 0;
+  for (const token of tokens) if (!isSeparator(token)) retained++;
+  return retained;
+}
+
 export function referenceTokens(tokens: Tokens): { atoms: string[]; offsets: number[] } | undefined {
   if (tokens.length < REFERENCE_WINDOW || tokens.length > REFERENCE_MAX_TOKENS) return;
-  const atoms = new Array<string>(tokens.length), offsets = new Array<number>(tokens.length);
+  const size = referenceCapacity(tokens);
+  if (size < REFERENCE_WINDOW) return;
+  const atoms = new Array<string>(size), offsets = new Array<number>(size);
   const distinct = new Set<string>();
   let n = 0;
   for (const token of tokens) {
-    if (token.kind === 'punctuation' && token.value === ';') continue;
+    if (isSeparator(token)) continue;
     const value = atom(token);
     atoms[n] = value;
     offsets[n++] = token.start;

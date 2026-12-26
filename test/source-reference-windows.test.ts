@@ -21,6 +21,19 @@ describe('source reference normalization', () => {
     assert.deepEqual(view.offsets, tokens.filter(t => t.value !== ';').map(t => t.start));
   });
 
+  it('keeps sparse references and literal semicolons at the raw token ceiling', () => {
+    const text = 'Buffer.from("fs"); Buffer.from(";");';
+    const padding = ';'.repeat(REFERENCE_MAX_TOKENS - tokenizeSource(text).length);
+    const call = ['aBuffer', '.', 'afrom', '(', 'sfs', ')'];
+    for (const source of [text + padding, padding + text, text.replace('; ', ';' + padding)]) {
+      const tokens = tokenizeSource(source), view = referenceTokens(tokens)!;
+      assert.equal(tokens.length, REFERENCE_MAX_TOKENS);
+      assert.deepEqual(view.atoms, [...call, 'aBuffer', '.', 'afrom', '(', 's', ')']);
+      assert.deepEqual(view.offsets, tokens.filter(t => t.kind !== 'punctuation' || t.value !== ';').map(t => t.start));
+    }
+    assert.equal(referenceTokens(tokenizeSource(';'.repeat(REFERENCE_MAX_TOKENS))), undefined);
+  });
+
   it('requires three distinct retained atoms, even at the token ceiling', () => {
     const prefix = tokenizeSource('Buffer.from(x);');
     const padded = Array.from({ length: REFERENCE_MAX_TOKENS - 1 }, (_, i) => prefix[i % prefix.length]);

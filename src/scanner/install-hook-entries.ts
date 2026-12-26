@@ -4,7 +4,10 @@ import { posix } from 'node:path';
 import { validatePackageName, validateVersion } from '../registry/validator.js';
 import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
 import { findHookSocket } from './content-hook-socket.js';
-import { httpsInstallEntry, findUnverifiedHttps } from './content-install-unverified-https.js';
+import { findUnverifiedHttps } from './content-install-unverified-https.js';
+import { childRequestsElevation, elevationFinding, installationElevation, type Elevation } from './content-install-elevation.js';
+import { findJoinedWorker } from './content-install-worker.js';
+import { clearInstallPath, directInstallEntry, localScript, platformAlias } from './install-paths.js';
 import { HookSources } from './hook-sources.js';
 import { EncodedHostCheck } from './content-encoded-host.js';
 import { InstallCredentialWriteCheck } from './content-install-credential-write.js';
@@ -46,8 +49,6 @@ function simpleManifest(pkg: Record<string, unknown>): boolean {
       !/^(?:(?:pre|post)?(?:install|prepare|dependencies)|prepublish)$/i.test(key.trim())));
 }
 export const archivePath = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\/$/, '');
-export const localScript = (name: string) => /^(?:\.\/)?[\w][\w ./-]*\.(?:js|cjs|mjs)$/.test(name) &&
-  !name.split('/').some(part => part === '..' || part === 'node_modules');
 
 function directHook(text: string): { target: string; removesEntry: boolean } | undefined {
   const command = text.trim();
@@ -103,7 +104,8 @@ export class InstallHookEntries {
   private sessionClient = false;
   private sessionDependency = false;
   private libraryPreinstall?: string;
-  private httpsEntry?: string;
+  private directEntry?: string;
+  private elevation?: Elevation;
   private readonly compatibleClientScopes = new Set<string>();
   private unshadowedSessionClient?: boolean;
   private readonly meta: {
@@ -127,7 +129,7 @@ export class InstallHookEntries {
     const path = archivePath(raw), duplicate = this.entries.has(path), m = this.meta;
     if (raw !== path || !['0', '\0'].includes(type) || duplicate) {
       m.irregular = true;
-      if (duplicate || type !== '5' || raw !== path && raw !== path + '/') m.unsafeHookTree = true;
+      if (duplicate || raw !== path && !(type === '5' && raw === path + '/')) m.unsafeHookTree = true;
     }
     if (path === '.') return;
     const root = path.split('/', 1)[0];
@@ -198,7 +200,8 @@ export class InstallHookEntries {
       if (first && hook) m.first = phase; // earlier hooks can replace configuration
       if (first) {
         if (pkg.type === undefined || pkg.type === 'commonjs' || pkg.type === 'module') {
-          this.httpsEntry = httpsInstallEntry(cmd, posix.dirname(path));
+          this.directEntry = directInstallEntry(cmd, posix.dirname(path));
+          this.elevation = installationElevation(cmd, phase, path, content, pkg, this.limit);
         }
         this.encodedHost.install(cmd, posix.dirname(path));
         this.credentialWrite.install(cmd, posix.dirname(path), pkg);
@@ -337,7 +340,7 @@ export class InstallHookEntries {
         !/^package\/(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/.test(path) || path.split('/').includes('node_modules')) return;
     const { names, unique } = this.directory;
     if (!unique || names.has('binding.gyp') || names.has('ep.json')) return;
-    for (const name of names.keys()) if (/[. ](?:\/|$)|:/.test(name)) return;
+    for (const name of names.keys()) if (platformAlias(name)) return;
     for (const dir of ancestors(path.slice(this.directory.prefix.length).toLowerCase())) {
       if (names.has(dir) || names.has(dir + '/package.json')) return;
     }
@@ -382,28 +385,32 @@ export class InstallHookEntries {
   }
 
   private unambiguousInstallTarget(file: string): boolean {
-    if (this.meta.unsafeHookTree || !this.ownsRegularFile(file) || !this.directory.safe ||
-        this.directory.names.has('binding.gyp')) return false;
-    const { prefix, names } = this.directory;
-    const relative = file.slice(prefix.length).toLowerCase();
-    // Exclude file-valued ancestors and names that can alias another member on Windows.
-    for (const dir of ancestors(relative)) {
-      const path = names.get(dir);
-      if (path && this.entries.get(prefix + path) !== 'directory') return false;
-    }
-    for (const name of names.keys()) {
-      if (/[. ](?:\/|$)|:/.test(name) || name.startsWith('node_modules/.bin/') ||
-          name.startsWith('package.json/') || name.startsWith(relative + '/')) return false;
-    }
-    return true;
+    return !this.meta.unsafeHookTree && this.ownsRegularFile(file) && this.directory.unique &&
+      !this.directory.names.has('binding.gyp') && clearInstallPath(file, this.directory, this.entries);
   }
 
-  unverifiedHttpsFinding(): ScanFinding | undefined {
-    const file = this.httpsEntry, source = file && this.sources.retainedScript(file);
-    if (!file || !source || source.length > 16384 || !source.includes('rejectUnauthorized') ||
+  *directInstallFindings(): Generator<ScanFinding> {
+    const elevation = this.elevation;
+    if (elevation && this.unambiguousInstallTarget(elevation.target) && this.directory.safe) {
+      const path = elevation.target;
+      if (elevation.subpackage) {
+        const child = this.sources.retainedConfig(path);
+        const relative = path.slice(this.directory.prefix.length);
+        if (child && !this.directory.names.has(posix.dirname(relative).toLowerCase() + '/binding.gyp') &&
+            childRequestsElevation(child, this.limit)) yield elevationFinding(elevation);
+      } else if (this.format(path) && this.rootDependencyScope(path)) yield elevationFinding(elevation);
+    }
+    const file = this.directEntry, source = file && this.sources.retainedScript(file);
+    if (!file || !source || source.length > 16384 || !source.includes('rejectUnauthorized') && !source.includes('unref') ||
         source.includes('\uFFFD') || this.format(file) !== 'commonjs' || !this.unambiguousInstallTarget(file) ||
         !this.rootDependencyScope(file)) return;
-    return findUnverifiedHttps(source, file, this.limit);
+    if (this.directory.safe && source.includes('rejectUnauthorized')) {
+      const https = findUnverifiedHttps(source, file, this.limit);
+      if (https) yield https;
+    }
+    const worker = findJoinedWorker(source, file, this.limit);
+    if (worker && this.unambiguousInstallTarget(worker.target) && this.rootDependencyScope(worker.target) &&
+        this.format(worker.target)) yield worker.finding;
   }
 
   *findings(): Generator<ScanFinding> {

@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import { candidate, rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
-import { localScript } from './install-hook-entries.js';
+import { localScript } from './install-paths.js';
+import { joinedInstallWorker } from './install-worker-flow.js';
 import { inspect, type Inspection, type Tokens } from './source-inspection.js';
 
 export const INSTALL_WORKER_RULE = rule('install-background-worker', 'Detached background worker at install time',
@@ -81,7 +82,18 @@ export function findInstallWorker(text: string, path: string, tokens: Tokens): {
   if (tokens.length > 4096) return;
   const worker = prefix(inspect(text, tokens, ['require', 'process', '__dirname']), path) ??
     (text.includes('windowsHide') && later(inspect(text, tokens, ['require', 'process'], true), path));
-  if (worker) return { target: worker.target, finding: violation(INSTALL_WORKER_RULE,
+  if (worker) return workerFinding(path, worker);
+}
+
+/** Only the confirmed entry, once the full archive and its ownership are known. */
+export function findJoinedWorker(text: string, path: string, limit?: number) {
+  if (!text.includes('__dirname') || !text.includes('join') || !hasInstallWorkerCandidate(text)) return;
+  const worker = joinedInstallWorker(text, path, limit);
+  if (worker) return workerFinding(path, worker);
+}
+
+function workerFinding(path: string, worker: { target: string; line: number }) {
+  return { target: worker.target, finding: violation(INSTALL_WORKER_RULE,
     `Install hook entry ${path} launches ${worker.target} detached with ignored stdio and releases the child handle.`,
     'Verify why installation starts a background process and inspect its bundled entry point.',
     { filePath: path, lineNumber: worker.line }) };
