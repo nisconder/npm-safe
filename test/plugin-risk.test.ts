@@ -117,6 +117,45 @@ describe('npm and DSH install target classification', () => {
     assert.ok(result.checks.every(check => !dshCheckIds.has(check.id)));
   });
 
+  it('retains critical findings beyond the card sample and promotes an escalated install hook', () => {
+    const signal = { ruleId: 'ordinary', ruleName: 'Ordinary', category: FindingCategory.InstallScript,
+      severity: Severity.Medium, message: 'fixture' };
+    const scan = { packageName: 'lodash', version: '4.17.21', overallLevel: SecurityLevel.Safe,
+      score: 100, scannedAt: '2026-01-01T00:00:00Z' };
+    const findings = [...Array(7).fill(signal), { ...signal, ruleId: 'late', severity: Severity.Critical }];
+    const r = analyzeInstallManifest({ ...ordinaryPackage(), staticScan: { ...scan, findings } });
+    assert.equal(r.riskLevel, 'high');
+    assert.equal(r.findings.length, 6);
+    assert.equal(r.findings[0].id, 'scanner-late');
+    assert.equal(r.coverage.omittedFindings, 2);
+    assert.equal(r.coverage.severeFindings, 1);
+    assert.equal(r.coverage.status, 'unavailable');
+    const script = analyzeInstallManifest({
+      ...ordinaryPackage({ scripts: { install: 'node build.js' } }),
+      staticScan: { ...scan, findings: [{ ...signal, ruleId: 'install-script', severity: Severity.High }] },
+    });
+    assert.equal(script.riskLevel, 'high');
+    assert.equal(script.findings.length, 1);
+    assert.equal(script.findings[0].severity, 'danger');
+  });
+
+  it('does not infer coverage from verified integrity and carries startup gaps separately', () => {
+    const { coverage } = analyzeInstallManifest({
+      ...ordinaryPackage(), staticScan: {
+        packageName: 'lodash', version: '4.17.21', overallLevel: SecurityLevel.Unknown,
+        score: 90, scannedAt: '2026-01-01T00:00:00Z', findings: [], contentScan: {
+          status: 'partial', reason: 'byte limit', truncated: true, filesScanned: 3, filesSkipped: 2,
+          archiveBytes: 42, unpackedBytes: 99, integrityVerified: true,
+          startupAnalysis: { entries: 1, parsedFiles: 1, deferredRuntimePaths: 2, reviews: [] },
+        },
+      },
+    });
+    assert.equal(coverage.status, 'partial');
+    assert.equal(coverage.deferredRuntimePaths, 2);
+    assert.equal(coverage.filesSkipped, 2);
+    assert.equal(coverage.reason, 'byte limit');
+  });
+
   it('checks git packing hooks before suggesting a GitHub npm installation', () => {
     for (const hook of ['prepare', 'prepack', 'postpack']) {
       const result = analyzeInstallManifest({

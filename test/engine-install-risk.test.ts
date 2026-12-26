@@ -59,7 +59,7 @@ describe('engine installation assessment target kinds', () => {
           'dist-tags': { next: toolsVersion, latest: '0.2.1' }, versions: {} });
       }
       if (url === repoBase) return json({ default_branch: 'main', html_url: 'https://github.com/acme/library' });
-      if (url === `${repoBase}/commits/main`) return json({ sha: commitSha });
+      if (url === `${repoBase}/commits/main` || url.startsWith(`${repoBase}/commits/`) && /[a-f0-9]{40}$/.test(url)) return json({ sha: commitSha });
       if (url === `${repoBase}/contents/package.json?ref=${commitSha}`) return file(JSON.stringify(manifest));
       if (url === `${repoBase}/readme?ref=${commitSha}`) return file('An inert package fixture.');
       if (url === `${repoBase}/git/trees/${commitSha}?recursive=1`) {
@@ -125,6 +125,65 @@ describe('engine installation assessment target kinds', () => {
     assert.equal(toolsRequests().length, 1);
   });
 
+  it('exposes a coarse registry scope, including for a mirror URL containing credentials', () => {
+    assert.equal(engine.registryScope, 'npm-public');
+    const other = new NpmSafeEngine({
+      dbPath: ':memory:', registryUrl: 'https://user:pass@mirror.invalid/team/',
+      llmConfigPath: path.join(directory, 'llm.json'), rulesConfigPath: path.join(directory, 'rules.json'),
+      rulesDir: path.join(directory, 'rules'),
+    });
+    try { assert.equal(other.registryScope, 'custom'); }
+    finally { other.close(); }
+  });
+
+  it('resolves ranges and tags to a concrete manifest without requesting either tarball', async () => {
+    assert.equal(await engine.resolveReleaseVersion(name, '^4.0.0'), version);
+    assert.equal(await engine.resolveReleaseVersion(name, 'latest'), version);
+    assert.equal(await engine.resolveReleaseVersion(name, version), version);
+    assert.ok(requests.every(url => url === 'https://registry.npmjs.org/' + name));
+    const seen = requests.length;
+    for (const selector of ['github:a/b', 'x@latest', 'file:../foo', '']) {
+      await assert.rejects(engine.resolveReleaseVersion(name, selector));
+    }
+    await assert.rejects(engine.resolveReleaseVersion('other@1', 'latest'));
+    await assert.rejects(engine.resolveReleaseVersion(name, 'latest', { signal: AbortSignal.abort() }));
+    assert.equal(requests.length, seen);
+    metadata = { ...metadata, name: 'another' };
+    await assert.rejects(engine.resolveReleaseVersion(name, 'latest'), /matching published/);
+  });
+
+  it('identifies skipped text paths without changing scan limits or treating binary files as missing text', async () => {
+    archive = makeTarball([
+      { path: 'package/index.js', content: 'module.exports = 1;' },
+      { path: 'package/logo.png', content: 'image' },
+      { path: 'package/large.js', content: ' '.repeat(4 * 1024 * 1024 + 1) },
+      ...Array.from({ length: 10 }, (_, i) => ({ path: 'package/part-' + i + '.js', content: 'x\0y' })),
+    ]);
+    metadata = { ...metadata, versions: { [version]: { ...metadata.versions[version],
+      dist: { tarball: tarballUrl, integrity: 'sha512-' + createHash('sha512').update(archive).digest('base64') },
+    } } };
+    const { coverage } = await engine.assessInstallRisk(name);
+    assert.equal(coverage.status, 'partial');
+    assert.equal(coverage.filesSkipped, 12);
+    assert.equal(coverage.skippedText?.length, 8);
+    assert.deepEqual(coverage.skippedText?.[0], { path: 'package/large.js', reason: 'byte-limit' });
+    assert.deepEqual(coverage.skippedText?.[1], { path: 'package/part-0.js', reason: 'unreadable' });
+  });
+
+  it('reports independent archive coverage, integrity and manifest-only scope', async () => {
+    const result = await engine.assessInstallRisk(name);
+    assert.equal(result.coverage.status, 'complete');
+    assert.ok(result.coverage.filesScanned > 0);
+    assert.equal(result.integrityVerified, true);
+    assert.equal((await engine.assessInstallRisk('acme/library')).coverage.status, 'manifest-only');
+    archive = Buffer.from('changed');
+    const mismatch = await engine.assessInstallRisk(name);
+    assert.equal(mismatch.integrityVerified, false);
+    assert.equal(mismatch.coverage.status, 'failed');
+    assert.equal(mismatch.coverage.integrityMismatch, true);
+    assert.equal(mismatch.riskLevel, 'high');
+  });
+
   it('rejects an invalid runtime target before making network requests', async () => {
     await assert.rejects(engine.assessInstallRisk(name, 'web', 'plugin' as InstallRiskTargetKind), /targetKind|目标类型/);
     assert.deepEqual(requests, []);
@@ -138,6 +197,14 @@ describe('engine installation assessment target kinds', () => {
     assert.ok(result.findings.some(finding => finding.id === 'lifecycle-script' && finding.severity === 'danger'));
     assert.equal(result.safeInstallCommand, `npm install ${name}@${version} --ignore-scripts`);
     assert.deepEqual(toolsRequests(), []);
+  });
+
+  it('replays a full GitHub commit without falling back to the registry or accepting a different commit', async () => {
+    const pin = 'github:acme/library#' + commitSha;
+    assert.equal((await engine.assessInstallRisk(pin, 'web', 'npm')).pinnedSpec, pin);
+    await assert.rejects(engine.assessInstallRisk('github:acme/library#' + 'b'.repeat(40)), /提交不一致/);
+    assert.ok(requests.every(url => url.startsWith(repoBase)));
+    assert.equal(requests.filter(url => url.includes('contents/package.json')).length, 1);
   });
 
   it('classifies GitHub sources from the resolved manifest and keeps the commit pinned', async () => {

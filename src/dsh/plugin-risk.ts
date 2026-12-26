@@ -21,16 +21,24 @@ export type InstallRiskCheck = Readonly<{ id: string; label: string; status: Ins
 export type InstallRiskFinding = Readonly<{
   id: string; title: string; detail: string; severity: 'info' | 'warning' | 'danger'; recommendation: string;
 }>;
+export type InstallRiskCoverage = Readonly<{
+  status: 'manifest-only' | 'unavailable' | 'complete' | 'partial' | 'failed';
+  filesScanned: number; filesSkipped: number; truncated: boolean; reason?: string;
+  skippedText?: readonly Readonly<{ path: string; reason: 'byte-limit' | 'unreadable' }>[];
+  startupReviews: number; deferredRuntimePaths: number;
+  severeFindings: number; omittedFindings: number; integrityMismatch: boolean;
+}>;
 export type InstallRiskAssessment = RiskMeta & Readonly<{
   packageKind: InstallRiskPackageKind; packageName: string; version: string; safeInstallCommand: string;
   riskLevel: InstallRiskLevel; safetyScore: number; summary: string;
   checks: readonly InstallRiskCheck[]; findings: readonly InstallRiskFinding[];
-  integrityVerified: boolean | null; inspectedAt: string;
+  integrityVerified: boolean | null; inspectedAt: string; coverage: InstallRiskCoverage;
 }>;
 export type DshManifestRiskInput = RiskMeta & Readonly<{
   manifest: Readonly<Record<string, unknown>>; profile?: string; availableFiles?: readonly string[];
   patchFileExists?: boolean; currentDshToolsVersion?: string; staticScan?: StaticScanReport;
   integrityVerified?: boolean | null;
+  skippedText?: InstallRiskCoverage['skippedText'];
 }>;
 export type InstallManifestRiskInput = DshManifestRiskInput & { readonly targetKind?: InstallRiskTargetKind };
 
@@ -140,11 +148,14 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
   };
   const installScripts = input.sourceKind === 'github' ? [...LIFECYCLE_SCRIPTS, ...GIT_PACK_SCRIPTS] : LIFECYCLE_SCRIPTS;
   const lifecycle = installScripts.filter((name) => scripts[name]);
+  const signals = input.staticScan?.findings ?? [];
+  const severe = (f: ScanFinding) => f.severity === Severity.High || f.severity === Severity.Critical;
   if (lifecycle.length === 0) addCheck('lifecycle', '生命周期脚本', 'pass', '未声明安装时自动执行脚本');
   else {
-    const danger = lifecycle.some((name) => REMOTE_OR_SHELL.test(scripts[name] ?? ''));
+    const danger = lifecycle.some((name) => REMOTE_OR_SHELL.test(scripts[name] ?? '')) ||
+      signals.some(f => f.ruleId === 'install-script' && severe(f));
     report('lifecycle', '生命周期脚本', danger ? 'danger' : 'warning', lifecycle.map((n) => `${n}: ${scripts[n]}`).join(' · '),
-      'lifecycle-script', danger ? '安装脚本包含网络或命令执行' : '安装时会自动运行脚本',
+      'lifecycle-script', danger ? '安装脚本存在高风险行为' : '安装时会自动运行脚本',
       '先审查脚本及其调用文件；需要构建时仅显式允许已确认的包。');
   }
   if (isPlugin) {
@@ -204,30 +215,45 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
         `插件声明 ${toolsPeer}，npm 的 DSH next 基线为 ${input.currentDshToolsVersion}。`);
     }
   }
-  for (const f of (input.staticScan?.findings ?? []).filter((f) => f.severity !== Severity.Low).slice(0, 6)) {
-    if (f.ruleId === 'install-script') continue;
-    addFinding(`scanner-${f.ruleId}`, f.ruleName, f.message,
-      f.severity === Severity.Critical || f.severity === Severity.High ? 'danger' : 'warning',
+  // Rank the display sample independently of the decision. A lifecycle script is
+  // already represented above, including any scanner severity escalation.
+  const visible = signals.filter(f => f.severity !== Severity.Low && !(lifecycle.length && f.ruleId === 'install-script'));
+  const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+  const sample = visible.sort((a, b) => rank[a.severity] - rank[b.severity]).slice(0, 6);
+  for (const f of sample) {
+    addFinding(`scanner-${f.ruleId}`, f.ruleName, f.message, severe(f) ? 'danger' : 'warning',
       f.recommendation ?? '安装前查看完整扫描证据。');
   }
+  const scan = input.sourceKind === 'npm' ? input.staticScan?.contentScan : undefined;
+  const coverage: InstallRiskCoverage = {
+    status: input.sourceKind === 'github' ? 'manifest-only' : scan?.status ?? 'unavailable',
+    filesScanned: scan?.filesScanned ?? 0, filesSkipped: scan?.filesSkipped ?? 0,
+    truncated: scan?.truncated ?? false, ...(scan?.reason && { reason: scan.reason.slice(0, 512) }),
+    ...(scan && input.skippedText?.length && { skippedText: input.skippedText.slice(0, 8) }),
+    startupReviews: scan?.startupAnalysis?.reviews.length ?? 0,
+    deferredRuntimePaths: scan?.startupAnalysis?.deferredRuntimePaths ?? 0,
+    severeFindings: countSevereFindings(signals), omittedFindings: visible.length - sample.length,
+    integrityMismatch: signals.some(f => f.ruleId === 'content-integrity-mismatch'),
+  };
   const integrityVerified = input.integrityVerified ?? null;
+  const failed = integrityVerified === false && (!scan || coverage.integrityMismatch);
   if (input.sourceKind === 'npm' && integrityVerified !== true) {
-    const failed = integrityVerified === false;
     addFinding('source-integrity-unverified',
       failed ? '发布内容完整性验证失败' : '未能验证发布内容完整性',
       failed ? '下载内容未通过 npm 发布摘要验证。' : '本次扫描没有完成 tarball 下载和摘要验证。',
       failed ? 'danger' : 'warning', '不要安装未通过摘要验证的内容；检查网络后重新扫描。');
   }
   const sourceStatus: InstallRiskStatus = input.sourceKind === 'github' || integrityVerified === true
-    ? 'pass' : integrityVerified === false ? 'danger' : 'warning';
+    ? 'pass' : failed ? 'danger' : 'warning';
   checks.unshift({
     id: 'source-pin', label: '来源固定', status: sourceStatus,
     detail: input.sourceKind === 'npm'
       ? `${packageName}@${version}${integrityVerified ? '，完整性已验证' : '，未完成完整性验证'}` : input.pinnedSpec,
   });
-  const penalty = findings.reduce((s, f) => s + (f.severity === 'danger' ? 24 : f.severity === 'warning' ? 10 : 3), 0);
+  const omittedPenalty = visible.slice(sample.length).reduce((sum, f) => sum + (severe(f) ? 24 : 10), 0);
+  const penalty = findings.reduce((s, f) => s + (f.severity === 'danger' ? 24 : f.severity === 'warning' ? 10 : 3), omittedPenalty);
   const safetyScore = Math.max(0, Math.min(100 - penalty, typeof input.staticScan?.score === 'number' ? input.staticScan.score : 100));
-  const riskLevel: InstallRiskLevel = findings.some((f) => f.severity === 'danger') || safetyScore < 50
+  const riskLevel: InstallRiskLevel = coverage.severeFindings > 0 || findings.some((f) => f.severity === 'danger') || safetyScore < 50
     ? 'high' : findings.some((f) => f.severity === 'warning') || safetyScore < 80 ? 'medium' : 'low';
   const profile = input.profile?.trim() || 'web';
   if (isPlugin && !SAFE_PROFILE_NAME.test(profile)) {
@@ -242,7 +268,7 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
   return {
     input: input.input, sourceKind: input.sourceKind, packageKind, sourceLabel: input.sourceLabel,
     sourceUrl: input.sourceUrl, packageName, version, pinnedSpec: input.pinnedSpec, safeInstallCommand,
-    riskLevel, safetyScore, summary, checks, findings, integrityVerified, inspectedAt: new Date().toISOString(),
+    riskLevel, safetyScore, summary, checks, findings, coverage, integrityVerified, inspectedAt: new Date().toISOString(),
   };
 }
 

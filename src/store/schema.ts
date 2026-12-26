@@ -56,9 +56,17 @@ const historyVersions = (table: "check_history" | "scoped_check_history") =>
   `CREATE TABLE IF NOT EXISTS ${table}_versions (
     history_id INTEGER PRIMARY KEY REFERENCES ${table}(id) ON DELETE CASCADE, version TEXT NOT NULL
   );`;
+const historyOrigins = (table: "check_history" | "scoped_check_history") =>
+  `CREATE TABLE IF NOT EXISTS ${table}_origins (
+    history_id INTEGER PRIMARY KEY REFERENCES ${table}(id) ON DELETE CASCADE,
+    source_kind TEXT NOT NULL CHECK(source_kind IN ('npm', 'github')),
+    target_kind TEXT NOT NULL CHECK(target_kind IN ('auto', 'npm', 'dsh-plugin')),
+    pinned_spec TEXT NOT NULL, display_name TEXT
+  );`;
 export const migrations = Object.freeze({
   "001_initial.sql": SCHEMA_SQL, "002_check_history.sql": history, "003_registry_scope.sql": registryScope,
   "004_history_version.sql": historyVersions("check_history") + historyVersions("scoped_check_history"),
+  "005_history_origin.sql": historyOrigins("check_history") + historyOrigins("scoped_check_history"),
 });
 export const getMigrationList = () => Object.keys(migrations);
 export const getInitialMigration = () => SCHEMA_SQL;

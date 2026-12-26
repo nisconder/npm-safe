@@ -74,6 +74,8 @@ export const DEFAULT_MAX_SCANNED_BYTES = 8 * 1024 * 1024;
 
 export interface PackageContentScanOptions {
   readonly integrity?: string; readonly shasum?: string; readonly maxUnpackedBytes?: number;
+  /** Optional UI evidence for text members skipped during a bounded inspection. */
+  readonly onSkippedText?: (path: string, reason: 'byte-limit' | 'unreadable') => void;
   /** Entry and text limits may only reduce the scanner's hard budgets. */
   readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxScannedBytes?: number;
   /** May lower the hard lexical token budget but cannot raise it. */
@@ -347,6 +349,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       }
       if (!fits) {
         partial ??= 'Text scanning stopped at the configured byte limit.';
+        options.onSkippedText?.(filePath, 'byte-limit');
         filesSkipped++;
         continue;
       }
@@ -355,6 +358,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       if (text === undefined) {
         // The member still owns its archive path. Do not infer code from replacement characters.
         unreadable = true;
+        options.onSkippedText?.(filePath, 'unreadable');
         ordinary = false;
         filesSkipped++;
         continue;

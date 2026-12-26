@@ -54,11 +54,12 @@ describe("DatabaseManager", () => {
     const rows = db
       .prepare("SELECT name FROM _migrations ORDER BY id")
       .all() as { name: string }[];
-    assert.strictEqual(rows.length, 4);
+    assert.strictEqual(rows.length, 5);
     assert.strictEqual(rows[0].name, "001_initial.sql");
     assert.strictEqual(rows[1].name, "002_check_history.sql");
     assert.strictEqual(rows[2].name, "003_registry_scope.sql");
     assert.strictEqual(rows[3].name, "004_history_version.sql");
+    assert.strictEqual(rows[4].name, "005_history_origin.sql");
   });
 
   it("is idempotent (creating twice does not duplicate migrations)", () => {

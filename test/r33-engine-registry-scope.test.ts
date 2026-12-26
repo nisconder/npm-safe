@@ -27,7 +27,7 @@ it('extends a 2.1 database while keeping its native JSON, public tables and old 
   legacy.exec(getCheckHistoryMigration());
   legacy.exec("INSERT INTO _migrations(name) VALUES ('001_initial.sql'), ('002_check_history.sql')");
   const tables = legacy.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'scoped_%' " +
-    "AND name NOT IN ('public_registry_packages','check_history_versions') ORDER BY name");
+    "AND name NOT IN ('public_registry_packages','check_history_versions','check_history_origins') ORDER BY name");
   const initial = tables.all();
   legacy.prepare("INSERT INTO check_history(package_name,level,score,timestamp) VALUES (?,'safe',100,'2026-01-01')").run('legacy');
   const db = new DatabaseManager(file);
