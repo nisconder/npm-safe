@@ -4,6 +4,7 @@ import { posix } from 'node:path';
 import { validatePackageName, validateVersion } from '../registry/validator.js';
 import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
 import { findHookSocket } from './content-hook-socket.js';
+import { httpsInstallEntry, findUnverifiedHttps } from './content-install-unverified-https.js';
 import { HookSources } from './hook-sources.js';
 import { EncodedHostCheck } from './content-encoded-host.js';
 import { InstallCredentialWriteCheck } from './content-install-credential-write.js';
@@ -102,12 +103,13 @@ export class InstallHookEntries {
   private sessionClient = false;
   private sessionDependency = false;
   private libraryPreinstall?: string;
+  private httpsEntry?: string;
   private readonly compatibleClientScopes = new Set<string>();
   private unshadowedSessionClient?: boolean;
   private readonly meta: {
     browser?: (string | undefined)[];
     root?: string; main?: string; implicit?: string; esm?: string; name?: string; preSession?: string[]; first?: StartupPhase;
-    exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean;
+    exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean; unsafeHookTree?: boolean;
   } = {};
 
   constructor(private readonly limit?: number) {
@@ -123,7 +125,10 @@ export class InstallHookEntries {
 
   observeEntry(raw: string, type: string): void {
     const path = archivePath(raw), duplicate = this.entries.has(path), m = this.meta;
-    if (raw !== path || !['0', '\0'].includes(type) || duplicate) m.irregular = true;
+    if (raw !== path || !['0', '\0'].includes(type) || duplicate) {
+      m.irregular = true;
+      if (duplicate || type !== '5' || raw !== path && raw !== path + '/') m.unsafeHookTree = true;
+    }
     if (path === '.') return;
     const root = path.split('/', 1)[0];
     m.root ??= root;
@@ -192,6 +197,9 @@ export class InstallHookEntries {
       const invocation = nodeCommand(cmd,posix.dirname(path));
       if (first && hook) m.first = phase; // earlier hooks can replace configuration
       if (first) {
+        if (pkg.type === undefined || pkg.type === 'commonjs' || pkg.type === 'module') {
+          this.httpsEntry = httpsInstallEntry(cmd, posix.dirname(path));
+        }
         this.encodedHost.install(cmd, posix.dirname(path));
         this.credentialWrite.install(cmd, posix.dirname(path), pkg);
         this.probe.install(cmd, posix.dirname(path), pkg);
@@ -371,6 +379,31 @@ export class InstallHookEntries {
       if (item.format !== format) continue;
       if (!item.required || (linked ? this.ownsRegularFile(item.required) : this.regular(item.required))) yield item.finding;
     }
+  }
+
+  private unambiguousInstallTarget(file: string): boolean {
+    if (this.meta.unsafeHookTree || !this.ownsRegularFile(file) || !this.directory.safe ||
+        this.directory.names.has('binding.gyp')) return false;
+    const { prefix, names } = this.directory;
+    const relative = file.slice(prefix.length).toLowerCase();
+    // Exclude file-valued ancestors and names that can alias another member on Windows.
+    for (const dir of ancestors(relative)) {
+      const path = names.get(dir);
+      if (path && this.entries.get(prefix + path) !== 'directory') return false;
+    }
+    for (const name of names.keys()) {
+      if (/[. ](?:\/|$)|:/.test(name) || name.startsWith('node_modules/.bin/') ||
+          name.startsWith('package.json/') || name.startsWith(relative + '/')) return false;
+    }
+    return true;
+  }
+
+  unverifiedHttpsFinding(): ScanFinding | undefined {
+    const file = this.httpsEntry, source = file && this.sources.retainedScript(file);
+    if (!file || !source || source.length > 16384 || !source.includes('rejectUnauthorized') ||
+        source.includes('\uFFFD') || this.format(file) !== 'commonjs' || !this.unambiguousInstallTarget(file) ||
+        !this.rootDependencyScope(file)) return;
+    return findUnverifiedHttps(source, file, this.limit);
   }
 
   *findings(): Generator<ScanFinding> {

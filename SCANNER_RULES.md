@@ -112,6 +112,7 @@ and the [SDK fields](API.md#interpret-entry-point-evidence) for the difference.
 | `content-hook-socket` | High | An interactive shell in an install hook redirects both output streams to a fixed TCP device and copies that descriptor to standard input. |
 | `content-encoded-host` | High | A direct install script passes a hex-encoded hostname or home directory to a local client that issues an external HTTP(S) GET. |
 | `content-install-credential-write` | High | An install entry sets the Node TLS verification switch to zero before writing an external HTTPS response to a file named for credentials in a user configuration directory. |
+| `content-install-unverified-https` | High | A direct CommonJS install entry disables certificate verification for an HTTPS request and supplies a fixed Host header naming a different external host. |
 | `content-install-probe` | High | An explicit dependency-confusion test has an installation entry that can report runtime metadata to an external service. |
 | `content-privileged-install` | High | The same library entry is also a preinstall script. A privileged download, executable permission change and launch refer to one file without an intervening verification step. |
 | `content-build-environment` | High | The declared build command runs a bundled shell file that can send an environment listing in an external HTTP request. |
