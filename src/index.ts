@@ -116,6 +116,11 @@ export class NpmSafeEngine {
     this.rulesReady = this.loadRulePlugins(o.rulesDir);
   }
 
+  /** Match reports to the public registry without exposing a mirror URL or credentials. */
+  get registryScope(): 'npm-public' | 'custom' {
+    return this.registryUrl.replace(/\/$/, '') === 'https://registry.npmjs.org' ? 'npm-public' : 'custom';
+  }
+
   async checkPackage(name: string, options: PackageCheckOptions = {}): Promise<CheckResult> {
     const { signal, reviewBudget } = options;
     signal?.throwIfAborted();

@@ -125,6 +125,17 @@ describe('engine installation assessment target kinds', () => {
     assert.equal(toolsRequests().length, 1);
   });
 
+  it('exposes a coarse registry scope, including for a mirror URL containing credentials', () => {
+    assert.equal(engine.registryScope, 'npm-public');
+    const other = new NpmSafeEngine({
+      dbPath: ':memory:', registryUrl: 'https://user:pass@mirror.invalid/team/',
+      llmConfigPath: path.join(directory, 'llm.json'), rulesConfigPath: path.join(directory, 'rules.json'),
+      rulesDir: path.join(directory, 'rules'),
+    });
+    try { assert.equal(other.registryScope, 'custom'); }
+    finally { other.close(); }
+  });
+
   it('resolves ranges and tags to a concrete manifest without requesting either tarball', async () => {
     assert.equal(await engine.resolveReleaseVersion(name, '^4.0.0'), version);
     assert.equal(await engine.resolveReleaseVersion(name, 'latest'), version);
