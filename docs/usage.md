@@ -57,7 +57,7 @@ release you intend to install.
 | `content-install-background-worker` | Check which bundled script starts with its streams ignored and whether it should keep running after installation. |
 | `startupAnalysis.reviews` | Look for unresolved entry points, destinations and partial values. A complete archive read can still leave paths to review. |
 
-The development build adds the following checks. Run `npm-safe rules list`
+Version [2.3](../CHANGELOG.md#230) adds the following checks. Run `npm-safe rules list`
 to see which rules your installed version supports.
 
 | Finding | What to verify |

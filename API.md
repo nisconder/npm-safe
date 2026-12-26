@@ -70,7 +70,7 @@ reference for evidence matching, manifest fields and incomplete comparisons.
 pnpm add @npm-safe/core
 ```
 
-Version 2.2.0 includes the SQLite declarations used by
+Since 2.2.0, the package includes the SQLite declarations used by
 `DatabaseManager.getDb()`. The production installation is checked with
 TypeScript in strict mode under both NodeNext and Bundler resolution.
 

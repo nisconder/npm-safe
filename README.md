@@ -38,7 +38,7 @@ For example, if an upgrade adds an install script, use `diff` below to see which
 
 ### Reading deep scan findings
 
-Check what would trigger the behavior. An install hook, a browser entry and an exported function can run under different conditions. For `content-dependency-padding`, compare the published entry, tests and runtime dependencies with the advertised feature. This structural finding alone cannot establish execution or data transfer. [See examples](docs/usage.md#reading-deep-findings) · [Changes in 2.2](CHANGELOG.md#220---2026-12-25)
+Check what would trigger the behavior. An install hook, a browser entry and an exported function can run under different conditions. For `content-dependency-padding`, compare the published entry, tests and runtime dependencies with the advertised feature. This structural finding alone cannot establish execution or data transfer. [See examples](docs/usage.md#reading-deep-findings) · [Changes in 2.3](CHANGELOG.md#230)
 
 ## Use npm-safe regularly
 

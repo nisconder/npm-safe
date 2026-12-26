@@ -3,10 +3,24 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
-## Unreleased
+## 2.3.0
 
+### Installation checks and version comparison
+
+- Check 13 metadata rules and 74 package-content rules. Use
+  `npm-safe rules list` to see which ones are enabled.
+- Resolve a tag or range to an exact release with
+  `engine.resolveReleaseVersion()` before downloading archives for a comparison.
+  New history entries can retain the exact npm version or full GitHub
+  commit and the selected installation mode.
+- Install assessments distinguish complete, partial and failed archive scans
+  and can list up to eight skipped text files. Nonempty CI JSON reports
+  include a registry scope without exposing a private registry address.
 - Install assessments include a package-relative file and one-based line
   when available. These location fields omit source excerpts.
+
+### New signals and performance
+
 - The metadata scan identifies security holding packages using corroborating
   package information. Verify the release history before assessing prior exposure.
 - Deep scans flag manifest-only packages with a missing entry and blank

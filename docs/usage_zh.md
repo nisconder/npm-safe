@@ -38,7 +38,7 @@ CI 中可运行 `npm-safe ci --lockfile --local-first --review-calls 0 --fail-le
 | `content-install-background-worker` | 检查安装脚本在忽略标准输入输出的情况下启动了哪个包内程序，确认它是否需要在安装结束后继续运行。 |
 | `startupAnalysis.reviews` | 查看尚未解析的入口、目标或数据片段。归档读取完整也可能有待复核的路径。 |
 
-开发版增加了以下检查。运行 `npm-safe rules list` 可以确认本机版本支持哪些规则。
+[2.3 版](../CHANGELOG.md#230) 增加了以下检查。运行 `npm-safe rules list` 可以确认本机版本支持哪些规则。
 
 | 看到的证据 | 应当核对什么 |
 |---|---|
