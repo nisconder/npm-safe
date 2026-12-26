@@ -152,6 +152,24 @@ describe('engine installation assessment target kinds', () => {
     await assert.rejects(engine.resolveReleaseVersion(name, 'latest'), /matching published/);
   });
 
+  it('identifies skipped text paths without changing scan limits or treating binary files as missing text', async () => {
+    archive = makeTarball([
+      { path: 'package/index.js', content: 'module.exports = 1;' },
+      { path: 'package/logo.png', content: 'image' },
+      { path: 'package/large.js', content: ' '.repeat(4 * 1024 * 1024 + 1) },
+      ...Array.from({ length: 10 }, (_, i) => ({ path: 'package/part-' + i + '.js', content: 'x\0y' })),
+    ]);
+    metadata = { ...metadata, versions: { [version]: { ...metadata.versions[version],
+      dist: { tarball: tarballUrl, integrity: 'sha512-' + createHash('sha512').update(archive).digest('base64') },
+    } } };
+    const { coverage } = await engine.assessInstallRisk(name);
+    assert.equal(coverage.status, 'partial');
+    assert.equal(coverage.filesSkipped, 12);
+    assert.equal(coverage.skippedText?.length, 8);
+    assert.deepEqual(coverage.skippedText?.[0], { path: 'package/large.js', reason: 'byte-limit' });
+    assert.deepEqual(coverage.skippedText?.[1], { path: 'package/part-0.js', reason: 'unreadable' });
+  });
+
   it('reports independent archive coverage, integrity and manifest-only scope', async () => {
     const result = await engine.assessInstallRisk(name);
     assert.equal(result.coverage.status, 'complete');

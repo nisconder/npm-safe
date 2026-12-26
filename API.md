@@ -198,6 +198,9 @@ archive report), `failed`, `partial` and `complete`. Archive coverage, digest
 verification and startup coverage are independent. `filesScanned`,
 `filesSkipped`, `truncated`, optional `reason`, `startupReviews`,
 `deferredRuntimePaths` and `integrityMismatch` describe the available evidence.
+When available, `skippedText` lists up to eight text members skipped due to a
+byte limit or unreadable encoding. Paths are shortened to 240 characters.
+Binary files and links can contribute to `filesSkipped` independently.
 `severeFindings` counts all high and critical scanner signals. At most six
 scanner rows are shown alongside manifest checks. `omittedFindings` counts the
 remaining non-low, non-duplicate rows, which still contribute to the decision.

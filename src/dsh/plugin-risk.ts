@@ -24,6 +24,7 @@ export type InstallRiskFinding = Readonly<{
 export type InstallRiskCoverage = Readonly<{
   status: 'manifest-only' | 'unavailable' | 'complete' | 'partial' | 'failed';
   filesScanned: number; filesSkipped: number; truncated: boolean; reason?: string;
+  skippedText?: readonly Readonly<{ path: string; reason: 'byte-limit' | 'unreadable' }>[];
   startupReviews: number; deferredRuntimePaths: number;
   severeFindings: number; omittedFindings: number; integrityMismatch: boolean;
 }>;
@@ -37,6 +38,7 @@ export type DshManifestRiskInput = RiskMeta & Readonly<{
   manifest: Readonly<Record<string, unknown>>; profile?: string; availableFiles?: readonly string[];
   patchFileExists?: boolean; currentDshToolsVersion?: string; staticScan?: StaticScanReport;
   integrityVerified?: boolean | null;
+  skippedText?: InstallRiskCoverage['skippedText'];
 }>;
 export type InstallManifestRiskInput = DshManifestRiskInput & { readonly targetKind?: InstallRiskTargetKind };
 
@@ -227,6 +229,7 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
     status: input.sourceKind === 'github' ? 'manifest-only' : scan?.status ?? 'unavailable',
     filesScanned: scan?.filesScanned ?? 0, filesSkipped: scan?.filesSkipped ?? 0,
     truncated: scan?.truncated ?? false, ...(scan?.reason && { reason: scan.reason.slice(0, 512) }),
+    ...(scan && input.skippedText?.length && { skippedText: input.skippedText.slice(0, 8) }),
     startupReviews: scan?.startupAnalysis?.reviews.length ?? 0,
     deferredRuntimePaths: scan?.startupAnalysis?.deferredRuntimePaths ?? 0,
     severeFindings: countSevereFindings(signals), omittedFindings: visible.length - sample.length,

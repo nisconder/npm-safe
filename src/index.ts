@@ -19,7 +19,7 @@ import { loadRulesFromDirectory } from './scanner/rule-loader.js';
 import { createLlmProvider, type LlmProviderOptions, type LlmScanProvider } from './llm/provider.js';
 import { LlmConfigManager, type LlmConfig, type LlmConfigUpdate, type LlmStatus } from './llm/llm-config.js';
 import { reviewPackageSource, unavailableSourceReview, type SourceReviewReport } from './llm/source-review.js';
-import { CONTENT_SCAN_RULES, failedContent, MAX_PACKAGE_SCAN_TARBALL_BYTES, scanPackageTarball } from './scanner/package-content.js';
+import { CONTENT_SCAN_RULES, failedContent, MAX_PACKAGE_SCAN_TARBALL_BYTES, scanPackageTarball, type PackageContentScanOptions } from './scanner/package-content.js';
 import type { PackageContentScanResult } from './scanner/package-content.js';
 import {
   analyzeInstallManifest, classifyInstallRiskPackage, getBundlePatchPath, normalizePatchPath, unsafePatchPath,
@@ -252,11 +252,15 @@ export class NpmSafeEngine {
     const meta = await this.client.getPackageMetadata(name);
     const version = resolvePackageVersion(meta, requested);
     const m = selectedManifest(meta, name, version);
-    const content = await this.inspectArchive(m).catch(() => undefined);
+    const skippedText: { path: string; reason: 'byte-limit' | 'unreadable' }[] = [];
+    const content = await this.inspectArchive(m, undefined, undefined, (path, reason) => {
+      if (skippedText.length < 8) skippedText.push({ path: path.length <= 240 ? path : '…' + path.slice(-239), reason });
+    }).catch(() => undefined);
     return {
       input, sourceKind: 'npm', sourceLabel: 'npm registry', sourceUrl: `https://www.npmjs.com/package/${name}/v/${version}`,
       manifest: { ...m }, pinnedSpec: `${name}@${version}`, readme: meta.readme ?? '', content,
       availableFiles: content?.filePaths, integrityVerified: content?.summary.integrityVerified ?? null,
+      ...(content && skippedText.length && { skippedText }),
     };
   }
 
@@ -380,11 +384,12 @@ export class NpmSafeEngine {
     return matched ? missingRelease(name, { version, evidence }) : missingRelease(name);
   }
 
-  private async inspectArchive(m: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void) {
+  private async inspectArchive(m: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void,
+    onSkippedText?: PackageContentScanOptions['onSkippedText']) {
     const archive = await this.client.downloadTarball(m.dist.tarball, MAX_PACKAGE_SCAN_TARBALL_BYTES, signal);
     signal?.throwIfAborted();
     capture?.(archive);
-    return scanPackageTarball(archive, digest(m), signal);
+    return scanPackageTarball(archive, onSkippedText ? { ...digest(m), onSkippedText } : digest(m), signal);
   }
 
   private async scanPackageContent(m?: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void)
