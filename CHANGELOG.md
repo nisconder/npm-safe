@@ -5,6 +5,8 @@ semantic versioning for `@npm-safe/core`.
 
 ## Unreleased
 
+- Install assessments include a package-relative file and one-based line
+  when available. These location fields omit source excerpts.
 - The metadata scan identifies security holding packages using corroborating
   package information. Verify the release history before assessing prior exposure.
 - Deep scans flag manifest-only packages with a missing entry and blank

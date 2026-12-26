@@ -549,8 +549,15 @@ interface InstallRiskFinding {
   readonly detail: string;
   readonly severity: 'info' | 'warning' | 'danger';
   readonly recommendation: string;
+  readonly filePath?: string;
+  readonly lineNumber?: number;
 }
 ```
+
+Scanner findings can provide a package-relative display path and a one-based
+line. The location fields omit unsafe paths and source snippets.
+Treat the location as untrusted text. It may describe an archive member that
+has never existed on the local filesystem.
 
 ### Build and use the public npm advisory index
 

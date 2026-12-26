@@ -93,7 +93,10 @@ describe('engine installation assessment target kinds', () => {
     } } };
     const risk = await engine.assessInstallRisk(name);
     assert.equal(risk.riskLevel, 'high');
-    assert.ok(risk.findings.some(f => f.id === 'scanner-content-config-credential' && f.severity === 'danger'));
+    const finding = risk.findings.find(f => f.id === 'scanner-content-config-credential');
+    assert.equal(finding?.severity, 'danger');
+    assert.equal(finding.filePath, 'package/.npmrc');
+    assert.equal(finding.lineNumber, 1);
     const cold = await engine.checkPackage(name, { deep: true });
     const before = requests.length;
     const warm = await engine.checkPackage(name, { deep: true });

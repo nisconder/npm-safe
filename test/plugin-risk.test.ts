@@ -117,6 +117,29 @@ describe('npm and DSH install target classification', () => {
     assert.ok(result.checks.every(check => !dshCheckIds.has(check.id)));
   });
 
+  it('includes a bounded relative location without projecting raw scanner snippets or unsafe paths', () => {
+    const assess = (filePath?: string, lineNumber?: number) =>
+      analyzeInstallManifest({ ...ordinaryPackage(), staticScan: {
+        packageName: 'lodash', version: '4.17.21', overallLevel: SecurityLevel.Suspicious,
+        score: 85, scannedAt: '2026-01-01T00:00:00Z',
+        findings: [{ ruleId: 'config-check', ruleName: 'Configuration', severity: Severity.High,
+          category: FindingCategory.SensitiveExposure, message: 'Review settings', codeSnippet: 'private-value',
+          filePath, lineNumber }],
+      } });
+    const input = 'package/配置 目录/.env.production';
+    const baseline = assess(), located = assess(input, 15);
+    assert.equal(located.riskLevel, baseline.riskLevel);
+    assert.equal(located.safetyScore, baseline.safetyScore);
+    assert.deepEqual(located.findings[0], { ...baseline.findings[0], filePath: input, lineNumber: 15 });
+    assert.doesNotMatch(JSON.stringify(located), /private-value/);
+    for (const line of [-1, 0, NaN, 2.3, Infinity, Number.MAX_SAFE_INTEGER + 1, undefined])
+      assert.deepEqual(assess('package.json', line).findings[0], { ...baseline.findings[0], filePath: 'package.json' });
+    for (const path of [undefined, '', '/etc/settings', '../x', 'package/../x', 'https://host.invalid/file',
+      'C:\\private', 'a//b', 'a/./b', 'a/\u202Eb', 'a\0b', 'x\nfile', '<img>', 'a'.repeat(513),
+      'package/npm_' + 'a'.repeat(36) + '/.env'])
+      assert.deepEqual(assess(path, 12).findings, baseline.findings);
+  });
+
   it('retains critical findings beyond the card sample and promotes an escalated install hook', () => {
     const signal = { ruleId: 'ordinary', ruleName: 'Ordinary', category: FindingCategory.InstallScript,
       severity: Severity.Medium, message: 'fixture' };

@@ -20,6 +20,8 @@ export type ParsedPluginSource = Readonly<{
 export type InstallRiskCheck = Readonly<{ id: string; label: string; status: InstallRiskStatus; detail: string }>;
 export type InstallRiskFinding = Readonly<{
   id: string; title: string; detail: string; severity: 'info' | 'warning' | 'danger'; recommendation: string;
+  /** Display-only package path and optional one-based line. Never a local file to open. */
+  filePath?: string; lineNumber?: number;
 }>;
 export type InstallRiskCoverage = Readonly<{
   status: 'manifest-only' | 'unavailable' | 'complete' | 'partial' | 'failed';
@@ -128,6 +130,15 @@ export const analyzeDshPluginManifest = (input: DshManifestRiskInput): InstallRi
 export const analyzeInstallManifest = (input: InstallManifestRiskInput): InstallRiskAssessment =>
   analyzeManifest(input, classifyInstallRiskPackage(input.manifest, input.targetKind));
 
+// Scanner findings may come from plugins. Only project a small, relative
+// display location. In particular, never spread source excerpts into a card.
+function findingLocation({ filePath, lineNumber }: ScanFinding): Pick<InstallRiskFinding, 'filePath' | 'lineNumber'> {
+  if (typeof filePath !== 'string' || filePath.length > 512 || !/^[\p{L}\p{M}\p{N}_@+./ -]+$/u.test(filePath) ||
+      filePath.split('/').some(part => !part || part.startsWith(' ') || /[. ]$/.test(part)) ||
+      /(?:npm_|gh[pousr]_|github_pat_)[a-z0-9_]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}/i.test(filePath)) return {};
+  return typeof lineNumber === 'number' && Number.isSafeInteger(lineNumber) && lineNumber > 0 ? { filePath, lineNumber } : { filePath };
+}
+
 function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPackageKind): InstallRiskAssessment {
   const { manifest } = input, isPlugin = packageKind === 'dsh-plugin';
   const packageName = typeof manifest.name === 'string' ? manifest.name : isPlugin ? '<unnamed-plugin>' : '<unnamed-package>';
@@ -137,8 +148,9 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
   const findings: InstallRiskFinding[] = [], checks: InstallRiskCheck[] = [];
   const addCheck = (id: string, label: string, status: InstallRiskStatus, detail: string) =>
     checks.push({ id, label, status, detail });
-  const addFinding = (id: string, title: string, detail: string, severity: InstallRiskFinding['severity'], recommendation: string) =>
-    findings.push({ id, title, detail, severity, recommendation });
+  const addFinding = (id: string, title: string, detail: string, severity: InstallRiskFinding['severity'],
+      recommendation: string, signal?: ScanFinding) =>
+    findings.push({ id, title, detail, severity, recommendation, ...(signal && findingLocation(signal)) });
   const report = (
     cid: string, label: string, status: 'warning' | 'danger', detail: string,
     fid: string, title: string, rec: string, fDetail = detail,
@@ -222,7 +234,7 @@ function analyzeManifest(input: DshManifestRiskInput, packageKind: InstallRiskPa
   const sample = visible.sort((a, b) => rank[a.severity] - rank[b.severity]).slice(0, 6);
   for (const f of sample) {
     addFinding(`scanner-${f.ruleId}`, f.ruleName, f.message, severe(f) ? 'danger' : 'warning',
-      f.recommendation ?? '安装前查看完整扫描证据。');
+      f.recommendation ?? '安装前查看完整扫描证据。', f);
   }
   const scan = input.sourceKind === 'npm' ? input.staticScan?.contentScan : undefined;
   const coverage: InstallRiskCoverage = {
