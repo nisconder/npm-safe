@@ -5,6 +5,19 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # These majors require a newer Node than our 20.12.0 CI target.
+    # Revisit when raising engines.node. Keep minor and patch updates.
+    ignore:
+      - dependency-name: better-sqlite3
+        update-types: ["version-update:semver-major"]
+      - dependency-name: commander
+        update-types: ["version-update:semver-major"]
+      - dependency-name: npm-package-arg
+        update-types: ["version-update:semver-major"]
+      - dependency-name: type-fest
+        update-types: ["version-update:semver-major"]
+      - dependency-name: undici
+        update-types: ["version-update:semver-major"]
     groups:
       development-dependencies:
         dependency-type: development
