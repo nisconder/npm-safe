@@ -125,6 +125,36 @@ describe('engine installation assessment target kinds', () => {
     assert.equal(toolsRequests().length, 1);
   });
 
+  it('resolves ranges and tags to a concrete manifest without requesting either tarball', async () => {
+    assert.equal(await engine.resolveReleaseVersion(name, '^4.0.0'), version);
+    assert.equal(await engine.resolveReleaseVersion(name, 'latest'), version);
+    assert.equal(await engine.resolveReleaseVersion(name, version), version);
+    assert.ok(requests.every(url => url === 'https://registry.npmjs.org/' + name));
+    const seen = requests.length;
+    for (const selector of ['github:a/b', 'x@latest', 'file:../foo', '']) {
+      await assert.rejects(engine.resolveReleaseVersion(name, selector));
+    }
+    await assert.rejects(engine.resolveReleaseVersion('other@1', 'latest'));
+    await assert.rejects(engine.resolveReleaseVersion(name, 'latest', { signal: AbortSignal.abort() }));
+    assert.equal(requests.length, seen);
+    metadata = { ...metadata, name: 'another' };
+    await assert.rejects(engine.resolveReleaseVersion(name, 'latest'), /matching published/);
+  });
+
+  it('reports independent archive coverage, integrity and manifest-only scope', async () => {
+    const result = await engine.assessInstallRisk(name);
+    assert.equal(result.coverage.status, 'complete');
+    assert.ok(result.coverage.filesScanned > 0);
+    assert.equal(result.integrityVerified, true);
+    assert.equal((await engine.assessInstallRisk('acme/library')).coverage.status, 'manifest-only');
+    archive = Buffer.from('changed');
+    const mismatch = await engine.assessInstallRisk(name);
+    assert.equal(mismatch.integrityVerified, false);
+    assert.equal(mismatch.coverage.status, 'failed');
+    assert.equal(mismatch.coverage.integrityMismatch, true);
+    assert.equal(mismatch.riskLevel, 'high');
+  });
+
   it('rejects an invalid runtime target before making network requests', async () => {
     await assert.rejects(engine.assessInstallRisk(name, 'web', 'plugin' as InstallRiskTargetKind), /targetKind|目标类型/);
     assert.deepEqual(requests, []);

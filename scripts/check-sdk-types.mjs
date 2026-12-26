@@ -21,7 +21,12 @@ try {
   const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'));
   assert.equal(manifest.name, '@npm-safe/core');
   writeFileSync(join(consumer, 'consumer.mts'), `
-    import { DatabaseManager, NpmSafeEngine } from '@npm-safe/core';
+    import { DatabaseManager, NpmSafeEngine, type HistoryOrigin, type InstallRiskCoverage } from '@npm-safe/core';
+    async function checks(engine: NpmSafeEngine) {
+      const origin: HistoryOrigin | undefined = (await engine.getCheckHistory(1))[0]?.origin;
+      const version: string = await engine.resolveReleaseVersion('fixture', 'next');
+      const coverage: InstallRiskCoverage = (await engine.assessInstallRisk('fixture@' + version)).coverage;
+    }
     const db = new DatabaseManager(':memory:').getDb();
     const count: number | undefined = db.prepare<[], { n: number }>('SELECT 1 AS n').get()?.n;
     // @ts-expect-error The public database handle must retain its method types.

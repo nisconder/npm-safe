@@ -148,6 +148,13 @@ interface PackageCheckOptions {
 
 A registry 404 normally returns `exists: false` and an unknown security level. With `localFirst: true` and an exact version, an explicit advisory for that version can still be reported when the public registry no longer serves the release. In that case, `unavailableRelease.version` identifies the requested version, `security.overallLevel` is `dangerous`, and `security.malwareAdvisories` supplies the evidence. The selected version is empty and both the static report and registry metadata are null. A verified public registry takedown with only a package-wide warning returns an unknown security level for the requested release. Network failures and timeouts propagate to the caller.
 
+#### resolveReleaseVersion
+
+`engine.resolveReleaseVersion(name, selector, { signal? })` resolves a version,
+dist-tag or semver range against fresh registry metadata and verifies the manifest
+identity. It returns an exact version without downloading either archive. Show
+the resolved pair before calling `comparePackageVersions` with those pins.
+
 #### assessInstallRisk
 
 ```ts
@@ -178,6 +185,14 @@ The report's `packageKind` records the selected contract independently of
 or `dsh plugin --profile ... add` for plugins, always with the resolved immutable
 source and `--ignore-scripts` when install lifecycle scripts are present.
 The method is advisory and never executes the command or installs a package.
+`coverage.status` distinguishes `manifest-only` (GitHub), `unavailable` (no
+archive report), `failed`, `partial` and `complete`. Archive coverage, digest
+verification and startup coverage are independent. `filesScanned`,
+`filesSkipped`, `truncated`, optional `reason`, `startupReviews`,
+`deferredRuntimePaths` and `integrityMismatch` describe the available evidence.
+`severeFindings` counts all high and critical scanner signals. At most six
+scanner rows are shown alongside manifest checks. `omittedFindings` counts the
+remaining non-low, non-duplicate rows, which still contribute to the decision.
 `profile` defaults to `web` and applies to DSH plugin commands.
 
 ```ts

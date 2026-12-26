@@ -194,6 +194,19 @@ export class NpmSafeEngine {
     };
   }
 
+  /** Resolve a comparison target against fresh metadata without downloading or scanning a tarball. */
+  async resolveReleaseVersion(name: string, selector: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<string> {
+    signal?.throwIfAborted();
+    if (typeof name !== 'string' || typeof selector !== 'string' || selector.length > 256 ||
+        parseRegistrySpec(`${name}@${selector}`).name !== name) throw new Error('Invalid registry target.');
+    const meta = await this.client.getPackageMetadata(name, { signal });
+    signal?.throwIfAborted();
+    const version = resolvePackageVersion(meta, selector);
+    assertExactReleaseVersion(version);
+    selectedManifest(meta, name, version);
+    return version;
+  }
+
   /** Compare two pinned tarballs without installing them. Both manifests must match before either download. */
   async comparePackageVersions(name: string, from: string, to: string, { signal }: { readonly signal?: AbortSignal } = {})
     : Promise<ReleaseDiffReport> {
@@ -533,7 +546,7 @@ export type { RuleConfig, RuleConfigFile, RuleOptions } from './scanner/rule-con
 export type { LoadedRuleFile, RuleModuleExport } from './scanner/rule-loader.js';
 export { analyzePackageTarball, DEFAULT_MAX_ARCHIVE_ENTRIES, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCANNED_BYTES,
   DEFAULT_MAX_UNPACKED_BYTES, type PackageContentScanOptions } from './scanner/package-content.js';
-export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput, type InstallRiskCheck, type InstallRiskFinding,
+export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput, type InstallRiskCheck, type InstallRiskCoverage, type InstallRiskFinding,
   type InstallRiskLevel, type InstallRiskPackageKind, type InstallRiskSourceKind, type InstallRiskStatus,
   type ParsedPluginSource } from './dsh/plugin-risk.js';
 export { FindingCategory, type ContentScanSummary, type ScanFinding, type VerifiedSourceReference } from './scanner/types.js';
