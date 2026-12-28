@@ -14,7 +14,7 @@ function ensureUtf8Console(): void {
 const statusLines = (): string => AGENTS
   .map((a) => `${isAgentInstalled(a) ? "\u2713" : "\u2717"} ${a.name.padEnd(12)} → ${displayPath(agentTargetPath(a))}`)
   .join("\n");
-function guard<T>(value: T | symbol): T {
+export function guard<T>(value: T | typeof p.CANCEL_SYMBOL): T {
   if (!p.isCancel(value)) return value;
   p.cancel(t("skill.tui.cancelled"));
   p.outro(t("skill.tui.bye"));
@@ -51,7 +51,7 @@ export async function runSkillTui(): Promise<void> {
       })),
       required: true,
     }));
-    const selected = (picked as string[]).map(getAgentById).filter((a): a is AgentConfig => a !== undefined);
+    const selected = picked.map(getAgentById).filter((a): a is AgentConfig => a !== undefined);
     const key = installing ? "skill.tui.confirmInstall" : "skill.tui.confirmUninstall";
     if (!guard(await p.confirm({ message: t(key, { count: String(selected.length) }) }))) continue;
     await runOperation(installing, selected);
