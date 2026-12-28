@@ -27,7 +27,7 @@ jobs:
         run: |
           report="$RUNNER_TEMP/npm-safe.sarif"
           status=0
-          npx --yes @npm-safe/core@2.2.0 ci --lockfile --sarif > "$report" || status=$?
+          npx --yes @npm-safe/core@2.3.0 ci --lockfile --sarif > "$report" || status=$?
           if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$report" ]]; then
             echo "report=$report" >> "$GITHUB_OUTPUT"
           fi

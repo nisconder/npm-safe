@@ -6,6 +6,7 @@ import { validatePackageName, validateVersion } from '../registry/validator.js';
 import { rule, violation, Kind, Level, type ScanFinding } from './content-rule.js';
 import { boundedSourceLimit, tokenizeSourceDetailed } from './source-tokens.js';
 import { interactionHost } from './content-collector-probe.js';
+import { missingEntry } from './content-missing-entry.js';
 
 export const DEPENDENCY_PADDING_RULE = rule('dependency-padding', 'Unreferenced dependencies in a placeholder package',
   Level.High, Kind.SuspiciousDep,
@@ -260,10 +261,12 @@ export class DependencyPaddingCheck {
     const manifest = this.files.get('package.json');
     if (!manifest) return;
     let pkg: unknown;
-    try { pkg = JSON.parse(manifest.toString('utf8')); } catch { return; }
+    const source = manifest.toString('utf8');
+    try { pkg = JSON.parse(source); } catch { return; }
     if (!isRecord(pkg) || typeof pkg.name !== 'string' || !validatePackageName(pkg.name).valid ||
-        typeof pkg.version !== 'string' || !validateVersion(pkg.version) ||
-        !isRecord(pkg.scripts) || typeof pkg.scripts.test !== 'string' ||
+        typeof pkg.version !== 'string' || !validateVersion(pkg.version)) return;
+    if (this.files.size === 1) return missingEntry(pkg, source, this.maxTokens);
+    if (!isRecord(pkg.scripts) || typeof pkg.scripts.test !== 'string' ||
         Object.keys(pkg.scripts).length !== 1 || pkg.private || (pkg.type !== undefined && pkg.type !== 'commonjs') ||
         ['bin', 'browser', 'module', 'exports', 'imports', 'types', 'typings', 'workspaces', 'peerDependencies',
           'optionalDependencies', 'bundledDependencies', 'bundleDependencies', 'config'].some(k => Object.hasOwn(pkg, k))) return;

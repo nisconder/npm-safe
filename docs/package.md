@@ -25,10 +25,10 @@ before relying on numeric scores or security levels in automation.
 
 ## Features
 
-- **Static analysis engine** — 12 built-in rules cover metadata, install
+- **Static analysis engine** — 13 built-in rules cover metadata, install
   scripts, suspicious names and dependency sources, with severity-weighted
   scoring (0–100).
-- **Deep package-content scan** — 47 configurable rules, npm integrity
+- **Deep package-content scan** — 74 configurable rules, npm integrity
   verification, in-memory TAR parsing, and strict resource and origin limits.
   Inspect `startupFlow` for a linked input, entry phase and sink. For distinct
   root exports, `moduleLoad` identifies the import or require path. Supported

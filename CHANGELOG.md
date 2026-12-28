@@ -3,6 +3,43 @@
 All notable user-facing changes are documented here. The project follows
 semantic versioning for `@npm-safe/core`.
 
+## 2.3.0
+
+### Installation checks and version comparison
+
+- Check 13 metadata rules and 74 package-content rules. Use
+  `npm-safe rules list` to see which ones are enabled.
+- Resolve a tag or range to an exact release with
+  `engine.resolveReleaseVersion()` before downloading archives for a comparison.
+  New history entries can retain the exact npm version or full GitHub
+  commit and the selected installation mode.
+- Install assessments distinguish complete, partial and failed archive scans
+  and can list up to eight skipped text files. Nonempty CI JSON reports
+  include a registry scope without exposing a private registry address.
+- Install assessments include a package-relative file and one-based line
+  when available. These location fields omit source excerpts.
+
+### New signals and performance
+
+- The metadata scan identifies security holding packages using corroborating
+  package information. Verify the release history before assessing prior exposure.
+- Deep scans flag manifest-only packages with a missing entry and blank
+  dependency ranges, discarded startup requests to fixed TCP tunnels, and
+  credential-shaped literals in packaged configuration files. The credential
+  finding omits the matched value and surrounding line.
+- Deep scans recognize executable headers even without a conventional
+  filename extension. A separate finding links a direct install command
+  to its bundled executable. Header evidence alone stays low severity.
+- Deep scans spend less time tokenizing source, comparing reference windows
+  and walking JavaScript scopes. Repeated checks reuse prepared SQLite
+  reads and the default rule fingerprint while the policy stays unchanged.
+- Deep scans flag two installation risks. One combines disabled HTTPS
+  certificate verification with a different Host header. The other requests
+  elevated privileges for a bundled script or a qualifying child package.
+- The detached-worker check follows local path bindings and directly called
+  helpers in a CommonJS install entry. The next check refreshes reports from
+  the earlier scanner, preserving their previous depth.
+
 ## 2.2.0 - 2026-12-25
 
 ### Selected releases and CI reports

@@ -4,6 +4,12 @@ import { posix } from 'node:path';
 import { validatePackageName, validateVersion } from '../registry/validator.js';
 import { selfRemovingTransferFinding } from './content-install-written-transfer.js';
 import { findHookSocket } from './content-hook-socket.js';
+import { findUnverifiedHttps } from './content-install-unverified-https.js';
+import { childRequestsElevation, elevationFinding, installationElevation, type Elevation } from './content-install-elevation.js';
+import { findJoinedWorker } from './content-install-worker.js';
+import { bareExecutable, nativeInvocation, nativeLaunchFinding } from './content-native-launch.js';
+import type { ExecutableFormat } from './executable-header.js';
+import { clearInstallPath, directInstallEntry, localScript, platformAlias } from './install-paths.js';
 import { HookSources } from './hook-sources.js';
 import { EncodedHostCheck } from './content-encoded-host.js';
 import { InstallCredentialWriteCheck } from './content-install-credential-write.js';
@@ -45,8 +51,6 @@ function simpleManifest(pkg: Record<string, unknown>): boolean {
       !/^(?:(?:pre|post)?(?:install|prepare|dependencies)|prepublish)$/i.test(key.trim())));
 }
 export const archivePath = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\/$/, '');
-export const localScript = (name: string) => /^(?:\.\/)?[\w][\w ./-]*\.(?:js|cjs|mjs)$/.test(name) &&
-  !name.split('/').some(part => part === '..' || part === 'node_modules');
 
 function directHook(text: string): { target: string; removesEntry: boolean } | undefined {
   const command = text.trim();
@@ -102,12 +106,15 @@ export class InstallHookEntries {
   private sessionClient = false;
   private sessionDependency = false;
   private libraryPreinstall?: string;
+  private directEntry?: string;
+  private nativeEntry?: string;
+  private elevation?: Elevation;
   private readonly compatibleClientScopes = new Set<string>();
   private unshadowedSessionClient?: boolean;
   private readonly meta: {
     browser?: (string | undefined)[];
     root?: string; main?: string; implicit?: string; esm?: string; name?: string; preSession?: string[]; first?: StartupPhase;
-    exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean;
+    exports?: boolean; manifest?: boolean; simple?: boolean; irregular?: boolean; ambiguous?: boolean; unsafeHookTree?: boolean;
   } = {};
 
   constructor(private readonly limit?: number) {
@@ -123,7 +130,10 @@ export class InstallHookEntries {
 
   observeEntry(raw: string, type: string): void {
     const path = archivePath(raw), duplicate = this.entries.has(path), m = this.meta;
-    if (raw !== path || !['0', '\0'].includes(type) || duplicate) m.irregular = true;
+    if (raw !== path || !['0', '\0'].includes(type) || duplicate) {
+      m.irregular = true;
+      if (duplicate || raw !== path && !(type === '5' && raw === path + '/')) m.unsafeHookTree = true;
+    }
     if (path === '.') return;
     const root = path.split('/', 1)[0];
     m.root ??= root;
@@ -192,6 +202,11 @@ export class InstallHookEntries {
       const invocation = nodeCommand(cmd,posix.dirname(path));
       if (first && hook) m.first = phase; // earlier hooks can replace configuration
       if (first) {
+        this.nativeEntry = bareExecutable(cmd);
+        if (pkg.type === undefined || pkg.type === 'commonjs' || pkg.type === 'module') {
+          this.directEntry = directInstallEntry(cmd, posix.dirname(path));
+          this.elevation = installationElevation(cmd, phase, path, content, pkg, this.limit);
+        }
         this.encodedHost.install(cmd, posix.dirname(path));
         this.credentialWrite.install(cmd, posix.dirname(path), pkg);
         this.probe.install(cmd, posix.dirname(path), pkg);
@@ -329,7 +344,7 @@ export class InstallHookEntries {
         !/^package\/(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/.test(path) || path.split('/').includes('node_modules')) return;
     const { names, unique } = this.directory;
     if (!unique || names.has('binding.gyp') || names.has('ep.json')) return;
-    for (const name of names.keys()) if (/[. ](?:\/|$)|:/.test(name)) return;
+    for (const name of names.keys()) if (platformAlias(name)) return;
     for (const dir of ancestors(path.slice(this.directory.prefix.length).toLowerCase())) {
       if (names.has(dir) || names.has(dir + '/package.json')) return;
     }
@@ -371,6 +386,57 @@ export class InstallHookEntries {
       if (item.format !== format) continue;
       if (!item.required || (linked ? this.ownsRegularFile(item.required) : this.regular(item.required))) yield item.finding;
     }
+  }
+
+  private unambiguousInstallTarget(file: string): boolean {
+    return !this.meta.unsafeHookTree && this.ownsRegularFile(file) && this.directory.unique &&
+      !this.directory.names.has('binding.gyp') && clearInstallPath(file, this.directory, this.entries);
+  }
+
+  private nativeLaunch(files: ReadonlyMap<string, ExecutableFormat>) {
+    const root = this.root;
+    if (!root || !this.directory.safe || this.meta.irregular) return;
+    const script = this.directEntry;
+    let file = root + '/package.json', target = this.nativeEntry, line: number | undefined;
+    if (script) {
+      const source = this.sources.retainedScript(script);
+      if (!source || source.length > 16384 || source.includes('\uFFFD') || this.format(script) !== 'commonjs' ||
+          !this.unambiguousInstallTarget(script) || !this.rootDependencyScope(script)) return;
+      const launch = nativeInvocation(source, this.limit);
+      if (!launch) return;
+      file = script;
+      target = launch.path;
+      line = launch.line;
+    }
+    if (!target) return;
+    const path = root + '/' + target, format = files.get(path);
+    if (format && this.unambiguousInstallTarget(path)) return nativeLaunchFinding(file, path, format, line);
+  }
+
+  *directInstallFindings(nativeFiles?: ReadonlyMap<string, ExecutableFormat>): Generator<ScanFinding> {
+    const launch = nativeFiles?.size && this.nativeLaunch(nativeFiles);
+    if (launch) yield launch;
+    const elevation = this.elevation;
+    if (elevation && this.unambiguousInstallTarget(elevation.target) && this.directory.safe) {
+      const path = elevation.target;
+      if (elevation.subpackage) {
+        const child = this.sources.retainedConfig(path);
+        const relative = path.slice(this.directory.prefix.length);
+        if (child && !this.directory.names.has(posix.dirname(relative).toLowerCase() + '/binding.gyp') &&
+            childRequestsElevation(child, this.limit)) yield elevationFinding(elevation);
+      } else if (this.format(path) && this.rootDependencyScope(path)) yield elevationFinding(elevation);
+    }
+    const file = this.directEntry, source = file && this.sources.retainedScript(file);
+    if (!file || !source || source.length > 16384 || !source.includes('rejectUnauthorized') && !source.includes('unref') ||
+        source.includes('\uFFFD') || this.format(file) !== 'commonjs' || !this.unambiguousInstallTarget(file) ||
+        !this.rootDependencyScope(file)) return;
+    if (this.directory.safe && source.includes('rejectUnauthorized')) {
+      const https = findUnverifiedHttps(source, file, this.limit);
+      if (https) yield https;
+    }
+    const worker = findJoinedWorker(source, file, this.limit);
+    if (worker && this.unambiguousInstallTarget(worker.target) && this.rootDependencyScope(worker.target) &&
+        this.format(worker.target)) yield worker.finding;
   }
 
   *findings(): Generator<ScanFinding> {

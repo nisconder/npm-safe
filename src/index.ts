@@ -19,7 +19,7 @@ import { loadRulesFromDirectory } from './scanner/rule-loader.js';
 import { createLlmProvider, type LlmProviderOptions, type LlmScanProvider } from './llm/provider.js';
 import { LlmConfigManager, type LlmConfig, type LlmConfigUpdate, type LlmStatus } from './llm/llm-config.js';
 import { reviewPackageSource, unavailableSourceReview, type SourceReviewReport } from './llm/source-review.js';
-import { CONTENT_SCAN_RULES, failedContent, MAX_PACKAGE_SCAN_TARBALL_BYTES, scanPackageTarball } from './scanner/package-content.js';
+import { CONTENT_SCAN_RULES, failedContent, MAX_PACKAGE_SCAN_TARBALL_BYTES, scanPackageTarball, type PackageContentScanOptions } from './scanner/package-content.js';
 import type { PackageContentScanResult } from './scanner/package-content.js';
 import {
   analyzeInstallManifest, classifyInstallRiskPackage, getBundlePatchPath, normalizePatchPath, unsafePatchPath,
@@ -116,6 +116,11 @@ export class NpmSafeEngine {
     this.rulesReady = this.loadRulePlugins(o.rulesDir);
   }
 
+  /** Match reports to the public registry without exposing a mirror URL or credentials. */
+  get registryScope(): 'npm-public' | 'custom' {
+    return this.registryUrl.replace(/\/$/, '') === 'https://registry.npmjs.org' ? 'npm-public' : 'custom';
+  }
+
   async checkPackage(name: string, options: PackageCheckOptions = {}): Promise<CheckResult> {
     const { signal, reviewBudget } = options;
     signal?.throwIfAborted();
@@ -194,6 +199,19 @@ export class NpmSafeEngine {
     };
   }
 
+  /** Resolve a comparison target against fresh metadata without downloading or scanning a tarball. */
+  async resolveReleaseVersion(name: string, selector: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<string> {
+    signal?.throwIfAborted();
+    if (typeof name !== 'string' || typeof selector !== 'string' || selector.length > 256 ||
+        parseRegistrySpec(`${name}@${selector}`).name !== name) throw new Error('Invalid registry target.');
+    const meta = await this.client.getPackageMetadata(name, { signal });
+    signal?.throwIfAborted();
+    const version = resolvePackageVersion(meta, selector);
+    assertExactReleaseVersion(version);
+    selectedManifest(meta, name, version);
+    return version;
+  }
+
   /** Compare two pinned tarballs without installing them. Both manifests must match before either download. */
   async comparePackageVersions(name: string, from: string, to: string, { signal }: { readonly signal?: AbortSignal } = {})
     : Promise<ReleaseDiffReport> {
@@ -234,11 +252,15 @@ export class NpmSafeEngine {
     const meta = await this.client.getPackageMetadata(name);
     const version = resolvePackageVersion(meta, requested);
     const m = selectedManifest(meta, name, version);
-    const content = await this.inspectArchive(m).catch(() => undefined);
+    const skippedText: { path: string; reason: 'byte-limit' | 'unreadable' }[] = [];
+    const content = await this.inspectArchive(m, undefined, undefined, (path, reason) => {
+      if (skippedText.length < 8) skippedText.push({ path: path.length <= 240 ? path : '…' + path.slice(-239), reason });
+    }).catch(() => undefined);
     return {
       input, sourceKind: 'npm', sourceLabel: 'npm registry', sourceUrl: `https://www.npmjs.com/package/${name}/v/${version}`,
       manifest: { ...m }, pinnedSpec: `${name}@${version}`, readme: meta.readme ?? '', content,
       availableFiles: content?.filePaths, integrityVerified: content?.summary.integrityVerified ?? null,
+      ...(content && skippedText.length && { skippedText }),
     };
   }
 
@@ -362,11 +384,12 @@ export class NpmSafeEngine {
     return matched ? missingRelease(name, { version, evidence }) : missingRelease(name);
   }
 
-  private async inspectArchive(m: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void) {
+  private async inspectArchive(m: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void,
+    onSkippedText?: PackageContentScanOptions['onSkippedText']) {
     const archive = await this.client.downloadTarball(m.dist.tarball, MAX_PACKAGE_SCAN_TARBALL_BYTES, signal);
     signal?.throwIfAborted();
     capture?.(archive);
-    return scanPackageTarball(archive, digest(m), signal);
+    return scanPackageTarball(archive, onSkippedText ? { ...digest(m), onSkippedText } : digest(m), signal);
   }
 
   private async scanPackageContent(m?: AbbreviatedVersion, signal?: AbortSignal, capture?: (archive: Buffer) => void)
@@ -490,6 +513,9 @@ async function githubSource(input: string, owner: string, repository: string, re
     throw new GitHubSourceError('无法解析 GitHub commit SHA。');
   }
   const sha = commit.sha;
+  if (requested && /^[a-f0-9]{40}$/i.test(requested) && requested.toLowerCase() !== sha.toLowerCase()) {
+    throw new GitHubSourceError('GitHub 返回的提交与指定提交不一致。');
+  }
   const at = (path: string, optional = false) => fetchGitHubJson(`${base}/${path}?ref=${sha}`, optional);
   const file = decodeGitHubFile(await at('contents/package.json'), 'package.json');
   let manifest: unknown;
@@ -530,11 +556,11 @@ export type { RuleConfig, RuleConfigFile, RuleOptions } from './scanner/rule-con
 export type { LoadedRuleFile, RuleModuleExport } from './scanner/rule-loader.js';
 export { analyzePackageTarball, DEFAULT_MAX_ARCHIVE_ENTRIES, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCANNED_BYTES,
   DEFAULT_MAX_UNPACKED_BYTES, type PackageContentScanOptions } from './scanner/package-content.js';
-export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput, type InstallRiskCheck, type InstallRiskFinding,
+export { analyzeDshPluginManifest, peerRangeIncludes, type DshManifestRiskInput, type InstallRiskCheck, type InstallRiskCoverage, type InstallRiskFinding,
   type InstallRiskLevel, type InstallRiskPackageKind, type InstallRiskSourceKind, type InstallRiskStatus,
   type ParsedPluginSource } from './dsh/plugin-risk.js';
 export { FindingCategory, type ContentScanSummary, type ScanFinding, type VerifiedSourceReference } from './scanner/types.js';
-export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry } from './store/cache-manager.js';
+export { DEFAULT_CACHE_TTL_MS, MAX_CHECK_HISTORY, type CacheManagerOptions, type HistoryEntry, type HistoryOrigin } from './store/cache-manager.js';
 export { readProjectDependencies, type ProjectDependency } from './project-dependencies.js';
 export { parseRegistrySpec, type RegistryTarget } from './registry/package-version.js';
 export { shouldFailCi, SECURITY_LEVEL_RANK } from './scanner/security-policy.js';

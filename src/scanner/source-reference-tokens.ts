@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto';
+import * as crypto from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { boundedSourceLimit, tokenizeSourceDetailed, type SourceToken, type SourceTokenization, type Tokens } from './source-tokens.js';
 export const REFERENCE_WINDOW = 12, REFERENCE_MIN_ANCHORS = 32, REFERENCE_MAX_ANCHORS = 64;
 export const REFERENCE_MAX_BYTES = 256 * 1024, REFERENCE_MAX_TOKENS = 50_000;
-export const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
+// Early Node 21 releases lack the one-shot API available in Node 20.12 and 21.7+.
+export const sha256 = (data: string | Uint8Array) => typeof crypto.hash === 'function'
+  ? crypto.hash('sha256', data, 'hex') : crypto.createHash('sha256').update(data).digest('hex');
 export function referenceInput(bytes: Buffer, text: string, lexical: SourceTokenization | undefined,
   maxTokens: number | undefined, ceiling = REFERENCE_MAX_TOKENS) {
   if (bytes.length > REFERENCE_MAX_BYTES || !isUtf8(bytes)) return;
@@ -12,23 +14,33 @@ export function referenceInput(bytes: Buffer, text: string, lexical: SourceToken
   if (truncated || rawTokenCount > limit || rawTokenCount === limit && (tokens.at(-1)?.end ?? 0) < text.length) return;
   return tokens;
 }
-const keywords = new Set(('require import export from const let var function class async await return new this if else ' +
-  'try catch finally throw for while switch case break true false null undefined void typeof in of instanceof').split(' '));
-const api = new Set(('eval Function atob btoa Buffer JSON from toString stringify parse charCodeAt fromCharCode ' +
+const keywords = ('require import export from const let var function class async await return new this if else ' +
+  'try catch finally throw for while switch case break true false null undefined void typeof in of instanceof').split(' ');
+const api = ('eval Function atob btoa Buffer JSON from toString stringify parse charCodeAt fromCharCode ' +
   'createDecipheriv readFileSync readFile writeFileSync writeFile createWriteStream createReadStream unlinkSync readdirSync ' +
   'exec execSync execFile execFileSync spawn spawnSync fork process env argv cwd userInfo hostname homedir networkInterfaces ' +
   'platform get request post fetch XMLHttpRequest send end write pipe connect listen resolve resolve4 lookup getaddrinfo ' +
-  'child_process fs http https dns net tls os url path crypto axios node-fetch requests').split(' '));
-const semantic = new Set(['url', 'eutf8', 'eutf-8', 'ebase64', 'ehex', ...[...api].flatMap(name => ['a' + name, 's' + name])]);
+  'child_process fs http https dns net tls os url path crypto axios node-fetch requests').split(' ');
+const identifiers = new Map(keywords.map(name => [name, 'k' + name]));
+const strings = new Map<string, string>();
+const semantic = new Set(['url', 'eutf8', 'eutf-8', 'ebase64', 'ehex']);
+for (const name of api) {
+  // API names take precedence over keywords, notably "from".
+  const identifier = 'a' + name, literal = 's' + name;
+  identifiers.set(name, identifier);
+  strings.set(name, literal);
+  semantic.add(identifier).add(literal);
+}
+
+// Punctuation and generic identifier/string markers are single characters.
+function isSemantic(value: string): boolean { return value.length > 1 && semantic.has(value); }
 
 function atom(token: SourceToken): string {
-  if (token.kind === 'identifier') {
-    if (api.has(token.value)) return 'a' + token.value;
-    return keywords.has(token.value) ? 'k' + token.value : 'i';
-  }
+  if (token.kind === 'identifier') return identifiers.get(token.value) ?? 'i';
   if (token.kind === 'string') {
     const name = token.value.startsWith('node:') ? token.value.slice(5) : token.value;
-    if (api.has(name)) return 's' + name;
+    const retained = strings.get(name);
+    if (retained) return retained;
     if (/^https?:\/\//i.test(token.value)) return 'url';
     if (/^(?:base64|hex|utf-?8)$/i.test(token.value)) return 'e' + token.value.toLowerCase();
     return 's';
@@ -36,17 +48,38 @@ function atom(token: SourceToken): string {
   return token.kind === 'punctuation' ? token.value : token.kind;
 }
 
+const isSeparator = (token: SourceToken) => token.kind === 'punctuation' && token.value === ';';
+// Sampling decides only whether an exact count is worth the extra pass.
+// The allocated size always covers every retained token.
+function referenceCapacity(tokens: Tokens): number {
+  const count = tokens.length;
+  if (count < 1024) return count;
+  const stride = Math.ceil(count / 16);
+  let separators = 0;
+  for (let i = 0; i < count; i += stride) if (isSeparator(tokens[i])) separators++;
+  if (separators < 8) return count;
+  let retained = 0;
+  for (const token of tokens) if (!isSeparator(token)) retained++;
+  return retained;
+}
+
 export function referenceTokens(tokens: Tokens): { atoms: string[]; offsets: number[] } | undefined {
-  if (tokens.length > REFERENCE_MAX_TOKENS) return;
-  const atoms: string[] = [], offsets: number[] = [], distinct = new Set<string>();
+  if (tokens.length < REFERENCE_WINDOW || tokens.length > REFERENCE_MAX_TOKENS) return;
+  const size = referenceCapacity(tokens);
+  if (size < REFERENCE_WINDOW) return;
+  const atoms = new Array<string>(size), offsets = new Array<number>(size);
+  const distinct = new Set<string>();
+  let n = 0;
   for (const token of tokens) {
-    if (token.kind === 'punctuation' && token.value === ';') continue;
+    if (isSeparator(token)) continue;
     const value = atom(token);
-    atoms.push(value);
-    offsets.push(token.start);
-    if (semantic.has(value)) distinct.add(value);
+    atoms[n] = value;
+    offsets[n++] = token.start;
+    if (distinct.size < 3 && isSemantic(value)) distinct.add(value);
   }
-  if (distinct.size >= 3 && atoms.length >= REFERENCE_WINDOW) return { atoms, offsets };
+  if (distinct.size < 3 || n < REFERENCE_WINDOW) return;
+  atoms.length = offsets.length = n;
+  return { atoms, offsets };
 }
 
 // The rolling key is only a prefilter. Every accepted window also passes a SHA-256 check.
@@ -61,19 +94,26 @@ function atomCode(value: string): number {
 
 /** Visit source windows containing a retained API or encoding. Stop when the callback returns false. */
 export function visitReferenceWindows(atoms: readonly string[], visit: (key: number, position: number) => boolean): void {
-  let rolling = 0, recognized = 0;
+  let rolling = 0, next = 0;
   const codes = new Int32Array(REFERENCE_WINDOW);
-  for (let i = 0; i < atoms.length; i++) {
-    const slot = i % REFERENCE_WINDOW;
-    if (i >= REFERENCE_WINDOW) {
-      rolling -= Math.imul(codes[slot], oldestWeight);
-      if (semantic.has(atoms[i - REFERENCE_WINDOW])) recognized--;
+  for (let cue = 0; cue < atoms.length; cue++) {
+    if (!isSemantic(atoms[cue])) continue;
+    // A cue at i supports windows ending at i through i + REFERENCE_WINDOW - 1.
+    // Continue overlapping ranges, or rebuild the first window after a gap.
+    if (cue > next) {
+      next = Math.max(0, cue + 1 - REFERENCE_WINDOW);
+      rolling = 0;
+      codes.fill(0);
     }
-    const value = atoms[i];
-    codes[slot] = atomCode(value);
-    rolling = (Math.imul(rolling, multiplier) + codes[slot]) >>> 0;
-    if (semantic.has(value)) recognized++;
-    if (i + 1 >= REFERENCE_WINDOW && recognized && !visit(rolling, i + 1 - REFERENCE_WINDOW)) return;
+    const end = Math.min(cue + REFERENCE_WINDOW, atoms.length);
+    while (next < end) {
+      const slot = next % REFERENCE_WINDOW;
+      rolling -= Math.imul(codes[slot], oldestWeight);
+      codes[slot] = atomCode(atoms[next]);
+      rolling = (Math.imul(rolling, multiplier) + codes[slot]) >>> 0;
+      next++;
+      if (next >= REFERENCE_WINDOW && next > cue && !visit(rolling, next - REFERENCE_WINDOW)) return;
+    }
   }
 }
 

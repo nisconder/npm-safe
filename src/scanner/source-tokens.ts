@@ -11,7 +11,27 @@ const MAX_LITERAL = 4096, ESCAPES: Record<string, string> = { n: '\n', r: '\r', 
 const prefixes = new Set('return throw case yield await void typeof delete else do instanceof in of'.split(' '));
 const controls = new Set(['if', 'while', 'for', 'with', 'catch', 'switch']);
 const newline = /[\n\r\u2028\u2029]/;
-const ident = /[a-z_$]/i, word = /[\w$]+/y, number = /[\da-f.ox_]+/iy;
+const word = /[\w$]+/y, number = /[\da-f.ox_]+/iy;
+const enum Char { Other, Space, WordStart, Digit }
+const ascii = new Uint8Array(128);
+for (let i = 0; i < ascii.length; i++) {
+  const ch = String.fromCharCode(i);
+  ascii[i] = /\s/.test(ch) ? Char.Space : /[a-z_$]/i.test(ch) ? Char.WordStart : /\d/.test(ch) ? Char.Digit : Char.Other;
+}
+// Only whitespace can match a non-ASCII code unit in these three character classes.
+function classify(text: string, i: number): Char {
+  const code = text.charCodeAt(i);
+  return code < 128 ? ascii[code] : /\s/.test(text[i]) ? Char.Space : Char.Other;
+}
+function wordEnd(text: string, start: number): number {
+  // Scan short identifiers directly and leave long runs to the native regexp engine.
+  const stop = Math.min(text.length, start + 8);
+  for (let i = start + 1; i < stop; i++) {
+    const type = ascii[text.charCodeAt(i)];
+    if (type !== Char.WordStart && type !== Char.Digit) return i;
+  }
+  return stop === text.length ? stop : until(text, stop, word);
+}
 /** Count line breaks without materializing all the lines preceding a finding. */
 export function lineAt(text: string, offset: number, all = false) {
   const before = text.slice(0, offset), breaks = all ? /\r\n|[\r\n\u2028\u2029]/g : /\n/g;
@@ -95,10 +115,11 @@ function template(text: string, start: number, depth = 0): number {
       if (ch === '$' && next === '{') { i++; braces++; operand = control = property = false; }
       continue;
     }
-    if (/\s/.test(ch)) continue;
+    const type = classify(text, i);
+    if (type === Char.Space) continue;
     if (ch === '/' && (next === '/' || next === '*')) { i = comment(text, i) - 1; continue; }
-    if (ident.test(ch)) {
-      const end = until(text, i, word), key = text.slice(i, end);
+    if (type === Char.WordStart) {
+      const end = wordEnd(text, i), key = text.slice(i, end);
       control = !property && controls.has(key);
       operand = property || !prefixes.has(key);
       property = false;
@@ -115,7 +136,7 @@ function template(text: string, start: number, depth = 0): number {
       continue;
     }
     if (operand && (ch === '+' || ch === '-') && ch === next) { i++; continue; }
-    operand = /\d/.test(ch) || ch === ']' || ch === ')' && !heads.pop();
+    operand = type === Char.Digit || ch === ']' || ch === ')' && !heads.pop();
     if (ch === '{') braces++;
     if (ch === '}') braces--;
   }
@@ -130,9 +151,12 @@ export function tokenizeSourceDetailed(content: string, limits: SourceTokenLimit
   const max = boundedSourceLimit(limits.maxTokens, MAX_SOURCE_TOKENS), tokens: SourceToken[] = [], heads: boolean[] = [];
   let afterHead = false, i = 0, rawTokenCount = 0;
   while (i < text.length && rawTokenCount < max) {
-    const ch = text[i], next = text[i + 1];
-    if (/\s/.test(ch)) { i++; continue; }
-    if (!i && ch === '#' && next === '!' || ch === '/' && (next === '/' || next === '*')) { i = comment(text, i); continue; }
+    const type = classify(text, i);
+    if (type === Char.Space) { i++; continue; }
+    const ch = text[i];
+    if (!i && ch === '#' && text[i + 1] === '!' || ch === '/' && (text[i + 1] === '/' || text[i + 1] === '*')) {
+      i = comment(text, i); continue;
+    }
     const prev = tokens.at(-1), prior = tokens.at(-2);
     let token: SourceToken;
     if (ch === '"' || ch === "'") token = quoted(text, i);
@@ -140,18 +164,19 @@ export function tokenizeSourceDetailed(content: string, limits: SourceTokenLimit
     else if (ch === '/' && (!prev || afterHead || prev.kind === 'punctuation' && '=(:,[!&|?{;~^+*-<>%}'.includes(prev.value)
       || prev.kind === 'identifier' && prefixes.has(prev.value))) token = regexp(text, i);
     else {
-      const kind = ident.test(ch) ? 'identifier' : /\d/.test(ch) ? 'number' : 'punctuation';
-      const end = kind === 'punctuation' ? i + 1 : until(text, i, kind === 'number' ? number : word);
-      token = { kind, value: text.slice(i, end), start: i, end };
+      const kind = type === Char.WordStart ? 'identifier' : type === Char.Digit ? 'number' : 'punctuation';
+      const end = kind === 'punctuation' ? i + 1 : kind === 'number' ? until(text, i, number) : wordEnd(text, i);
+      token = { kind, value: end === i + 1 ? ch : text.slice(i, end), start: i, end };
     }
     if (ch === '(') {
       const head = prev?.value === 'await' && prior?.value === 'for' ? prior : prev;
       heads.push(head?.kind === 'identifier' && controls.has(head.value) && prior?.value !== '.');
     }
     afterHead = ch === ')' && !!heads.pop();
-    if (token.kind === 'string' && prev?.value === '+' && prior?.kind === 'string' && prior.value.length + token.value.length <= MAX_LITERAL)
-      tokens.splice(-2, 2, { ...prior, value: prior.value + token.value, end: token.end, concealed: true });
-    else tokens.push(token);
+    if (token.kind === 'string' && prev?.value === '+' && prior?.kind === 'string' && prior.value.length + token.value.length <= MAX_LITERAL) {
+      tokens.pop();
+      tokens[tokens.length - 1] = { ...prior, value: prior.value + token.value, end: token.end, concealed: true };
+    } else tokens.push(token);
     i = token.end;
     rawTokenCount++;
   }

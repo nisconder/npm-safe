@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { it } from 'node:test';
+import { CacheManager, DatabaseManager, RuleConfigManager, Severity } from '../src/index.js';
+import { StaticAnalyzer, BUILTIN_RULES } from '../src/scanner/static-rules.js';
+
+it('keeps default fingerprints stable without hiding live rule or configuration changes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'npm-safe-fp-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const config = new RuleConfigManager(join(dir, 'rules.json'));
+  const analyzer = new StaticAnalyzer(undefined, config);
+  const initial = analyzer.getFingerprint();
+  assert.equal(initial, analyzer.analyze('').scannerFingerprint);
+  assert.equal(initial, new StaticAnalyzer(undefined, config).getFingerprint());
+  assert.notEqual(initial, new StaticAnalyzer().getFingerprint());
+  const options = { sample: 1 };
+  config.setOptions('install-script', options);
+  const configured = analyzer.getFingerprint();
+  assert.notEqual(configured, initial);
+  options.sample++;
+  assert.notEqual(analyzer.getFingerprint(), configured);
+  assert.equal(analyzer.getFingerprint(), new StaticAnalyzer(undefined, config).getFingerprint());
+  config.setSeverity('install-script', Severity.High);
+  assert.equal(analyzer.getFingerprint(), new StaticAnalyzer(undefined, config).getFingerprint());
+});
+
+it('tracks removed rules, replacements and edits to externally supplied rules after a warm lookup', () => {
+  const analyzer = new StaticAnalyzer();
+  const initial = analyzer.getFingerprint();
+  const custom = { ...BUILTIN_RULES[0] };
+  assert.ok(analyzer.unregisterRule(custom.id));
+  const removed = analyzer.getFingerprint();
+  assert.notEqual(initial, removed);
+  analyzer.registerRule(custom);
+  const registered = analyzer.getFingerprint();
+  assert.notEqual(registered, initial);
+  assert.notEqual(registered, removed);
+  custom.match = () => [];
+  assert.notEqual(analyzer.getFingerprint(), registered);
+  assert.equal(analyzer.canReuseReports(), false);
+});
+
+it('rechecks expiry, registry scope and selected manifest after warming SQLite reads', async t => {
+  const db = new DatabaseManager(':memory:');
+  t.after(() => db.close());
+  const first = new CacheManager(db);
+  const writer = new CacheManager(db);
+  const other = new CacheManager(db, { registryUrl: 'https://mirror.invalid' });
+  const name = 'warm-cache-fixture', version = '1.0.0';
+  const manifest = { name, version, dist: { tarball: 'https://registry.npmjs.org/fixture.tgz' } };
+  const meta = { name, modified: '', 'dist-tags': { latest: version }, versions: { [version]: manifest } };
+  const report = new StaticAnalyzer().analyze('', manifest);
+  assert.equal(await first.getPackage(name), null);
+  assert.equal(await first.getSecurityReport(name, version), null);
+  await writer.setPackage(meta);
+  await writer.setSecurityReport(report, meta);
+  assert.deepEqual(await first.getPackage(name), meta);
+  assert.equal((await first.getSecurityReport(name, version))?.scannerFingerprint, report.scannerFingerprint);
+  assert.equal(await other.getPackage(name), null);
+  await other.setPackage({ ...meta, readme: 'isolated' });
+  assert.equal(await other.getSecurityReport(name, version), null);
+  await writer.expirePackage(name);
+  assert.equal(await first.getPackage(name), null);
+  assert.equal((await other.getPackage(name))?.readme, 'isolated');
+  await writer.setPackage({ ...meta, readme: 'replacement' });
+  assert.equal((await first.getPackage(name))?.readme, 'replacement');
+  assert.equal(await first.getSecurityReport(name, version), null);
+  assert.equal((await first.getSecurityReport(name, version, meta))?.scannerFingerprint, report.scannerFingerprint);
+  db.close();
+  await assert.rejects(first.getPackage(name), /not open|closed/i);
+});

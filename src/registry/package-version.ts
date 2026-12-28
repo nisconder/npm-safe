@@ -46,11 +46,13 @@ export function selectedManifest(meta: PackageMetadata, name: string, version: s
 /** Resolve the manifest actually requested, rather than always scanning latest. */
 export function resolvePackageVersion(meta: PackageMetadata, requested = 'latest'): string {
   const has = (v: string): boolean => Object.hasOwn(meta.versions, v);
-  if (semver.valid(requested)) {
+  // The default tag cannot be a version or range. Keep the shared tag checks below.
+  const latestTag = requested === 'latest';
+  if (!latestTag && semver.valid(requested)) {
     // A tag must never redirect an exact pin. semver.valid also strips build metadata.
     const version = has(requested) ? requested : requested.trim().replace(/^v/, '');
     if (has(version)) return version;
-  } else if (semver.validRange(requested)) {
+  } else if (!latestTag && semver.validRange(requested)) {
     const latest = meta['dist-tags'].latest;
     if (latest && has(latest) && semver.satisfies(latest, requested)) return latest;
     const version = semver.maxSatisfying(Object.keys(meta.versions), requested);

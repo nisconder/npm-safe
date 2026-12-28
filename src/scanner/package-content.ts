@@ -25,10 +25,12 @@ import { findStreamCommand, hasStreamCommandCandidate, STARTUP_STREAM_COMMAND_RU
 import { findSocketShell, hasSocketShellCandidate, SOCKET_SHELL_RULE } from './content-socket-shell.js';
 import { HOOK_SOCKET_RULE } from './content-hook-socket.js';
 import { ENCODED_HOST_RULE } from './content-encoded-host.js';
-import { COLLECTOR_PROBE_RULE, findCollectorProbe, hasCollectorProbeCandidate } from './content-collector-probe.js';
+import { COLLECTOR_PROBE_RULE, STARTUP_TUNNEL_RULE, findCollectorProbe, hasCollectorProbeCandidate } from './content-collector-probe.js';
 import { SESSION_RELAY_RULE, findSessionRelay, hasSessionRelayCandidate } from './content-session-relay.js';
 import { PROFILE_TABLE_RULE, findProfileTable, hasProfileTableCandidate } from './content-profile-table.js';
 import { EXPORT_OUTPUT_RULE, findExportOutput, hasExportOutputCandidate } from './content-export-output.js';
+import { INSTALL_UNVERIFIED_HTTPS_RULE } from './content-install-unverified-https.js';
+import { INSTALL_ELEVATION_RULE } from './content-install-elevation.js';
 import { INSTALL_CREDENTIAL_WRITE_RULE } from './content-install-credential-write.js';
 import { COMPANION_CHANNEL_RULE } from './content-companion-channel.js';
 import { INSTALL_PROBE_RULE } from './content-install-probe.js';
@@ -55,6 +57,10 @@ import { ReportedSessionFiles, REPORTED_SESSION_RULE } from './content-reported-
 import { DependencyPaddingCheck, DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE,
   METADATA_COLLECTOR_RULE } from './content-dependency-padding.js';
 import { DEPENDENCY_PROBE_RULE, findDependencyProbe, hasDependencyProbeCandidate } from './content-dependency-probe.js';
+import { MISSING_ENTRY_RULE } from './content-missing-entry.js';
+import { NATIVE_LAUNCH_RULE } from './content-native-launch.js';
+import { executableHeader, type ExecutableFormat } from './executable-header.js';
+import { CONFIG_CREDENTIAL_RULE, configCredential, credentialConfig } from './content-config-credential.js';
 import { findSshAuthorization, hasSshAuthorizationCandidate, SSH_AUTHORIZATION_RULE } from './content-ssh-authorization.js';
 import { findSensitiveRequest, hasSensitiveRequestCandidate, INSTALL_SENSITIVE_REQUEST_RULE, LOAD_SENSITIVE_REQUEST_RULE } from './content-install-sensitive-request.js';
 import { archivePath, InstallHookEntries } from './install-hook-entries.js';
@@ -72,6 +78,8 @@ export const DEFAULT_MAX_SCANNED_BYTES = 8 * 1024 * 1024;
 
 export interface PackageContentScanOptions {
   readonly integrity?: string; readonly shasum?: string; readonly maxUnpackedBytes?: number;
+  /** Optional UI evidence for text members skipped during a bounded inspection. */
+  readonly onSkippedText?: (path: string, reason: 'byte-limit' | 'unreadable') => void;
   /** Entry and text limits may only reduce the scanner's hard budgets. */
   readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxScannedBytes?: number;
   /** May lower the hard lexical token budget but cannot raise it. */
@@ -82,9 +90,10 @@ export interface PackageContentScanResult {
 }
 
 export const CONTENT_SCAN_RULES = [
-  DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE, METADATA_COLLECTOR_RULE,
+  DEPENDENCY_PADDING_RULE, INVALID_DEPENDENCY_ENTRY_RULE, METADATA_COLLECTOR_RULE, MISSING_ENTRY_RULE,
   BROWSER_DISCLOSURE_RULE, BROWSER_RESPONSE_RELAY_RULE, BROWSER_IP_NAVIGATION_RULE, INSTALL_COMMAND_OUTPUT_RULE, HOOK_SOCKET_RULE,
-  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE, INSTALL_CREDENTIAL_WRITE_RULE,
+  ENCODED_HOST_RULE, COLLECTOR_PROBE_RULE, STARTUP_TUNNEL_RULE, SESSION_RELAY_RULE, PROFILE_TABLE_RULE, EXPORT_OUTPUT_RULE,
+  CONFIG_CREDENTIAL_RULE, INSTALL_CREDENTIAL_WRITE_RULE, INSTALL_UNVERIFIED_HTTPS_RULE, INSTALL_ELEVATION_RULE, NATIVE_LAUNCH_RULE,
   PRIVATE_PUBLICATION_RULE, COMPANION_CHANNEL_RULE,
   INSTALL_PROBE_RULE, PRIVILEGED_INSTALL_RULE, BUILD_ENVIRONMENT_RULE, HOOK_DNS_RULE, HOOK_OUTSIDE_RULE,
   ...STARTUP_FLOW_RULES, INSTALL_WORKER_RULE, INSTALL_HISTORY_RULE, INSTALL_STREAM_LAUNCH_RULE, SELF_REMOVING_TRANSFER_RULE,
@@ -266,6 +275,7 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
   const maxScannedBytes = boundedSourceLimit(options.maxScannedBytes, DEFAULT_MAX_SCANNED_BYTES);
   const hooks = new InstallHookEntries(limit), sessions = integrity.strong ? new ReportedSessionFiles() : undefined;
   const padding = new DependencyPaddingCheck(maxScannedBytes, limit);
+  let nativeFiles: Map<string, ExecutableFormat> | undefined;
   const filePaths: string[] = [], alerts = new Map<string, ScanFinding>(), deferred: [string, ScanFinding][] = [];
   const verifiedSourceReferences: VerifiedSourceReference[] = [];
   let unpackedBytes = 0, filesScanned = 0, filesSkipped = 0, scannedBytes = 0, count = 0;
@@ -338,12 +348,22 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       const ext = fileExtension(filePath);
       if (NATIVE.has(ext)) emit(alert('content-native-binary', `Published package contains native or executable content: ${filePath}`,
         'Verify the binary provenance and prefer reproducible source builds when possible.', { filePath }));
-      if (!TEXT.has(ext) && !/^#![^]*?(?:node|sh|bash|zsh|python|ruby|perl|pwsh)/i.test(data.subarray(0, 128).toString('utf8'))) {
+      else if (data.length >= 28) {
+        // Reuse the header already retained for shebang inspection. An oversized
+        // binary never causes a larger read or extraction. Keep only its label.
+        const end = Math.min(4096, maxFileBytes, maxScannedBytes - scannedBytes);
+        const format = executableHeader(data, size, end);
+        if (format) (nativeFiles ??= new Map()).set(filePath, format);
+      }
+      const ordinaryText = TEXT.has(ext) || /^#![^]*?(?:node|sh|bash|zsh|python|ruby|perl|pwsh)/i.test(data.subarray(0, 128).toString('utf8'));
+      const config = !TEXT.has(ext) && credentialConfig(path);
+      if (!ordinaryText && !config) {
         filesSkipped++;
         continue;
       }
       if (!fits) {
         partial ??= 'Text scanning stopped at the configured byte limit.';
+        options.onSkippedText?.(filePath, 'byte-limit');
         filesSkipped++;
         continue;
       }
@@ -352,16 +372,21 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
       if (text === undefined) {
         // The member still owns its archive path. Do not infer code from replacement characters.
         unreadable = true;
+        options.onSkippedText?.(filePath, 'unreadable');
         ordinary = false;
         filesSkipped++;
         continue;
       }
       filesScanned++;
+      if (config) {
+        if (!alerts.has(CONFIG_CREDENTIAL_RULE.id)) emit(configCredential(text, config, filePath));
+        if (!ordinaryText) continue;
+      }
       if (ext === '.json') {
         hooks.readManifest(filePath, text);
         if (manifest) sessions?.readRootManifest(path, text);
       }
-      scanFile(filePath, path, data, text, ext);
+      scanFile(filePath, path, data, text, ext, !!config);
     }
   } catch (e) {
     if (e instanceof UnpackedLimit) partial = e.message;
@@ -373,11 +398,19 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
   }
 
   if (complete && !partial) emit(padding.finding());
+  if (nativeFiles && !alerts.has('content-native-binary')) {
+    const [filePath, format] = nativeFiles.entries().next().value!;
+    emit(alert('content-native-binary', 'Bundled file has an executable header (' + format + '): ' + filePath,
+      'Verify the file provenance. A binary header alone does not establish execution.', { filePath }));
+  }
   const behavior = !partial && complete ? hooks.analyzeBehavior() : undefined;
   if (!partial) {
     for (const finding of hooks.findings()) emit(finding);
     if (complete && !alerts.has(SCHEDULED_PUBLICATION_RULE.id)) emit(hooks.standalonePublication());
     if (behavior) for (const finding of behavior.findings) emit(finding);
+    if (complete && !unreadable && !alerts.has('content-archive-path') && !alerts.has('content-archive-link')) {
+      for (const finding of hooks.directInstallFindings(nativeFiles)) emit(finding);
+    }
   }
   if (complete) {
     if (review && ordinary && !partial) {
@@ -412,11 +445,11 @@ function* scanTar(archiveBytes: number, integrity: ReturnType<typeof integrityRe
     'Inspect the remaining files in an isolated environment before installation.'));
   return result(undefined, behavior?.summary);
 
-  function scanFile(filePath: string, path: string, data: Buffer, text: string, ext: string) {
+  function scanFile(filePath: string, path: string, data: Buffer, text: string, ext: string, redact: boolean) {
     const js = JS.has(ext), html = ext === '.html';
     if (js || ext === '.py' || ext === '.sh' || ext === '.bash') hooks.observeHookSource(path, text);
     const owned = (f?: ScanFinding) => { if (f) deferred.push([path, f]); };
-    const location = (m: Match) => ({ filePath, lineNumber: m.line, codeSnippet: m.snippet });
+    const location = (m: Match) => ({ filePath, lineNumber: m.line, codeSnippet: redact ? undefined : m.snippet });
     const span = ({ start, end, redact }: { start: number; end: number; redact?: boolean }) =>
       ({ line: lineAt(text, start), snippet: redact ? undefined : text.slice(start, Math.min(end, start + 240)) });
     const sensitive = SENSITIVE_ENV_PATTERN.test(text) && NETWORK_PATTERN.test(text), dynamic = hasDynamicExecutionCandidate(text);

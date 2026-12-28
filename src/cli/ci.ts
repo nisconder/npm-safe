@@ -51,8 +51,10 @@ export function registerCiCommand(program: Command): void {
     catch (err) { return failCommand(errMsg(err)); }
 
     const packages: PackageResult[] = [];
+    let registryScope: "npm-public" | "custom" | undefined;
     const summary = { safe: 0, suspicious: 0, dangerous: 0, unknown: 0, errors: 0, deepIncomplete: 0 };
     if (deps.length) await withEngine(program, async engine => {
+      registryScope = engine.registryScope;
       const limiter = new TokenBucket(rateLimit, 1);
       const builtin = new Set(engine.listRules().filter(r => r.source === "builtin").map(r => r.id));
       async function scan(dep: ProjectDependency): Promise<PackageResult> {
@@ -99,7 +101,7 @@ export function registerCiCommand(program: Command): void {
     if (options.sarif) return console.log(JSON.stringify(ciSarif(
       projectUri(dir, !!lockfile), deps, packages, failLevel, failed, program.version()), null, 2));
     if (json) return console.log(JSON.stringify({
-      dir, scannedAt: new Date().toISOString(), dependencyCount, failLevel, deep, failed, summary, packages,
+      dir, scannedAt: new Date().toISOString(), dependencyCount, registryScope, failLevel, deep, failed, summary, packages,
     }, null, 2));
     if (!dependencyCount) return console.log(t("ci.noDependencies"));
     console.log(t("ci.summary", { count: String(dependencyCount), dir }));

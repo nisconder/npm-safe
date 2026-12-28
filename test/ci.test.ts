@@ -62,6 +62,7 @@ describe('CLI ci (offline registry fixtures)', () => {
       const json = runCi(dir, [...flags, '--json'], { a: fixture });
       assert.equal(result.status, 2, result.stderr);
       assert.equal(result.status, json.status);
+      assert.equal(JSON.parse(json.stdout).registryScope, 'npm-public');
       const { version, runs: [run] } = JSON.parse(result.stdout);
       assert.equal(version, '2.1.0');
       assert.equal(run.tool.driver.name, 'npm-safe');

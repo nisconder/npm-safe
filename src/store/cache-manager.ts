@@ -6,16 +6,14 @@ import { repositoryToString, type PackageMetadata } from "../registry/types.js";
 import { classifySecurity } from "../scanner/security-policy.js";
 import type { ContentScanSummary, LlmScanReport, ScanFinding, StaticScanReport } from "../scanner/types.js";
 import type { DatabaseManager } from "./database.js";
+import { historyEntry, historyKey, type HistoryEntry, type HistoryRow } from "./history-origin.js";
+export type { HistoryEntry, HistoryOrigin } from "./history-origin.js";
 
 export const DEFAULT_CACHE_TTL_MS = 3_600_000;
 export const MAX_CHECK_HISTORY = 1000;
 export interface CacheManagerOptions { readonly cacheTtlMs?: number; readonly registryUrl?: string; }
 
 type ReportRow = { readonly score: number; readonly findingsJson: string; readonly summary: string; readonly scannedAt: string };
-export interface HistoryEntry {
-  readonly packageName: string; readonly version?: string;
-  readonly level: string; readonly score: number; readonly timestamp: string;
-}
 
 const NOW_MS_SQL = "strftime('%Y-%m-%d %H:%M:%f', 'now')";
 const PUBLIC_REGISTRY = 'https://registry.npmjs.org';
@@ -40,6 +38,7 @@ function isContentScanSummary(v: unknown): v is ContentScanSummary {
 
 export class CacheManager {
   private readonly db: Database.Database;
+  private readonly statements = new Map<string, Database.Statement>();
   private readonly cacheTtlMs: number;
   private readonly prefix: string;
   private readonly tables: "" | "scoped_";
@@ -57,6 +56,16 @@ export class CacheManager {
     if (name.startsWith(':')) throw new Error('Invalid package name.');
     return this.prefix + name;
   }
+  // A fixed set of SQL templates per connection. Bind all package data on
+  // each call so TTL, registry ownership and report contents stay live.
+  private statement(sql: string): Database.Statement {
+    let stmt = this.statements.get(sql);
+    if (!stmt) {
+      stmt = this.db.prepare(sql);
+      this.statements.set(sql, stmt);
+    }
+    return stmt;
+  }
   private knownSource(key: "name" | "package_name") {
     return this.prefix ? "1" : `EXISTS(SELECT 1 FROM public_registry_packages WHERE package_name = src.${key})`;
   }
@@ -70,7 +79,7 @@ export class CacheManager {
   }
   private metadata(name: string, fresh = false): PackageMetadata | undefined {
     const ttl = fresh ? ` AND ttl_until >= ${NOW_MS_SQL}` : '';
-    const row = this.db.prepare(`SELECT registry_data AS raw, ${this.knownSource("name")} AS known
+    const row = this.statement(`SELECT registry_data AS raw, ${this.knownSource("name")} AS known
       FROM ${this.tables}packages src WHERE name = ?${ttl}`).get(this.key(name)) as { raw: string; known: number } | undefined;
     if (!row) return;
     const stored = parseJson(row.raw);
@@ -106,10 +115,10 @@ export class CacheManager {
     return createHash('sha256').update(JSON.stringify([source.name, source.description, source.readme, source.versions[version]])).digest('hex');
   }
 
-  private run(sql: string, ...params: unknown[]): void { this.db.prepare(sql).run(...params); }
+  private run(sql: string, ...params: unknown[]): void { this.statement(sql).run(...params); }
   private read(sql: string, key: string) { return this.db.prepare(sql).pluck().get(key) as string | undefined; }
   private report(pkg: string, version: string, kind: "static" | "llm") {
-    const row = this.db.prepare(`SELECT overall_score AS score, findings_json AS findingsJson, summary, scanned_at AS scannedAt
+    const row = this.statement(`SELECT overall_score AS score, findings_json AS findingsJson, summary, scanned_at AS scannedAt
       FROM ${this.tables}security_reports WHERE package_name = ? AND version = ? AND scan_type = ?`).get(this.key(pkg), version, kind) as ReportRow | undefined;
     if (!row) return;
     const list = parseJson(row.findingsJson), summary = parseJson(row.summary);
@@ -184,11 +193,17 @@ export class CacheManager {
     this.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);
   }
   async getStalePackages(): Promise<string[]> { return this.packages("packages"); }
-  async addHistoryEntry({ packageName, version, level, score, timestamp }: HistoryEntry): Promise<void> {
+  async addHistoryEntry(entry: HistoryEntry): Promise<void> {
+    const { packageName, version, level, score, timestamp, origin } = entry;
+    const key = this.key(historyKey(entry));
     const table = this.tables + "check_history", match = this.prefix + "*";
     this.db.transaction(() => {
       const row = this.db.prepare(`INSERT INTO ${table} (package_name, level, score, timestamp) VALUES (?, ?, ?, ?)`)
-        .run(this.key(packageName), level, score, timestamp);
+        .run(key, level, score, timestamp);
+      if (origin) this.run(`INSERT INTO ${table}_origins
+        (history_id, source_kind, target_kind, pinned_spec, display_name) VALUES (?, ?, ?, ?, ?)`,
+        row.lastInsertRowid, origin.sourceKind, origin.targetKind, origin.pinnedSpec,
+        origin.sourceKind === 'github' ? packageName : null);
       if (version) this.run(`INSERT INTO ${table}_versions (history_id, version) VALUES (?, ?)`, row.lastInsertRowid, version);
       this.run(`DELETE FROM ${table} WHERE package_name GLOB ? AND id NOT IN
         (SELECT id FROM ${table} WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?)`, match, match, MAX_CHECK_HISTORY);
@@ -197,13 +212,13 @@ export class CacheManager {
   async getHistory(limit?: number): Promise<ReadonlyArray<HistoryEntry>> {
     const capped = Math.max(1, Math.min(limit ?? MAX_CHECK_HISTORY, MAX_CHECK_HISTORY));
     const table = this.tables + "check_history";
-    const sql = `SELECT package_name AS packageName, version, level, score, timestamp FROM ${table}
-      LEFT JOIN ${table}_versions ON history_id = id
-      WHERE package_name GLOB ? ORDER BY timestamp DESC, id DESC LIMIT ?`;
-    const rows = this.db.prepare(sql).all(this.prefix + "*", capped) as HistoryEntry[];
-    return rows.map(({ packageName, version, ...row }) => ({
-      ...row, packageName: packageName.slice(this.prefix.length), ...(version && { version }),
-    }));
+    const sql = `SELECT package_name AS packageName, version, level, score, timestamp,
+        source_kind AS sourceKind, target_kind AS targetKind, pinned_spec AS pinnedSpec, display_name AS displayName
+      FROM ${table} h LEFT JOIN ${table}_versions v ON v.history_id = h.id
+      LEFT JOIN ${table}_origins o ON o.history_id = h.id
+      WHERE package_name GLOB ? ORDER BY timestamp DESC, h.id DESC LIMIT ?`;
+    const rows = this.db.prepare(sql).all(this.prefix + "*", capped) as HistoryRow[];
+    return rows.map(row => historyEntry(row, this.prefix.length));
   }
   async clearHistory(): Promise<void> {
     this.run(`DELETE FROM ${this.tables}check_history WHERE package_name GLOB ?`, this.prefix + "*");

@@ -23,6 +23,7 @@ import { StartupPromises, Thrown, synchronous, type Evaluation } from './promise
 import { StartupEvidence } from './policy.js';
 import { ResponseChecks } from './response-checks.js';
 import { AnalysisLimit, at, MAX_DEPTH, Programs } from './program.js';
+import { visitScope } from './scope-walk.js';
 import { shellTransfer } from './shell-flow.js';
 import type { FileBody, Location, StartupFlow, StartupPhase, ReviewReason } from './types.js';
 import { advance, entries, equal, iterable, iterator, operator } from './operations.js';
@@ -332,7 +333,7 @@ export class StartupInterpreter {
     if (functionScope) {
       const names = this.hoists.get(body) ?? [];
       if (!this.hoists.has(body)) {
-        for (const statement of body) this.visitScope(statement, f.depth, n => {
+        for (const statement of body) visitScope(statement, f.depth, this.programs, n => {
           if (n.type === 'VariableDeclaration' && n.kind === 'var') for (const d of n.declarations) names.push(d.id);
         });
         this.hoists.set(body, names);
@@ -498,14 +499,6 @@ export class StartupInterpreter {
     } finally { if (seq) seq.return?.(undefined); }
   }
 
-  // Walk syntax in one lexical function only. Never evaluate an expression here.
-  private visitScope(n: AnyNode, depth: number, visit: (node: AnyNode) => void): void {
-    this.programs.step(depth);
-    if (/^(?:ArrowFunction|Function|Class)(?:Declaration|Expression)$/.test(n.type)) return;
-    visit(n);
-    for (const child of Object.values(n)) for (const item of Array.isArray(child) ? child : [child])
-      if (typeof item?.type === 'string') this.visitScope(item, depth + 1, visit);
-  }
   private invalidateCall({ callee, arguments: args }: CallExpression, f: Frame): void {
     if (callee.type === 'Identifier') f.scope.lookup(callee.name).settle?.invalidate();
     const member = callee.type === 'MemberExpression' && callee;
@@ -537,7 +530,7 @@ export class StartupInterpreter {
     }
   }
   private invalidate(n: AnyNode, f: Frame): undefined {
-    this.visitScope(n, f.depth, op => {
+    visitScope(n, f.depth, this.programs, op => {
       if (op.type === 'ReturnStatement' && f.returns) f.returns.conditional = true;
       if (op.type === 'CallExpression') return this.invalidateCall(op, f);
       if (op.type === 'UnaryExpression' && op.operator === 'delete') return this.forgetTarget(op.argument, f);

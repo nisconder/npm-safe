@@ -70,7 +70,7 @@ reference for evidence matching, manifest fields and incomplete comparisons.
 pnpm add @npm-safe/core
 ```
 
-Version 2.2.0 includes the SQLite declarations used by
+Since 2.2.0, the package includes the SQLite declarations used by
 `DatabaseManager.getDb()`. The production installation is checked with
 TypeScript in strict mode under both NodeNext and Bundler resolution.
 
@@ -148,6 +148,21 @@ interface PackageCheckOptions {
 
 A registry 404 normally returns `exists: false` and an unknown security level. With `localFirst: true` and an exact version, an explicit advisory for that version can still be reported when the public registry no longer serves the release. In that case, `unavailableRelease.version` identifies the requested version, `security.overallLevel` is `dangerous`, and `security.malwareAdvisories` supplies the evidence. The selected version is empty and both the static report and registry metadata are null. A verified public registry takedown with only a package-wide warning returns an unknown security level for the requested release. Network failures and timeouts propagate to the caller.
 
+#### registryScope
+
+`engine.registryScope` returns `npm-public` for the official registry and
+`custom` for other registry configurations. Nonempty `ci --json` reports
+include this additive field. It never contains a private registry address.
+A missing field provides no source identity. A file is a user-supplied snapshot,
+not authenticated proof of a build or a new policy decision.
+
+#### resolveReleaseVersion
+
+`engine.resolveReleaseVersion(name, selector, { signal? })` resolves a version,
+dist-tag or semver range against fresh registry metadata and verifies the manifest
+identity. It returns an exact version without downloading either archive. Show
+the resolved pair before calling `comparePackageVersions` with those pins.
+
 #### assessInstallRisk
 
 ```ts
@@ -178,6 +193,17 @@ The report's `packageKind` records the selected contract independently of
 or `dsh plugin --profile ... add` for plugins, always with the resolved immutable
 source and `--ignore-scripts` when install lifecycle scripts are present.
 The method is advisory and never executes the command or installs a package.
+`coverage.status` distinguishes `manifest-only` (GitHub), `unavailable` (no
+archive report), `failed`, `partial` and `complete`. Archive coverage, digest
+verification and startup coverage are independent. `filesScanned`,
+`filesSkipped`, `truncated`, optional `reason`, `startupReviews`,
+`deferredRuntimePaths` and `integrityMismatch` describe the available evidence.
+When available, `skippedText` lists up to eight text members skipped due to a
+byte limit or unreadable encoding. Paths are shortened to 240 characters.
+Binary files and links can contribute to `filesSkipped` independently.
+`severeFindings` counts all high and critical scanner signals. At most six
+scanner rows are shown alongside manifest checks. `omittedFindings` counts the
+remaining non-low, non-duplicate rows, which still contribute to the decision.
 `profile` defaults to `web` and applies to DSH plugin commands.
 
 ```ts
@@ -319,6 +345,7 @@ shared across frontends.
 recordHistoryEntry(entry: {
   readonly packageName: string;
   readonly version?: string;
+  readonly origin?: HistoryOrigin;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
@@ -326,7 +353,13 @@ recordHistoryEntry(entry: {
 ```
 
 Append a raw history entry directly (used for legacy `history.json`
-migration).
+migration). Desktop installation checks include an optional `origin` with
+`sourceKind` (`npm` or `github`), `targetKind` (`auto`, `npm` or `dsh-plugin`),
+and `pinnedSpec`. Registry pins must match the name and exact version. For
+GitHub, omit `version` and pass `github:owner/repo#<40 hex characters>`.
+The base row stores this locator so older readers cannot silently switch to
+a similarly named registry package. The display name and mode are restored
+on read. Source rows are inserted atomically and removed on eviction or clear.
 
 #### getCheckHistory
 
@@ -334,6 +367,7 @@ migration).
 getCheckHistory(limit?: number): Promise<ReadonlyArray<{
   readonly packageName: string;
   readonly version?: string;
+  readonly origin?: HistoryOrigin;
   readonly level: string;
   readonly score: number;
   readonly timestamp: string;
@@ -515,8 +549,15 @@ interface InstallRiskFinding {
   readonly detail: string;
   readonly severity: 'info' | 'warning' | 'danger';
   readonly recommendation: string;
+  readonly filePath?: string;
+  readonly lineNumber?: number;
 }
 ```
+
+Scanner findings can provide a package-relative display path and a one-based
+line. The location fields omit unsafe paths and source snippets.
+Treat the location as untrusted text. It may describe an archive member that
+has never existed on the local filesystem.
 
 ### Build and use the public npm advisory index
 
@@ -1530,7 +1571,7 @@ class StaticAnalyzer
 const BUILTIN_RULES: readonly ScanRule[]
 ```
 
-The internal `BUILTIN_RULES` array contains 12 metadata rules. These cover install scripts, eval/Function obfuscation, base64-encoded shell payloads, binary download links, typosquatting, secret exposure, child_process in browser packages, suspicious build metadata, homograph attacks, registry mismatches, mutable Git dependencies and remote archive dependencies. Use `engine.listRules()` to inspect the active configuration and content rules.
+The internal `BUILTIN_RULES` array contains 13 metadata rules. These cover install scripts, eval/Function obfuscation, base64-encoded shell payloads, binary download links, typosquatting, secret exposure, child_process in browser packages, suspicious build metadata, homograph attacks, registry mismatches, mutable Git dependencies, remote archive dependencies and security holding packages. Use `engine.listRules()` to inspect the active configuration and content rules.
 
 #### Constructor
 
