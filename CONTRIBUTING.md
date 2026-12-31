@@ -17,6 +17,8 @@ python -I -B test/malware-index-builder.py
 pnpm run pack:check
 ```
 
+Run `pnpm run lint` to check the published SDK and CLI entry points against TypeScript sources before building. This is included in `pnpm verify`. The production SDK check still exercises declarations after deployment.
+
 Run `node dist/cli/cli.js --help` to exercise the local build. Use `npm link`
 only if you want to register the development CLI globally.
 
