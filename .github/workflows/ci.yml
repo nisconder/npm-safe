@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check published SDK and CLI entry points
+        run: pnpm run lint
+
       - name: Typecheck
         run: pnpm typecheck
 
